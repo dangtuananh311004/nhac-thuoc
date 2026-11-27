@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nhắc thuốc">
+<meta name="theme-color" content="#2350f0">
+<title>Nhắc uống thuốc</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, caring, clear, like a good pharmacy label
+   IDEA: a pill organizer: today's doses sit in compartments you pop open
+   PICTURE: the day's schedule as large hanging times with pill capsules and a progress ring
+   COLOUR and TYPE: cobalt band, white, coral accent; Be Vietnam Pro (full Vietnamese)
+   LAYOUT: one column on phone, header band, schedule, bottom tab bar */
+:root{color-scheme:light dark;--bg:light-dark(#f6f7fb,#0c0f1a);--card:light-dark(#fff,#161b2b);--ink:light-dark(#141a2e,#eef1fb);--mut:light-dark(#5d6680,#9aa3bd);--line:light-dark(#e3e7f2,#262d44);--blue:#2350f0;--blue2:light-dark(#e8edff,#1b2550);--coral:#ff5a3c;--ok:light-dark(#1f8a5b,#4fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.wrap{max-width:640px;margin:0 auto;padding:0 max(18px,env(safe-area-inset-left))}
+header{background:var(--blue);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 0 26px}
+.hd{display:flex;gap:18px;align-items:center;justify-content:space-between}
+h1{font-size:clamp(30px,8vw,42px);line-height:1.05;margin:4px 0 6px;font-weight:800;text-wrap:balance}
+.date{opacity:.85;font-size:15px}
+.ring{flex:none;width:96px;height:96px;position:relative}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:22px;font-weight:800;line-height:1}
+.ring b small{display:block;font-size:12px;font-weight:500;opacity:.85;margin-top:3px}
+.next{margin-top:16px;background:rgba(255,255,255,.14);border-radius:14px;padding:12px 14px;font-size:15px}
+.next strong{font-weight:600}
+h2{font-size:20px;margin:26px 0 12px;line-height:1.2}
+.slot{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;margin-bottom:14px}
+.t{font-size:24px;font-weight:800;line-height:1;padding-top:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.t small{display:block;font-size:12px;font-weight:500;color:var(--mut);margin-top:6px}
+.slot.past .t{color:var(--mut)}
+.cells{display:grid;gap:8px}
+.dose{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 12px 12px 14px;box-shadow:0 1px 0 var(--line)}
+.dose.late{border-color:var(--coral);box-shadow:0 0 0 1px var(--coral)}
+.dose.done{opacity:.62}
+.dose.done .nm{text-decoration:line-through}
+.pill{flex:none;width:34px;height:16px;border-radius:9px;background:linear-gradient(90deg,var(--c) 50%,light-dark(#fff,#e9ecf5) 50%);box-shadow:inset 0 -3px 0 rgba(0,0,0,.12),0 2px 4px rgba(0,0,0,.15);transform:rotate(-30deg)}
+.info{flex:1}
+.nm{font-weight:600;line-height:1.25}
+.sub{font-size:14px;color:var(--mut)}
+.late .sub{color:var(--coral)}
+.tick{flex:none;min-width:96px;height:44px;border-radius:22px;border:0;background:var(--blue);color:#fff;font-weight:600;font-size:15px;padding:0 14px}
+.done .tick{background:var(--blue2);color:var(--ink)}
+.empty{background:var(--card);border:1px dashed var(--line);border-radius:18px;padding:22px;text-align:center;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:24px;border:0;padding:0 20px;font-weight:600;background:var(--blue);color:#fff}
+.btn.ghost{background:var(--blue2);color:var(--ink)}
+.btn.warn{background:transparent;color:var(--coral);border:1px solid var(--coral)}
+.btn.full{width:100%}
+.med{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px}
+.med .info{display:grid;gap:2px}
+.times{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chip{font-size:13px;background:var(--blue2);border-radius:10px;padding:2px 9px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.edit{flex:none;height:44px;border-radius:22px;border:1px solid var(--line);background:transparent;padding:0 14px;font-size:15px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.day{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 2px;text-align:center;font-size:13px;color:var(--mut)}
+.day i{display:block;height:44px;margin:6px auto 4px;width:14px;border-radius:7px;background:var(--blue2);position:relative;overflow:hidden}
+.day i span{position:absolute;left:0;right:0;bottom:0;background:var(--ok)}
+.day.today{border-color:var(--blue);color:var(--ink);font-weight:600}
+.note{font-size:14px;color:var(--mut);margin:6px 0 0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 16px 18px;margin-bottom:12px}
+.box h3{margin:0 0 6px;font-size:17px}
+.box p,.box ol{margin:6px 0;font-size:15px}
+.box ol{padding-left:20px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;max-width:200px;border:0;background:none;min-height:60px;font-size:14px;color:var(--mut);display:grid;place-items:center;gap:2px;padding:8px 0}
+nav button svg{width:24px;height:24px}
+nav button[aria-current=page]{color:var(--blue);font-weight:600}
+.fab{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:30px;border:0;background:var(--coral);color:#fff;font-size:32px;line-height:1;box-shadow:0 6px 18px rgba(255,90,60,.4);z-index:6}
+.sheet{position:fixed;inset:0;background:rgba(10,14,30,.5);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.sheet.open{display:flex}
+.panel{background:var(--card);width:100%;max-width:640px;border-radius:24px 24px 0 0;padding:20px max(18px,env(safe-area-inset-left)) calc(20px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.panel h2{margin:0 0 14px}
+label{display:block;font-size:14px;font-weight:600;margin:12px 0 6px}
+input[type=text],input[type=time]{width:100%;min-height:48px;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
+.trow{display:flex;gap:8px;margin-bottom:8px}
+.trow input{flex:1}
+.x{flex:none;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:none;font-size:20px}
+.colors{display:flex;gap:10px;flex-wrap:wrap}
+.colors button{width:40px;height:40px;border-radius:20px;border:3px solid transparent;background:var(--c)}
+.colors button[aria-pressed=true]{border-color:var(--ink)}
+.acts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:20px}
+.alarm{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));max-width:616px;margin:0 auto;background:var(--coral);color:#fff;border-radius:20px;padding:16px;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.25);display:none}
+.alarm.open{display:block;animation:pop .35s ease-out}
+.alarm strong{font-size:19px;display:block}
+.alarm .acts{margin-top:12px}
+.alarm .btn{background:#fff;color:var(--coral)}
+.alarm .btn.ghost{background:rgba(255,255,255,.2);color:#fff}
+.toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 14px;display:none;gap:14px;align-items:center;z-index:25;font-size:15px;white-space:nowrap}
+.toast.open{display:flex}
+.toast button{background:none;border:0;color:var(--coral);font-weight:600;min-height:36px}
+.sample{font-size:13px;color:var(--mut);margin-top:-4px}
+[hidden]{display:none!important}
+@keyframes pop{from{transform:translateY(-20px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.alarm.open{animation:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="hd">
+    <div><div class="date" id="date"></div><h1 id="title">Hôm nay</h1></div>
+    <div class="ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="10"/><circle id="arc" cx="50" cy="50" r="42" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264"/></svg><b id="count">0/0<small>liều</small></b></div>
+  </div>
+  <div class="next" id="next"></div>
+</div></header>
+
+<main class="wrap">
+  <section id="v-today">
+    <h2>Lịch uống hôm nay</h2>
+    <p class="sample" id="sampleNote" hidden>Đây là vài thuốc mẫu để bạn xem thử. Sửa hoặc xoá trong mục Thuốc.</p>
+    <div id="schedule"></div>
+    <h2>7 ngày qua</h2>
+    <div class="week" id="week"></div>
+    <p class="note">Cột xanh là phần liều đã uống trong ngày.</p>
+  </section>
+
+  <section id="v-meds" hidden>
+    <h2>Thuốc của tôi</h2>
+    <div id="meds"></div>
+    <button class="btn full" id="addBtn2">Thêm thuốc</button>
+  </section>
+
+  <section id="v-remind" hidden>
+    <h2>Nhắc nhở</h2>
+    <div class="box">
+      <h3>Nhắc ngay trong app</h3>
+      <p>Khi app đang mở, đến giờ uống app sẽ hiện thông báo lớn và phát tiếng chuông. Bạn có thể bấm "Đã uống" hoặc "Nhắc lại sau 10 phút".</p>
+      <button class="btn ghost" id="testBtn">Thử chuông nhắc</button>
+    </div>
+    <div class="box" id="calBox">
+      <h3>Nhắc cả khi đã tắt app</h3>
+      <p>iPhone không cho trang web tự báo khi đã đóng. Cách chắc chắn nhất là đưa lịch uống thuốc vào app Lịch của iPhone, có chuông báo đúng giờ mỗi ngày.</p>
+      <ol><li>Bấm nút bên dưới để tải tệp lịch.</li><li>Mở tệp vừa tải, chọn "Thêm tất cả".</li><li>Khi đổi giờ uống, tải lại tệp mới và xoá lịch cũ.</li></ol>
+      <button class="btn" id="icsBtn">Tải lịch nhắc cho iPhone</button>
+      <p class="note" id="icsMsg"></p>
+    </div>
+    <div class="box">
+      <h3>Thêm vào Màn hình chính</h3>
+      <ol><li>Mở link app bằng Safari.</li><li>Bấm nút Chia sẻ (ô vuông có mũi tên lên).</li><li>Chọn "Thêm vào MH chính".</li></ol>
+      <p>Dữ liệu được lưu ngay trên máy này, không gửi đi đâu.</p>
+    </div>
+    <div class="box">
+      <h3>Xoá dữ liệu</h3>
+      <p>Xoá toàn bộ thuốc và lịch sử uống trên máy này.</p>
+      <button class="btn warn" id="resetBtn">Xoá hết dữ liệu</button>
+    </div>
+  </section>
+</main>
+
+<button class="fab" id="addBtn" aria-label="Thêm thuốc">+</button>
+
+<nav aria-label="Mục">
+  <button data-v="today" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Hôm nay</button>
+  <button data-v="meds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="8" rx="4" transform="rotate(-35 12 12)"/><path d="M9.2 7.5l5.6 8.6" /></svg>Thuốc</button>
+  <button data-v="remind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/></svg>Nhắc nhở</button>
+</nav>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="fTitle">
+  <form class="panel" id="form" autocomplete="off">
+    <h2 id="fTitle">Thêm thuốc</h2>
+    <label for="fName">Tên thuốc</label>
+    <input type="text" id="fName" placeholder="Ví dụ: Paracetamol 500mg" required>
+    <label for="fDose">Liều mỗi lần</label>
+    <input type="text" id="fDose" placeholder="Ví dụ: 1 viên">
+    <label for="fNote">Ghi chú</label>
+    <input type="text" id="fNote" placeholder="Ví dụ: Sau ăn">
+    <label>Giờ uống</label>
+    <div id="fTimes"></div>
+    <button type="button" class="btn ghost" id="addTime">Thêm giờ</button>
+    <label>Màu viên thuốc</label>
+    <div class="colors" id="fColors"></div>
+    <div class="acts">
+      <button type="button" class="btn ghost" id="cancel">Huỷ</button>
+      <button type="submit" class="btn">Lưu</button>
+    </div>
+    <button type="button" class="btn warn full" id="del" style="margin-top:10px" hidden>Xoá thuốc này</button>
+  </form>
+</div>
+
+<div class="alarm" id="alarm" role="alertdialog" aria-live="assertive">
+  <span>Đến giờ uống thuốc</span>
+  <strong id="aText"></strong>
+  <div id="aSub"></div>
+  <div class="acts">
+    <button class="btn ghost" id="snooze">Nhắc lại sau 10 phút</button>
+    <button class="btn" id="aTake">Đã uống</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"><span id="tText"></span><button id="tUndo">Hoàn tác</button></div>
+
+<script>
+{
+const COLORS=['#ff5a3c','#2350f0','#f2b705','#1f9e6e','#9b5de5','#ef6fa8'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dkey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const mins=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
+const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
+const DAYS=['CN','T2','T3','T4','T5','T6','T7'];
+
+let mem={};
+const store={get(k,d){try{const v=localStorage.getItem('nt_'+k);return v?JSON.parse(v):d}catch(e){return k in mem?mem[k]:d}},set(k,v){mem[k]=v;try{localStorage.setItem('nt_'+k,JSON.stringify(v))}catch(e){}}};
+
+let meds=store.get('meds',null);
+let sample=false;
+if(!meds){sample=true;meds=[
+ {id:'a1',name:'Vitamin D3',dose:'1 viên',note:'Sau bữa sáng',times:['08:00'],color:'#f2b705'},
+ {id:'a2',name:'Amlodipine 5mg',dose:'1 viên',note:'Huyết áp',times:['07:30','19:30'],color:'#2350f0'},
+ {id:'a3',name:'Men vi sinh',dose:'1 gói',note:'Trước ăn 30 phút',times:['11:30'],color:'#1f9e6e'}];
+ store.set('meds',meds);store.set('sample',true)}
+sample=store.get('sample',false);
+let log=store.get('log',{});
+let snoozed=store.get('snoozed',{});
+let fired={};
+let view='today';
+
+const save=()=>{store.set('meds',meds);store.set('log',log);store.set('snoozed',snoozed)};
+const taken=(day,id,t)=>!!(log[day]&&log[day][id+'@'+t]);
+
+function dosesFor(){
+  const out=[];
+  meds.forEach(m=>m.times.forEach(t=>out.push({m,t})));
+  return out.sort((a,b)=>mins(a.t)-mins(b.t)||a.m.name.localeCompare(b.m.name));
+}
+
+function renderHeader(){
+  const d=new Date(),k=dkey(d),all=dosesFor();
+  const done=all.filter(x=>taken(k,x.m.id,x.t)).length;
+  $('date').textContent=d.toLocaleDateString('vi-VN',{weekday:'long',day:'numeric',month:'long'});
+  $('title').textContent=view==='today'?'Hôm nay':view==='meds'?'Thuốc của tôi':'Nhắc nhở';
+  $('count').innerHTML=`${done}/${all.length}<small>liều</small>`;
+  $('arc').setAttribute('stroke-dashoffset',all.length?264*(1-done/all.length):264);
+  const n=nowMin(),next=all.find(x=>!taken(k,x.m.id,x.t)&&mins(x.t)>=n);
+  const late=all.filter(x=>!taken(k,x.m.id,x.t)&&mins(x.t)<n).length;
+  let s;
+  if(!all.length)s='Chưa có thuốc nào. Bấm nút + để thêm.';
+  else if(next){const dm=mins(next.t)-n;s=`Liều tiếp theo: <strong>${esc(next.m.name)}</strong> lúc ${next.t} (${dm<60?'còn '+dm+' phút':'còn '+Math.floor(dm/60)+' giờ '+(dm%60?dm%60+' phút':'')})`}
+  else s=late?'Hết liều cho hôm nay, nhưng còn liều bạn chưa đánh dấu.':'Bạn đã uống đủ thuốc hôm nay. Tốt lắm!';
+  if(late&&next)s+=`<br>Có ${late} liều đã qua giờ chưa uống.`;
+  $('next').innerHTML=s;
+}
+
+function renderToday(){
+  const k=dkey(new Date()),n=nowMin(),all=dosesFor();
+  $('sampleNote').hidden=!sample;
+  if(!all.length){$('schedule').innerHTML='<div class="empty">Chưa có lịch uống. Bấm nút + ở góc dưới để thêm thuốc đầu tiên.</div>';}
+  else{
+    const groups={};all.forEach(x=>(groups[x.t]=groups[x.t]||[]).push(x));
+    $('schedule').innerHTML=Object.keys(groups).map(t=>{
+      const past=mins(t)<n;
+      const label=mins(t)<660?'Sáng':mins(t)<840?'Trưa':mins(t)<1080?'Chiều':'Tối';
+      return `<div class="slot${past?' past':''}"><div class="t">${t}<small>${label}</small></div><div class="cells">${groups[t].map(({m})=>{
+        const ok=taken(k,m.id,t),late=!ok&&past&&n-mins(t)>=15;
+        const sub=[m.dose,m.note].filter(Boolean).map(esc).join(' · ');
+        return `<div class="dose${ok?' done':''}${late?' late':''}"><span class="pill" style="--c:${esc(m.color)}"></span><div class="info"><div class="nm">${esc(m.name)}</div><div class="sub">${late?'Quá giờ · ':''}${sub}</div></div><button class="tick" data-id="${esc(m.id)}" data-t="${t}" aria-pressed="${ok}">${ok?'Đã uống ✓':'Uống'}</button></div>`}).join('')}</div></div>`}).join('');
+  }
+  const today=new Date();let w='';
+  for(let i=6;i>=0;i--){const d=new Date(today);d.setDate(d.getDate()-i);const kk=dkey(d);
+    const tot=dosesFor().length,got=Object.keys(log[kk]||{}).length;const p=tot?Math.min(100,got/tot*100):0;
+    w+=`<div class="day${i===0?' today':''}">${DAYS[d.getDay()]}<i><span style="height:${p}%"></span></i>${d.getDate()}</div>`}
+  $('week').innerHTML=w;
+}
+
+function renderMeds(){
+  $('meds').innerHTML=meds.length?meds.map(m=>`<div class="med"><span class="pill" style="--c:${esc(m.color)}"></span><div class="info"><div class="nm">${esc(m.name)}</div><div class="sub">${[m.dose,m.note].filter(Boolean).map(esc).join(' · ')}</div><div class="times">${m.times.map(t=>`<span class="chip">${t}</span>`).join('')}</div></div><button class="edit" data-edit="${esc(m.id)}">Sửa</button></div>`).join(''):'<div class="empty" style="margin-bottom:12px">Danh sách trống.</div>';
+}
+
+function render(){renderHeader();if(view==='today')renderToday();if(view==='meds')renderMeds()}
+
+function show(v){view=v;['today','meds','remind'].forEach(x=>$('v-'+x).hidden=x!==v);
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v?'page':'false'));
+  $('addBtn').hidden=v==='remind';render();scrollTo(0,0)}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.v)));
+
+function setTaken(id,t,val){const k=dkey(new Date());log[k]=log[k]||{};if(val)log[k][id+'@'+t]=Date.now();else delete log[k][id+'@'+t];delete snoozed[k+id+'@'+t];save();render()}
+$('schedule').addEventListener('click',e=>{const b=e.target.closest('.tick');if(!b)return;unlock();setTaken(b.dataset.id,b.dataset.t,b.getAttribute('aria-pressed')!=='true')});
+
+// form
+let editing=null,color=COLORS[0];
+function timeRow(v){const d=document.createElement('div');d.className='trow';d.innerHTML=`<input type="time" required value="${esc(v)}" aria-label="Giờ uống"><button type="button" class="x" aria-label="Bỏ giờ này">×</button>`;d.querySelector('.x').onclick=()=>{if($('fTimes').children.length>1)d.remove()};$('fTimes').appendChild(d)}
+function paintColors(){$('fColors').innerHTML=COLORS.map(c=>`<button type="button" style="--c:${c}" data-c="${c}" aria-pressed="${c===color}" aria-label="Màu"></button>`).join('')}
+$('fColors').addEventListener('click',e=>{const b=e.target.closest('button');if(b){color=b.dataset.c;paintColors()}});
+function openForm(m){editing=m||null;$('fTitle').textContent=m?'Sửa thuốc':'Thêm thuốc';
+  $('fName').value=m?m.name:'';$('fDose').value=m?m.dose:'';$('fNote').value=m?m.note:'';
+  $('fTimes').innerHTML='';(m?m.times:['08:00']).forEach(timeRow);color=m?m.color:COLORS[meds.length%COLORS.length];paintColors();
+  $('del').hidden=!m;$('sheet').classList.add('open');setTimeout(()=>$('fName').focus(),50)}
+const closeForm=()=>$('sheet').classList.remove('open');
+$('addBtn').onclick=$('addBtn2').onclick=()=>{unlock();openForm()};
+$('addTime').onclick=()=>timeRow('12:00');
+$('cancel').onclick=closeForm;
+$('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))closeForm()});
+$('meds').addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b)openForm(meds.find(m=>m.id===b.dataset.edit))});
+$('form').addEventListener('submit',e=>{e.preventDefault();
+  const times=[...new Set([...$('fTimes').querySelectorAll('input')].map(i=>i.value).filter(Boolean))].sort();
+  const name=$('fName').value.trim();if(!name||!times.length)return;
+  const data={name,dose:$('fDose').value.trim(),note:$('fNote').value.trim(),times,color};
+  if(editing)Object.assign(editing,data);else meds.push({id:'m'+Date.now().toString(36),...data});
+  if(sample){sample=false;store.set('sample',false)}
+  save();closeForm();render();toast(editing?'Đã lưu thay đổi':'Đã thêm '+name)});
+$('del').onclick=()=>{const m=editing,i=meds.indexOf(m);meds.splice(i,1);save();closeForm();render();toast('Đã xoá '+m.name,()=>{meds.splice(i,0,m);save();render()})};
+
+let tt;function toast(msg,undo){$('tText').textContent=msg;$('tUndo').hidden=!undo;$('tUndo').onclick=()=>{undo();$('toast').classList.remove('open')};$('toast').classList.add('open');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('open'),4500)}
+
+// reminders
+let ac;function unlock(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}}
+function chime(){if(!ac)return;try{const t=ac.currentTime;[0,.35,.7].forEach((d,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=[880,660,880][i];g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.3,t+d+.02);g.gain.exponentialRampToValueAtTime(.001,t+d+.3);o.connect(g).connect(ac.destination);o.start(t+d);o.stop(t+d+.32)})}catch(e){}}
+let alarmDose=null;
+function ring(list){alarmDose=list;
+  $('aText').textContent=list.map(x=>x.m.name).join(', ');
+  $('aSub').textContent=list.length===1?[list[0].m.dose,list[0].m.note].filter(Boolean).join(' · ')+' · '+list[0].t:list.length+' thuốc · '+list[0].t;
+  $('alarm').classList.add('open');chime();
+  try{if('Notification'in window&&Notification.permission==='granted')new Notification('Đến giờ uống thuốc',{body:$('aText').textContent})}catch(e){}}
+function closeAlarm(){$('alarm').classList.remove('open');alarmDose=null}
+$('aTake').onclick=()=>{alarmDose.forEach(x=>setTaken(x.m.id,x.t,true));closeAlarm();toast('Đã ghi nhận')};
+$('snooze').onclick=()=>{const k=dkey(new Date()),until=Date.now()+600000;alarmDose.forEach(x=>{snoozed[k+x.m.id+'@'+x.t]=until;delete fired[k+x.m.id+'@'+x.t]});save();closeAlarm();toast('Sẽ nhắc lại sau 10 phút')};
+$('testBtn').onclick=()=>{unlock();ring([{m:{name:'Chuông thử',dose:'',note:'Âm thanh nhắc nhở'},t:pad(new Date().getHours())+':'+pad(new Date().getMinutes())}]);alarmDose=[];};
+function check(){
+  const k=dkey(new Date()),n=nowMin(),due=[];
+  dosesFor().forEach(x=>{const key=k+x.m.id+'@'+x.t;
+    if(taken(k,x.m.id,x.t)||fired[key])return;
+    const s=snoozed[key];
+    if(s?Date.now()>=s:(mins(x.t)<=n&&n-mins(x.t)<30)){fired[key]=1;due.push(x)}});
+  if(due.length&&!alarmDose)ring(due);
+  render();
+}
+setInterval(check,20000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+document.addEventListener('pointerdown',unlock,{once:true});
+
+// calendar export
+function ics(){
+  const now=new Date(),st=dkey(now).replace(/-/g,''),stamp=now.toISOString().replace(/[-:]/g,'').split('.')[0]+'Z';
+  const fold=s=>s.replace(/[\;,]/g,c=>'\\'+c);
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//NhacThuoc//VI','CALSCALE:GREGORIAN'];
+  meds.forEach(m=>m.times.forEach(t=>{const hm=t.replace(':','');const end=mins(t)+10;
+    L.push('BEGIN:VEVENT','UID:'+m.id+'-'+hm+'@nhacthuoc','DTSTAMP:'+stamp,'DTSTART:'+st+'T'+hm+'00','DTEND:'+st+'T'+pad(Math.floor(end/60)%24)+pad(end%60)+'00','RRULE:FREQ=DAILY',
+      'SUMMARY:'+fold('Uống '+m.name+(m.dose?' ('+m.dose+')':'')),'DESCRIPTION:'+fold(m.note||'Nhắc uống thuốc'),
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+fold('Uống '+m.name),'TRIGGER:PT0M','END:VALARM','END:VEVENT')}));
+  L.push('END:VCALENDAR');return L.join('\r\n');
+}
+let dl=null;
+$('icsBtn').onclick=async()=>{
+  if(!meds.length){$('icsMsg').textContent='Hãy thêm thuốc trước.';return}
+  if(!dl){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics()],{type:'text/calendar'}));a.download='lich-uong-thuoc.ics';document.body.appendChild(a);a.click();a.remove();$('icsMsg').textContent='Đã tải. Mở tệp và chọn "Thêm tất cả".'}catch(e){$('icsMsg').textContent='Không tải được tệp. Bạn thử lại nhé.'}return}
+  try{await dl.save({filename:'lich-uong-thuoc.ics',data:new Blob([ics()],{type:'text/calendar'})});$('icsMsg').textContent='Đã tải. Mở tệp và chọn "Thêm tất cả".'}
+  catch(e){$('icsMsg').textContent='Không tải được tệp. Bạn thử lại nhé.'}};
+if(window.claude&&claude.use)claude.use('downloads').then(d=>{dl=d}).catch(()=>{});
+$('resetBtn').onclick=function(){if(this.dataset.sure){meds=[];log={};snoozed={};sample=false;store.set('sample',false);save();this.textContent='Xoá hết dữ liệu';delete this.dataset.sure;toast('Đã xoá dữ liệu');render()}else{this.dataset.sure=1;this.textContent='Bấm lần nữa để xác nhận'}};
+
+show('today');check();
+}
+</script>
+</body>
+</html>
