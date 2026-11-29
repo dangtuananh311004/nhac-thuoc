@@ -36,6 +36,10 @@ svg.i{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 .eyebrow{font-size:13px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:var(--acc)}
 h1{font-size:38px;line-height:1.05;margin:4px 0 0;font-weight:800;letter-spacing:-.5px}
 .count{color:var(--mut);font-size:14px;margin-top:6px}
+.sync{display:flex;align-items:center;flex-wrap:wrap;gap:7px;color:var(--mut);font-size:13px;margin-top:4px}.sync:empty{display:none}
+.slink{color:var(--acc);font-weight:600;font-size:13px;padding:6px 2px;margin-left:2px}
+.sync i{width:8px;height:8px;border-radius:50%;background:#9a948c;flex:none}.sync.ok i{background:#2f9e5b}.sync.busy i{background:var(--acc);animation:pulse 1s infinite alternate}
+@keyframes pulse{to{opacity:.3}}@media (prefers-reduced-motion:reduce){.sync.busy i{animation:none}}
 .search{margin:22px 0 18px;display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 14px;box-shadow:var(--shadow)}
 .search svg{width:20px;height:20px;color:var(--mut)}
 .search input{flex:1;border:0;background:none;padding:13px 0;outline:none;font-size:16px;-webkit-user-select:text;user-select:text}
@@ -173,6 +177,7 @@ body.hidebars #bottom{transform:translateY(100%)}
         <div class="eyebrow">Đọc PDF</div>
         <h1>Thư viện</h1>
         <div class="count" id="count"></div>
+        <div class="sync" id="sync"></div>
       </div>
     </div>
     <label class="search" id="searchBox"><svg class="i"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Tìm theo tên file" autocomplete="off"></label>
@@ -183,7 +188,7 @@ body.hidebars #bottom{transform:translateY(100%)}
       <p>Thêm file PDF từ ứng dụng Tệp. File sẽ được lưu ngay trong app để mở lại bất cứ lúc nào.</p>
       <button class="btn" id="emptyAdd"><svg class="i"><use href="#i-plus"/></svg>Thêm file PDF</button>
     </div>
-    <p class="tip">File được lưu trong app trên máy này. Nên thêm app vào màn hình chính (Safari, nút Chia sẻ, "Thêm vào MH chính") để iPhone không tự xoá dữ liệu. Muốn mang file sang chỗ khác, bấm ⋯ ở file đó rồi chọn "Chia sẻ / Lưu vào Tệp".</p>
+    <p class="tip">File được lưu trong app trên máy này. Bấm "Đồng bộ Google Drive" ở trên để lưu vào thư mục "Đọc PDF" trong Google Drive và dùng chung giữa máy tính với điện thoại. Muốn mang một file đi chỗ khác, bấm ⋯ ở file đó rồi chọn "Chia sẻ / Lưu vào Tệp".</p>
   </div>
   <button class="btn fab" id="addBtn"><svg class="i"><use href="#i-plus"/></svg>Thêm PDF</button>
   <input type="file" id="file" accept="application/pdf,.pdf" multiple class="hidden">
@@ -324,7 +329,9 @@ const hasEdits = rec => {
   const e = rec.edits; if (!e) return false;
   return !!(e.order || Object.values(e.rot).some(v => v % 360) || Object.values(e.ann).some(a => a.length));
 };
-const persist = rec => { const { _dirty, ...r } = rec; return DB.put(r); };
+const persist = rec => { const { _dirty, _pull, ...r } = rec; return DB.put(r); };
+// đánh dấu đã thay đổi và gửi lên đám mây (nếu đang đồng bộ)
+const touch = rec => { rec.t = Date.now(); rec.pending = true; Sync.push(rec); };
 
 /* ================= Hộp thoại ================= */
 const modal = $('#modal'), panel = $('#panel');
@@ -494,12 +501,14 @@ async function renameFile(r) {
   const res = await askText({ title: 'Đổi tên', value: r.name, ok: 'Lưu' });
   if (!res || !res.value || !res.value.trim()) return;
   r.name = res.value.trim();
+  touch(r);
   await persist(r);
   if (cur === r) $('#title').textContent = r.name;
   renderLibrary();
 }
 async function deleteFile(r) {
   if (!(await confirmBox('Xoá file này?', `"${r.name}" và các chỉnh sửa của nó sẽ bị xoá khỏi app. File gốc trong ứng dụng Tệp không bị ảnh hưởng.`, 'Xoá'))) return;
+  Sync.remove(r);
   await DB.del(r.id);
   localStorage.removeItem(metaKey(r.id));
   library = library.filter(x => x !== r);
@@ -508,8 +517,10 @@ async function deleteFile(r) {
 }
 async function duplicateFile(r) {
   const blob = await DB.getBlob(r.id);
-  const copy = { ...r, id: newId(), name: r.name + ' (bản sao)', added: Date.now(), opened: Date.now(), edits: JSON.parse(JSON.stringify(r.edits)) };
+  if (!blob) return toast('File chưa tải về máy, hãy mở nó trước');
+  const copy = { ...r, id: newId(), name: r.name + ' (bản sao)', added: Date.now(), opened: Date.now(), edits: JSON.parse(JSON.stringify(r.edits)), asset: null, synced: false };
   await DB.putBlob(copy.id, blob);
+  touch(copy);
   await persist(copy);
   library.unshift(copy);
   renderLibrary();
@@ -543,7 +554,7 @@ async function addBytes(name, buf, edits) {
     try { rec.thumb = await makeThumb(doc, rec); } catch {}
   } finally { doc.destroy(); }
   library.unshift(rec);
-  try { await DB.putBlob(rec.id, buf); await persist(rec); }
+  try { await DB.putBlob(rec.id, buf); touch(rec); await persist(rec); }
   catch (e) { console.warn(e); rec._unsaved = true; toast('Mở được file nhưng chưa lưu vào thư viện được (' + (e.message || e) + ')', 5000); }
   return rec;
 }
@@ -592,7 +603,7 @@ const canvasBytes = c => new Promise(res => c.toBlob(b => b.arrayBuffer().then(r
 
 // Tạo file PDF mới đã gộp mọi chỉnh sửa (thứ tự trang, xoay, nét vẽ, chữ)
 async function buildPdf(rec) {
-  const blob = await DB.getBlob(rec.id);
+  const blob = await Sync.blob(rec);
   const bytes = await blob.arrayBuffer();
   if (!hasEdits(rec)) return new Uint8Array(bytes);
   await needPdfLib();
@@ -694,7 +705,8 @@ async function openReader(rec) {
   if (!rec.edits) rec.edits = newEdits();
   let doc;
   try {
-    const blob = await DB.getBlob(rec.id);
+    if (!(await DB.getBlob(rec.id).catch(() => null))) $('#loading').textContent = 'Đang tải file từ đám mây…';
+    const blob = await Sync.blob(rec);
     if (!blob) throw new Error('missing');
     doc = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
   } catch (err) {
@@ -974,6 +986,7 @@ function pushUndo() { undoStack.push(JSON.stringify(cur.edits)); if (undoStack.l
 function commit(structural) {
   cur.edits.ann = Object.fromEntries(Object.entries(cur.edits.ann).filter(([, v]) => v.length));
   cur._dirty = true;
+  touch(cur);
   clearTimeout(commit.t); commit.t = setTimeout(() => cur && persist(cur).catch(e => toast('Không lưu được: ' + e.message)), 400);
   if (structural) { const n = curPage; buildPages(); goTo(Math.min(n, els.length), false); }
   else redrawAnns();
@@ -1154,7 +1167,7 @@ $('#backBtn').onclick = async () => {
     rec._dirty = false;
     try { rec.thumb = await makeThumb(pdf, rec); } catch {}
   }
-  if (rec) { clearTimeout(commit.t); await persist(rec).catch(() => {}); }
+  if (rec) { clearTimeout(commit.t); touch(rec); await persist(rec).catch(() => {}); }
   closeDoc(); cur = null; pagesEl.innerHTML = '';
   setEdit(false);
   $('#reader').classList.add('hidden');
@@ -1175,11 +1188,266 @@ window.addEventListener('resize', () => {
   clearTimeout(rzT);
   rzT = setTimeout(() => { const n = curPage; baseW = fitWidth(); layout(); goTo(n, false); }, 200);
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && cur) { saveMeta(); persist(cur).catch(() => {}); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && cur) { saveMeta(); touch(cur); persist(cur).catch(() => {}); } });
 if (document.fonts) document.fonts.ready.then(() => cur && redrawAnns());
 
+
+/* ================= Đồng bộ qua Google Drive ================= */
+// File PDF và chỉnh sửa được lưu vào thư mục "Đọc PDF" trong Google Drive của bạn.
+// App chỉ thấy được những file do chính nó tạo ra (quyền drive.file), không đụng tới file khác trong Drive.
+const GOOGLE_CLIENT_ID = '';
+const Sync = (() => {
+  const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  const API = 'https://www.googleapis.com/drive/v3', UP = 'https://www.googleapis.com/upload/drive/v3';
+  const FOLDER = 'Đọc PDF';
+  const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} };
+  const clientId = () => GOOGLE_CLIENT_ID || ls('pdfr:gcid') || '';
+  const connected = () => ls('pdfr:gdrive') === '1';
+  let tok = null; try { tok = JSON.parse(ls('pdfr:gtok') || 'null'); } catch {}
+  let folder = ls('pdfr:gfolder'), busy = 0, err = '', needLogin = false, ready = false, pullT = null;
+  let seen = {}; try { seen = JSON.parse(ls('pdfr:gseen') || '{}'); } catch {}
+  const chains = new Map(), timers = new Map();
+  const hasToken = () => tok && tok.exp > Date.now() + 60000;
+  const redirectUri = () => location.origin + location.pathname;
+
+  function login(silent) {
+    const state = Math.random().toString(36).slice(2);
+    ls('pdfr:gstate', state);
+    sessionStorage.setItem('pdfr:gtried', '1');
+    location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      client_id: clientId(), redirect_uri: redirectUri(), response_type: 'token', scope: SCOPE,
+      include_granted_scopes: 'true', state, ...(silent ? { prompt: 'none' } : {}),
+    });
+  }
+  // Quay lại từ trang đăng nhập Google
+  function readRedirect() {
+    if (!location.hash || !/access_token|error=/.test(location.hash)) return;
+    const q = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', location.pathname + location.search);
+    if (q.get('state') !== ls('pdfr:gstate')) return;
+    if (q.get('access_token')) {
+      tok = { t: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000 };
+      ls('pdfr:gtok', JSON.stringify(tok)); ls('pdfr:gdrive', '1'); needLogin = false;
+    } else if (q.get('error')) { needLogin = true; if (q.get('error') === 'access_denied') err = 'bạn chưa cho phép truy cập Drive'; }
+  }
+  async function api(url, opts = {}) {
+    if (!hasToken()) { needLogin = true; throw new Error('cần đăng nhập lại Google'); }
+    const res = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + tok.t, ...(opts.headers || {}) } });
+    if (res.status === 401) { tok = null; ls('pdfr:gtok', null); needLogin = true; throw new Error('cần đăng nhập lại Google'); }
+    if (!res.ok) { let m = res.status + ''; try { m = (await res.json()).error.message || m; } catch {} throw new Error(m); }
+    return res;
+  }
+  const json = async (url, opts) => (await api(url, opts)).json();
+  const qs = o => '?' + new URLSearchParams(o);
+  async function ensureFolder() {
+    if (folder) return folder;
+    const q = `name='${FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
+    const r = await json(API + '/files' + qs({ q, fields: 'files(id)', spaces: 'drive' }));
+    folder = r.files && r.files[0] ? r.files[0].id
+      : (await json(API + '/files' + qs({ fields: 'id' }), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: FOLDER, mimeType: 'application/vnd.google-apps.folder' }) })).id;
+    ls('pdfr:gfolder', folder);
+    return folder;
+  }
+  async function createFile(meta, data, type) {
+    // tải lên kiểu "resumable": dùng được cho cả file lớn
+    const init = await api(UP + '/files' + qs({ uploadType: 'resumable', fields: 'id,modifiedTime' }), {
+      method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type }, body: JSON.stringify(meta),
+    });
+    const loc = init.headers.get('Location');
+    if (!loc) throw new Error('Drive không trả về địa chỉ tải lên');
+    const res = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': type }, body: data instanceof Blob ? await data.arrayBuffer() : data });
+    if (!res.ok) throw new Error('tải lên Drive lỗi ' + res.status);
+    return res.json();
+  }
+  const updateMedia = (id, data, type) => json(UP + '/files/' + id + qs({ uploadType: 'media', fields: 'id,modifiedTime' }), { method: 'PATCH', headers: { 'Content-Type': type }, body: data });
+  const saveSeen = () => ls('pdfr:gseen', JSON.stringify(seen));
+
+  function status() {
+    const el = $('#sync');
+    let cls = '', text, btn = '';
+    if (!clientId()) { text = 'Chỉ lưu trên máy này'; btn = 'Đồng bộ Google Drive'; }
+    else if (!connected()) { text = 'Chỉ lưu trên máy này'; btn = 'Kết nối Google Drive'; }
+    else if (needLogin) { text = 'Google Drive: cần đăng nhập lại'; btn = 'Đăng nhập'; }
+    else if (busy) { cls = 'busy'; text = `Đang đồng bộ với Google Drive…`; }
+    else if (err) { text = 'Chưa đồng bộ được: ' + err; btn = 'Thử lại'; }
+    else { cls = 'ok'; text = 'Đã đồng bộ với Google Drive'; btn = 'Tuỳ chọn'; }
+    el.className = 'sync ' + cls;
+    el.innerHTML = '<i></i><span></span>' + (btn ? '<button class="slink"></button>' : '');
+    el.querySelector('span').textContent = text;
+    if (btn) { const b = el.querySelector('button'); b.textContent = btn; b.onclick = menu; }
+  }
+  function menu() {
+    if (!clientId()) return setupHelp();
+    if (!connected() || needLogin) return login(false);
+    if (err && !busy) { err = ''; return pull(); }
+    actionSheet('Google Drive', [
+      { label: 'Đồng bộ ngay', icon: 'reset', fn: pull },
+      { label: 'Ngắt kết nối trên máy này', icon: 'trash', danger: true, fn: disconnect },
+    ]);
+  }
+  async function setupHelp() {
+    const res = await askText({ title: 'Dán Client ID của Google vào đây', placeholder: '…apps.googleusercontent.com', ok: 'Lưu' });
+    if (res && res.value && /apps\.googleusercontent\.com\s*$/.test(res.value.trim())) { ls('pdfr:gcid', res.value.trim()); status(); }
+    else if (res) toast('Client ID phải kết thúc bằng .apps.googleusercontent.com', 4000);
+  }
+  function disconnect() {
+    if (tok) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(tok.t), { method: 'POST' }).catch(() => {});
+    tok = null; ['pdfr:gtok', 'pdfr:gdrive', 'pdfr:gfolder', 'pdfr:gseen'].forEach(k => ls(k, null));
+    folder = null; seen = {}; ready = false;
+    library.forEach(r => { r.synced = false; delete r.gPdf; delete r.gMeta; delete r.gName; persist(r).catch(() => {}); });
+    status(); toast('Đã ngắt kết nối. File vẫn còn trên máy này và trong Drive.', 3500);
+  }
+
+  function body(rec) {
+    const m = getMeta(rec.id);
+    return { id: rec.id, name: rec.name, size: rec.size || 0, added: rec.added || 0, opened: rec.opened || 0, pages: rec.pages || 0,
+      edits: rec.edits || newEdits(), page: m.page || 0, zoom: m.zoom || 1, t: rec.t || Date.now(), pdf: rec.gPdf || null };
+  }
+  const queue = (id, fn) => { const p = (chains.get(id) || Promise.resolve()).then(fn, fn); chains.set(id, p.catch(() => {})); return p; };
+  const cleanName = n => n.replace(/[\\/]/g, '_');
+  async function upload(rec) {
+    if (!ready) return;
+    busy++; status();
+    try {
+      const dir = await ensureFolder();
+      if (!rec.gPdf) {
+        const blob = await DB.getBlob(rec.id);
+        if (!blob) throw new Error('không tìm thấy file trên máy');
+        rec.gPdf = (await createFile({ name: cleanName(rec.name) + '.pdf', parents: [dir], mimeType: 'application/pdf', appProperties: { pdfr: 'pdf', rid: rec.id } }, blob, 'application/pdf')).id;
+        rec.gName = rec.name;
+        await persist(rec);
+      } else if (rec.gName !== rec.name) {
+        await json(API + '/files/' + rec.gPdf + qs({ fields: 'id' }), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: cleanName(rec.name) + '.pdf' }) });
+        rec.gName = rec.name;
+      }
+      const data = JSON.stringify(body(rec));
+      const r = rec.gMeta
+        ? await updateMedia(rec.gMeta, data, 'application/json')
+        : await createFile({ name: cleanName(rec.name) + ' (chỉnh sửa).json', parents: [dir], mimeType: 'application/json', appProperties: { pdfr: 'meta', rid: rec.id } }, data, 'application/json');
+      rec.gMeta = r.id; seen[r.id] = r.modifiedTime; saveSeen();
+      rec.synced = true; rec.pending = false; err = '';
+      await persist(rec);
+    } catch (e) { console.warn('drive', e); if (!needLogin) err = e.message || 'lỗi mạng'; }
+    finally { busy--; status(); }
+  }
+  function push(rec) {
+    if (!ready || !rec) return;
+    clearTimeout(timers.get(rec.id));
+    timers.set(rec.id, setTimeout(() => queue(rec.id, () => upload(rec)), 2000));
+  }
+  // file đã xoá trên máy này, chờ xoá trên Drive
+  let gone = []; try { gone = JSON.parse(ls('pdfr:gdel') || '[]'); } catch {}
+  const saveGone = () => ls('pdfr:gdel', JSON.stringify(gone));
+  async function trash(g) {
+    for (const id of [g.gMeta, g.gPdf]) if (id) await api(API + '/files/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) })
+      .catch(e => { if (!/404|not found/i.test(e.message)) throw e; });
+    gone = gone.filter(x => x.rid !== g.rid); saveGone();
+  }
+  function remove(rec) {
+    clearTimeout(timers.get(rec.id));
+    if (!connected() || (!rec.gPdf && !rec.gMeta)) return;
+    const g = { rid: rec.id, gPdf: rec.gPdf, gMeta: rec.gMeta };
+    gone.push(g); saveGone();
+    if (ready) queue(rec.id, () => trash(g).catch(e => console.warn(e)));
+  }
+  async function blob(rec) {
+    const b = await DB.getBlob(rec.id).catch(() => null);
+    if (b || !rec.gPdf) return b;
+    const buf = await (await api(API + '/files/' + rec.gPdf + qs({ alt: 'media' }))).arrayBuffer();
+    await DB.putBlob(rec.id, buf).catch(() => {});
+    return new Blob([buf], { type: 'application/pdf' });
+  }
+  function apply(r, metaId) {
+    let rec = library.find(x => x.id === r.id);
+    const edits = r.edits && typeof r.edits === 'object' ? r.edits : newEdits();
+    if (!rec) {
+      if (!r.pdf) return;
+      rec = { id: r.id, name: r.name, size: r.size, added: r.added, opened: r.opened, pages: r.pages, thumb: null, edits, t: r.t, gPdf: r.pdf, gMeta: metaId, gName: r.name, synced: true };
+      library.push(rec);
+    } else if ((r.t || 0) > (rec.t || 0)) {
+      const was = JSON.stringify(rec.edits), structural = JSON.stringify([rec.edits.order, rec.edits.rot]) !== JSON.stringify([edits.order, edits.rot]);
+      Object.assign(rec, { name: r.name, gName: r.name, opened: r.opened, pages: r.pages || rec.pages, edits, t: r.t, gPdf: r.pdf || rec.gPdf, gMeta: metaId, synced: true });
+      if (was !== JSON.stringify(edits)) {
+        rec.thumb = null;
+        if (cur === rec && pdf) { undoStack = []; clearAnnCanvases(); if (structural) { const n = curPage; buildPages(); goTo(Math.min(n, els.length), false); } else redrawAnns(); updateUI(); }
+      }
+      if (cur === rec) $('#title').textContent = rec.name;
+    } else { rec.gMeta = rec.gMeta || metaId; return; }
+    if (r.page && cur !== rec) setMeta(rec.id, { page: r.page, pages: r.pages, zoom: r.zoom || 1 });
+    persist(rec).catch(() => {});
+  }
+  let pulling = false;
+  async function pull() {
+    if (!ready || pulling) return;
+    pulling = true; busy++; status();
+    try {
+      const dir = await ensureFolder();
+      let files = [], pageToken;
+      do {
+        const r = await json(API + '/files' + qs({ q: `'${dir}' in parents and trashed=false`, fields: 'nextPageToken,files(id,modifiedTime,appProperties)', pageSize: '1000', ...(pageToken ? { pageToken } : {}) }));
+        files = files.concat(r.files || []); pageToken = r.nextPageToken;
+      } while (pageToken);
+      for (const g of gone.slice()) await trash(g).catch(e => console.warn(e));
+      const goneIds = new Set(gone.map(g => g.rid));
+      const metas = files.filter(f => f.appProperties && f.appProperties.pdfr === 'meta' && !goneIds.has(f.appProperties.rid));
+      const remoteIds = new Set(metas.map(f => f.appProperties.rid));
+      for (const f of metas) {
+        if (seen[f.id] === f.modifiedTime && library.some(x => x.id === f.appProperties.rid)) continue;
+        try { apply(await json(API + '/files/' + f.id + qs({ alt: 'media' })), f.id); seen[f.id] = f.modifiedTime; } catch (e) { console.warn(e); }
+      }
+      saveSeen();
+      for (const rec of library.slice()) {
+        if (remoteIds.has(rec.id)) { if (rec.pending) push(rec); continue; }
+        if (rec.synced) { dropLocal(rec); continue; } // đã bị xoá ở máy khác
+        push(rec);
+      }
+      library.sort((a, b) => (b.opened || 0) - (a.opened || 0));
+      err = ''; renderLibrary();
+      pullMissing();
+    } catch (e) { console.warn('drive', e); if (!needLogin) err = e.message || 'lỗi mạng'; if (/not found|404/i.test(e.message)) { folder = null; ls('pdfr:gfolder', null); } }
+    finally { pulling = false; busy--; status(); }
+  }
+  // Tải sẵn file về máy và làm ảnh bìa cho các file đến từ máy khác
+  let filling = false;
+  async function pullMissing() {
+    if (filling) return; filling = true;
+    try {
+      for (const rec of library.slice()) {
+        if (rec.thumb || !rec.gPdf || !library.includes(rec)) continue;
+        try {
+          const b = await blob(rec);
+          const d = await pdfjsLib.getDocument({ data: new Uint8Array(await b.arrayBuffer()) }).promise;
+          try { rec.pages = d.numPages; rec.thumb = await makeThumb(d, rec); } finally { d.destroy(); }
+          await persist(rec); renderLibrary();
+        } catch (e) { console.warn(e); }
+      }
+    } finally { filling = false; }
+  }
+  function dropLocal(rec) {
+    if (cur === rec) $('#backBtn').click();
+    library = library.filter(x => x !== rec);
+    DB.del(rec.id).catch(() => {}); localStorage.removeItem(metaKey(rec.id));
+  }
+  async function init() {
+    readRedirect();
+    status();
+    if (!clientId() || !connected()) return;
+    if (!hasToken()) {
+      // phiên Google hết hạn (sau khoảng 1 giờ): tự đăng nhập lại một lần, không hỏi gì nếu đã cho phép
+      if (!sessionStorage.getItem('pdfr:gtried')) return login(true);
+      needLogin = true; status(); return;
+    }
+    sessionStorage.removeItem('pdfr:gtried');
+    ready = true;
+    await pull();
+    clearInterval(pullT); pullT = setInterval(() => { if (!document.hidden && !cur) pull(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (hasToken()) pull(); else { needLogin = true; status(); } } });
+  }
+  return { init, push, remove, blob, pull };
+})();
+
 setTool('hand');
-loadLibrary();
+loadLibrary().then(() => Sync.init());
 </script>
 </body>
 </html>
