@@ -180,12 +180,12 @@ body.hidebars #bottom{transform:translateY(100%)}
 @media (prefers-color-scheme: dark){:root{--glass:rgba(44,41,38,.55);--glass-b:rgba(255,255,255,.14);--glass-hi:rgba(255,255,255,.22);--glass-sh:0 14px 36px -12px rgba(0,0,0,.7),0 2px 6px -2px rgba(0,0,0,.4)}}
 .glass,.bar,.panel,#modal.top .panel{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border:1px solid var(--glass-b);box-shadow:var(--glass-sh),inset 0 1px 0 var(--glass-hi),inset 0 -1px 1px rgba(255,255,255,.08)}
 /* ánh sáng phản chiếu trên mặt kính */
-.bar::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 42%),radial-gradient(120% 60% at 50% -10%,rgba(255,255,255,.25),transparent 60%);mix-blend-mode:soft-light}
+.bar::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 40%)}
 /* nút: nhấn lún xuống, nhả bật lại như lò xo */
-button,.thumb,.cont,.search{transition:transform .55s var(--spring),background-color .25s ease,box-shadow .35s ease,color .2s ease,opacity .2s ease}
+button,.thumb,.cont,.search{transition:transform .55s var(--spring),background-color .25s ease,opacity .2s ease}
 button:active,.thumb:active{transform:none}
-.pressing{transform:scale(.9)!important;transition:transform .14s cubic-bezier(.2,.8,.2,1),background-color .1s,box-shadow .14s!important}
-.thumb.pressing{transform:scale(.95)!important;box-shadow:0 1px 1px rgba(0,0,0,.08),0 6px 14px -8px rgba(40,20,5,.45)!important}
+.pressing{transform:scale(.9)!important;transition:transform .14s cubic-bezier(.2,.8,.2,1),background-color .1s!important}
+.thumb.pressing{transform:scale(.95)!important}
 .cont.pressing,.act.pressing,.dbtns button.pressing,.btn.pressing{transform:scale(.97)!important}
 .tool.pressing,.ib.pressing,.more.pressing,.sz.pressing{transform:scale(.86)!important}
 /* vệt sáng tại điểm chạm */
@@ -326,16 +326,36 @@ body.hidebars #bottom{transform:translateY(calc(100% + 30px));opacity:0}
 #zhud{position:absolute;left:50%;top:45%;z-index:4;pointer-events:none;padding:12px 22px;border-radius:22px;font-size:26px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border:1px solid var(--glass-b);box-shadow:var(--glass-sh);opacity:0;transform:translate(-50%,-50%) scale(.7);transition:opacity .25s,transform .45s var(--spring)}
 #zhud.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
 /* chuyển cảnh mở/đóng */
-#home{transition:transform .55s cubic-bezier(.22,.88,.26,1),filter .55s,border-radius .55s;transform-origin:50% 40%}
-#home.recede{transform:scale(.93);filter:brightness(.55) saturate(.8);border-radius:28px;overflow:hidden}
+#home{transition:transform .55s cubic-bezier(.22,.88,.26,1);transform-origin:50% 45%}
+#home.recede{transform:scale(.93)}
+#home.moving{will-change:transform;border-radius:28px;overflow:hidden}
+#home.moving *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;transition:none!important}
+#scrim{position:fixed;inset:0;z-index:1;background:#000;opacity:0;pointer-events:none;transition:opacity .55s cubic-bezier(.22,.88,.26,1);visibility:hidden}
+#scrim.on{opacity:.5;visibility:visible}
+#scrim.vis{visibility:visible}
+#reader{z-index:2}
+#reader.entering .bar,#reader.entering #pill{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 #reader{transition:opacity .3s ease,transform .45s cubic-bezier(.22,.88,.26,1)}
 #reader.entering{opacity:0}
 #reader.entering .bar{transform:translateY(-12px);opacity:0}
 #reader.entering #bottom{transform:translateY(20px)}
 #reader.leaving{opacity:0;transform:scale(1.02);pointer-events:none}
-.flyer{position:fixed;z-index:60;overflow:hidden;background:#fff;pointer-events:none;will-change:left,top,width,height}
+.flyer{position:fixed;z-index:60;overflow:hidden;background:#fff;pointer-events:none;will-change:transform;transform-origin:0 0;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);backface-visibility:hidden}
 .flyer img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
-.flyer .fi1{opacity:0}
+.flyer .fi1{opacity:0;will-change:opacity}
+
+/* ===== Hiệu năng: giảm tải cho Safari iPhone ===== */
+#top,#bottom{-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%)}
+#pill{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(250,247,243,.94)}
+body.night #pill{background:rgba(40,38,36,.94)}
+#pill,#zhud,.bubble{will-change:opacity,transform}
+#zhud:not(.show){visibility:hidden;transition:opacity .25s,transform .45s var(--spring),visibility 0s .45s}
+.page{contain:strict;isolation:isolate;content-visibility:auto}
+#pages.zooming{will-change:transform}
+.panel,#modal.top .panel{-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%)}
+.panel.sheet{will-change:transform}
+.grab{touch-action:none}
+img{-webkit-user-drag:none}
 </style>
 </head>
 <body>
@@ -397,6 +417,7 @@ body.hidebars #bottom{transform:translateY(calc(100% + 30px));opacity:0}
 </section>
 
 <!-- ===== Trình đọc ===== -->
+<div id="scrim"></div>
 <section id="reader" class="hidden">
   <div id="viewer"><div id="pages"></div></div>
   <div id="loading">Đang mở…</div>
@@ -757,7 +778,7 @@ function renderLibrary() {
     const p = progressOf(last);
     const b = document.createElement('button');
     b.className = 'cont';
-    b.innerHTML = `<span class="cv">${last.thumb ? `<img src="${last.thumb}" alt="">` : ''}</span>
+    b.innerHTML = `<span class="cv">${last.thumb ? `<img src="${last.thumb}" alt="" decoding="async">` : ''}</span>
       <span class="tx"><small>Đọc tiếp</small><b></b><span class="pr"><span>Trang ${p.page}/${p.total}</span><span class="pbar"><i style="width:${p.pct}%"></i></span><span>${p.pct}%</span></span></span>
       <span class="go">${icon('back')}</span>`;
     b.querySelector('b').textContent = last.name;
@@ -770,7 +791,7 @@ function renderLibrary() {
     const el = document.createElement('div');
     el.className = 'card';
     el.innerHTML = `
-      <button class="thumb" aria-label="Mở">${r.thumb ? `<img src="${r.thumb}" alt="" loading="lazy">` : '<span class="ph">PDF</span>'}
+      <button class="thumb" aria-label="Mở">${r.thumb ? `<img src="${r.thumb}" alt="" loading="lazy" decoding="async">` : '<span class="ph">PDF</span>'}
         ${hasEdits(r) ? `<span class="badge" title="Đã chỉnh sửa">${icon('pen')}</span>` : ''}
         ${p.pct ? `<span class="prog"><i style="width:${p.pct}%"></i></span>` : ''}</button>
       <div class="cmeta"><div class="t"><b>${esc(r.name)}</b><small>${p.page ? `${p.pct}% · trang ${p.page}/${p.total}` : (p.total ? p.total + ' trang' : 'Chưa mở')}</small></div>
@@ -990,7 +1011,7 @@ const saveCfg = () => localStorage.setItem('pdfr:cfg', JSON.stringify(cfg));
 async function openReader(rec, src) {
   if (!window.pdfjsLib) return alertLib();
   const token = ++openToken;
-  Trans.open(src, rec.thumb);
+  const landed = Trans.open(src, rec.thumb);
   document.body.classList.remove('hidebars');
   setEdit(false);
   $('#loading').classList.remove('hidden');
@@ -1022,6 +1043,8 @@ async function openReader(rec, src) {
   persist(rec).catch(() => {});
   const m = getMeta(rec.id);
   zoom = m.zoom || 1;
+  await landed; // dựng trang sau khi bìa bay xong, để hiệu ứng không bị khựng
+  if (token !== openToken) return;
   buildPages();
   $('#loading').classList.add('hidden');
   const start = Math.min(Math.max(1, m.page || 1), els.length);
@@ -1075,8 +1098,16 @@ function layout() {
   scheduleRender();
 }
 
-let rT;
-function scheduleRender() { clearTimeout(rT); rT = setTimeout(renderVisible, 50); }
+// Vẽ trang theo nhịp (không dồn lại khi đang cuộn), và hoãn lại khi đang có hiệu ứng
+let rT = 0, rDue = 0, rHold = 0;
+function scheduleRender() {
+  const now = performance.now(), due = Math.max(now + 90, rHold);
+  if (rT && due <= rDue + 5 && rHold <= rDue) return;
+  if (rT && rHold <= rDue) return;
+  clearTimeout(rT); rDue = due;
+  rT = setTimeout(() => { rT = 0; renderVisible(); }, due - now);
+}
+function holdRender(ms) { rHold = Math.max(rHold, performance.now() + ms); scheduleRender(); }
 function renderVisible() {
   if (!pdf) return;
   const top = viewer.scrollTop, h = viewer.clientHeight;
@@ -1097,12 +1128,14 @@ async function drawPage(d) {
   const pg = pageProxies[d._idx];
   let k = DPR();
   let vp = pg.getViewport({ scale: sc * k, rotation: rot });
-  const MAXPX = 4.5e6; // iPhone giới hạn bộ nhớ canvas
+  const MAXPX = 3.2e6; // iPhone giới hạn bộ nhớ canvas, ảnh nhỏ hơn thì cuộn mượt hơn
   if (vp.width * vp.height > MAXPX) { k *= Math.sqrt(MAXPX / (vp.width * vp.height)); vp = pg.getViewport({ scale: sc * k, rotation: rot }); }
   const c = document.createElement('canvas');
   c.className = 'pdf';
   c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-  const task = pg.render({ canvasContext: c.getContext('2d'), viewport: vp });
+  const task = pg.render({ canvasContext: c.getContext('2d', { alpha: false }), viewport: vp });
+  // nhường cho khung hình kế tiếp giữa các phần vẽ, để cuộn/hiệu ứng không khựng
+  task.onContinue = cont => requestAnimationFrame(() => setTimeout(cont, 0));
   renderTasks.set(d, task);
   try {
     await task.promise;
@@ -1139,8 +1172,8 @@ function redrawAnns() {
 
 function currentFromScroll() {
   const mid = viewer.scrollTop + viewer.clientHeight * 0.35;
-  let n = 1;
-  for (const d of els) { if (d.offsetTop <= mid) n = d._pos; else break; }
+  let lo = 0, hi = els.length - 1, n = 1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (els[m].offsetTop <= mid) { n = els[m]._pos; lo = m + 1; } else hi = m - 1; }
   return n;
 }
 function padTop() { return parseFloat(getComputedStyle(viewer).paddingTop); }
@@ -1151,29 +1184,38 @@ function goTo(n, smooth = true) {
   curPage = n; updateUI(); save();
 }
 let pillT;
+const UI = { pageNow: $('#pageNow'), scrub: $('#scrub'), scrubBox: $('#scrubBox'), pill: $('#pill') };
 function updateUI() {
-  const pn = $('#pageNow');
-  if (pn.textContent !== String(curPage)) { pn.textContent = curPage; pn.classList.remove('tick'); void pn.offsetWidth; pn.classList.add('tick'); }
-  const sc = $('#scrub');
-  sc.max = Math.max(1, els.length);
-  if (!scrubbing) sc.value = curPage;
-  $('#scrubBox').style.setProperty('--v', (els.length > 1 ? ((+sc.value - 1) / (els.length - 1)) : 0));
+  const pn = UI.pageNow;
+  if (pn.textContent !== String(curPage)) {
+    pn.textContent = curPage;
+    if (pn.animate) pn.animate([{ transform: 'translateY(6px)', opacity: .25 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+  }
+  const sc = UI.scrub, mx = String(Math.max(1, els.length));
+  if (sc.max !== mx) sc.max = mx;
+  if (!scrubbing && sc.value !== String(curPage)) { sc.value = curPage; }
+  if (!scrubbing) UI.scrubBox.style.setProperty('--v', els.length > 1 ? (curPage - 1) / (els.length - 1) : 0);
   $('#prevBtn').disabled = curPage <= 1;
   $('#nextBtn').disabled = curPage >= els.length;
-  const pill = $('#pill');
-  pill.textContent = `${curPage} / ${els.length}`;
-  pill.style.opacity = 1;
+  const pill = UI.pill, pt = `${curPage} / ${els.length}`;
+  if (pill.textContent !== pt) pill.textContent = pt;
+  if (pill.style.opacity !== '1') pill.style.opacity = 1;
   clearTimeout(pillT); pillT = setTimeout(() => (pill.style.opacity = 0), 1500);
   $('#undoBtn').disabled = !undoStack.length;
 }
 function saveMeta() { if (cur && pdf) setMeta(cur.id, { page: curPage, pages: els.length, zoom }); }
 function save() { clearTimeout(saveT); saveT = setTimeout(saveMeta, 300); }
 
+let scrollRaf = 0;
 viewer.addEventListener('scroll', () => {
-  if (!pdf) return;
-  scheduleRender();
-  const n = currentFromScroll();
-  if (n !== curPage) { curPage = n; updateUI(); save(); }
+  if (!pdf || scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    if (!pdf) return;
+    scheduleRender();
+    const n = currentFromScroll();
+    if (n !== curPage) { curPage = n; updateUI(); save(); }
+  });
 }, { passive: true });
 
 /* ----- Zoom ----- */
@@ -1183,23 +1225,29 @@ function setZoom(z, cx, cy, animate = true) {
   if (cx == null) { cx = viewer.clientWidth / 2; cy = viewer.clientHeight / 2; }
   const pt = padTop(), old = zoom;
   const ax = (viewer.scrollLeft + cx - 8) / zoom, ay = (viewer.scrollTop + cy - pt) / zoom;
+  const anim = animate && pagesEl.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  holdRender(anim ? 470 : 120); // không vẽ lại trang khi đang phóng, tránh giật
   zoom = z;
   layout();
   viewer.scrollLeft = ax * zoom - cx + 8;
   viewer.scrollTop = ay * zoom - cy + pt;
-  if (animate && pagesEl.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    // phóng mượt từ cỡ cũ sang cỡ mới, giữ nguyên điểm đang nhìn
+  if (anim) {
+    // phóng mượt từ cỡ cũ sang cỡ mới (chỉ dùng transform, chạy trên GPU), giữ nguyên điểm đang nhìn
+    if (zoomAnim) zoomAnim.cancel();
+    pagesEl.classList.add('zooming');
     pagesEl.style.transformOrigin = `${viewer.scrollLeft + cx}px ${viewer.scrollTop + cy - pt}px`;
-    pagesEl.animate([{ transform: `scale(${old / z})` }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.05)' });
+    zoomAnim = pagesEl.animate([{ transform: `scale(${old / z})` }, { transform: 'scale(1)' }], { duration: 400, easing: 'cubic-bezier(.2,.9,.3,1)' });
+    zoomAnim.onfinish = () => { zoomAnim = null; pagesEl.classList.remove('zooming'); };
   }
   showZoom();
   save();
 }
-let zhT;
+let zhT, zoomAnim = null;
 function showZoom() {
   const h = $('#zhud');
   h.textContent = Math.round(zoom * 100) + '%';
-  h.classList.remove('show'); void h.offsetWidth; h.classList.add('show');
+  if (!h.classList.contains('show')) h.classList.add('show');
+  else if (h.animate) h.animate([{ transform: 'translate(-50%,-50%) scale(1.08)' }, { transform: 'translate(-50%,-50%) scale(1)' }], { duration: 260, easing: 'ease-out' });
   clearTimeout(zhT); zhT = setTimeout(() => h.classList.remove('show'), 900);
 }
 // chạm giới hạn: rung nhẹ
@@ -1220,21 +1268,26 @@ viewer.addEventListener('touchstart', e => {
     const [cx, cy] = midOf(e.touches, r);
     pinch = { d0: dist(e.touches), cx, cy, ratio: 1, dx: 0, dy: 0, r };
     pagesEl.style.transformOrigin = `${viewer.scrollLeft + cx}px ${viewer.scrollTop + cy - padTop()}px`;
+    pagesEl.classList.add('zooming');
+    holdRender(100000);
   }
 }, { passive: true });
+let pinchRaf = 0;
 viewer.addEventListener('touchmove', e => {
   if (pinch && e.touches.length === 2) {
     e.preventDefault();
     const [mx, my] = midOf(e.touches, pinch.r);
     pinch.ratio = Math.min(MAX_Z / zoom, Math.max(MIN_Z / zoom, dist(e.touches) / pinch.d0));
     pinch.dx = mx - pinch.cx; pinch.dy = my - pinch.cy;
-    pagesEl.style.transform = `translate(${pinch.dx}px,${pinch.dy}px) scale(${pinch.ratio})`;
+    if (!pinchRaf) pinchRaf = requestAnimationFrame(() => { pinchRaf = 0; if (pinch) pagesEl.style.transform = `translate(${pinch.dx}px,${pinch.dy}px) scale(${pinch.ratio})`; });
   }
 }, { passive: false });
 const endPinch = () => {
   if (!pinch) return;
   const p = pinch; pinch = null;
-  pagesEl.style.transform = '';
+  cancelAnimationFrame(pinchRaf); pinchRaf = 0;
+  pagesEl.style.transform = ''; pagesEl.classList.remove('zooming');
+  rHold = 0; clearTimeout(rT); rT = 0;
   setZoom(zoom * p.ratio, p.cx, p.cy, false); showZoom();
   viewer.scrollLeft -= p.dx; viewer.scrollTop -= p.dy;
   lastTap = 0; suppressTap = Date.now();
@@ -1508,6 +1561,7 @@ $('#backBtn').onclick = async () => {
   const shot = Trans.snapshot();
   library.sort((a, b) => (b.opened || 0) - (a.opened || 0));
   renderLibrary();
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   setEdit(false);
   Trans.close(rec, shot, () => { if (cur !== rec) return; closeDoc(); cur = null; pagesEl.innerHTML = ''; });
 };
@@ -1852,6 +1906,7 @@ window.addEventListener('resize', () => requestAnimationFrame(moveInd));
     const e = el; el = null;
     setTimeout(() => e.classList.remove('pressing'), Math.max(0, 110 - (Date.now() - t0))); // nhấn nhanh vẫn thấy lún
   };
+  const GLOW = '.hbtn,.ib,.tool,.act,.editbtn,.dbtns button,.btn,.more,.sync,.cont,.slider,.sb,.zl,.pgbtn';
   document.addEventListener('pointerdown', e => {
     const b = e.target.closest && e.target.closest(SEL);
     if (!b || b.disabled || b.closest('#viewer')) return;
@@ -1863,53 +1918,64 @@ window.addEventListener('resize', () => requestAnimationFrame(moveInd));
     g.style.setProperty('--px', e.clientX - r.left + 'px');
     g.style.setProperty('--py', e.clientY - r.top + 'px');
     g.style.setProperty('--gs', Math.ceil(Math.max(r.width, r.height) / 4));
-    if (getComputedStyle(b).position !== 'static') { b.appendChild(g); setTimeout(() => g.remove(), 650); }
+    if (b.matches(GLOW)) { b.appendChild(g); setTimeout(() => g.remove(), 650); }
   }, { passive: true });
   document.addEventListener('pointermove', e => { if (el && Math.hypot(e.clientX - sx, e.clientY - sy) > 14) release(); }, { passive: true });
   ['pointerup', 'pointercancel', 'blur'].forEach(n => window.addEventListener(n, release, { passive: true }));
 })();
 
-/* ===== Chuyển cảnh mở / đóng tài liệu: bìa sách bay ra thành trang và bay về chỗ cũ ===== */
+/* ===== Chuyển cảnh mở / đóng tài liệu: bìa sách bay ra thành trang và bay về chỗ cũ =====
+   Chỉ dùng transform + opacity (GPU), không đổi kích thước phần tử khi đang chạy. */
 const Trans = (() => {
-  const home = $('#home'), reader = $('#reader');
+  const home = $('#home'), reader = $('#reader'), scrim = $('#scrim');
   const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const EASE = 'cubic-bezier(.22,.88,.26,1)';
+  const EASE = 'cubic-bezier(.22,.88,.26,1)', DUR = 520;
   let busy = false;
-  function flyer(rect, imgs, radius) {
+  // phần tử bay có sẵn kích thước đích; vị trí đầu được tạo bằng translate + scale
+  function flyer(rect, imgs) {
     const f = document.createElement('div');
     f.className = 'flyer';
-    Object.assign(f.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px', borderRadius: radius });
-    imgs.forEach((u, i) => { if (!u) return; const im = new Image(); im.src = u; im.className = 'fi' + i; f.appendChild(im); });
+    Object.assign(f.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' });
+    imgs.forEach((u, i) => { if (!u) return; const im = new Image(); im.decoding = 'sync'; im.src = u; im.className = 'fi' + i; f.appendChild(im); });
     document.body.appendChild(f);
     return f;
   }
-  const box = r => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  const tf = (from, to) => `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width},${from.height / to.height})`;
   function pageTarget(ratio) {
     const w = Math.min(innerWidth - 16, 900), h = w * ratio;
     const top = parseFloat(getComputedStyle(viewer).paddingTop) || 80;
     return { left: (innerWidth - w) / 2, top, width: w, height: h };
   }
+  function recede(on) {
+    home.classList.add('moving');
+    scrim.classList.add('vis');
+    home.classList.toggle('recede', on);
+    scrim.classList.toggle('on', on);
+  }
+  function settle() { home.classList.remove('moving', 'recede'); scrim.classList.remove('on', 'vis'); }
+  // trả về Promise xong khi bìa đã bay tới chỗ
   function open(src, thumb) {
     reader.classList.remove('hidden', 'leaving');
-    if (reduce()) { home.classList.add('hidden'); return; }
+    if (reduce()) { home.classList.add('hidden'); return Promise.resolve(); }
     busy = true;
-    home.classList.add('recede');
     reader.classList.add('entering');
     const r = src && src.getBoundingClientRect();
-    if (!r || !r.width || !thumb) {
-      requestAnimationFrame(() => reader.classList.remove('entering'));
-      setTimeout(() => { home.classList.add('hidden'); home.classList.remove('recede'); busy = false; }, 450);
-      return;
-    }
-    const f = flyer(r, [thumb], '6px 12px 12px 6px');
-    const to = pageTarget(r.height / r.width);
-    const a = f.animate([{ ...box(r), borderRadius: '6px 12px 12px 6px', boxShadow: '0 10px 30px -10px rgba(0,0,0,.5)' }, { ...box(to), borderRadius: '2px', boxShadow: '0 2px 12px rgba(0,0,0,.25)' }], { duration: 560, easing: EASE, fill: 'forwards' });
-    src.style.visibility = 'hidden';
-    a.onfinish = () => {
+    const fly = r && r.width && thumb;
+    let f = null, to;
+    if (fly) { to = pageTarget(r.height / r.width); f = flyer(to, [thumb]); src.style.visibility = 'hidden'; }
+    void reader.offsetWidth;
+    requestAnimationFrame(() => {
+      recede(true);
       reader.classList.remove('entering');
-      f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, delay: 120, fill: 'forwards' }).onfinish = () => f.remove();
-      setTimeout(() => { home.classList.add('hidden'); home.classList.remove('recede'); src.style.visibility = ''; busy = false; }, 300);
-    };
+      if (f) f.animate([{ transform: tf(r, to), borderRadius: '10px' }, { transform: 'none', borderRadius: '2px' }], { duration: DUR, easing: EASE, fill: 'forwards' });
+    });
+    return new Promise(res => setTimeout(() => {
+      home.classList.add('hidden'); settle();
+      if (src) src.style.visibility = '';
+      busy = false;
+      res();
+      if (f) f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: 80, fill: 'forwards' }).onfinish = () => f.remove();
+    }, fly ? DUR + 20 : 380));
   }
   // ảnh chụp nhỏ của trang đang đọc để bay về
   function snapshot() {
@@ -1917,36 +1983,36 @@ const Trans = (() => {
     const r = d.getBoundingClientRect();
     const c = d.querySelector('canvas.pdf');
     let url = null;
-    if (c && c.width) { try { const t = document.createElement('canvas'); t.width = 300; t.height = Math.round(300 * c.height / c.width); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); url = t.toDataURL('image/jpeg', .7); } catch {} }
-    const vis = { left: r.left, top: Math.max(r.top, 0), width: r.width, height: Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) };
-    return { r: vis.height > 40 ? vis : r, url };
+    if (c && c.width) { try { const t = document.createElement('canvas'); t.width = 240; t.height = Math.round(240 * c.height / c.width); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); url = t.toDataURL('image/jpeg', .7); } catch {} }
+    const top = Math.max(r.top, 0), bot = Math.min(r.bottom, innerHeight);
+    return { r: bot - top > 40 && r.width < innerWidth * 1.2 ? r : { left: 8, top: 80, width: innerWidth - 16, height: (innerWidth - 16) * 1.3 }, url };
   }
   function close(rec, shot, done) {
+    const finish = () => { reader.classList.add('hidden'); reader.classList.remove('leaving'); settle(); done(); busy = false; };
     home.classList.remove('hidden');
-    if (reduce() || !shot) { reader.classList.add('hidden'); done(); return; }
+    if (reduce() || !shot) { finish(); return; }
     busy = true;
-    home.classList.add('recede'); void home.offsetWidth;
     // tìm bìa của tài liệu ở thư viện
     let tgt = null;
-    const cv = $('#cont .cv');
-    const lastR = library.find(x => progressOf(x).page);
+    const cv = $('#cont .cv'), lastR = library.find(x => progressOf(x).page);
     if (cv && lastR && lastR.id === rec.id) tgt = cv;
     if (!tgt) { const card = [...document.querySelectorAll('.card')].find(c => c.dataset.id === rec.id); tgt = card && card.querySelector('.thumb'); }
-    home.classList.remove('recede');
     let tr = tgt && tgt.getBoundingClientRect();
     if (tr && (tr.bottom < 0 || tr.top > innerHeight)) tr = null;
-    reader.classList.add('leaving');
-    if (!tr) {
-      setTimeout(() => { reader.classList.add('hidden'); reader.classList.remove('leaving'); done(); busy = false; }, 380);
-      return;
-    }
-    const f = flyer(shot.r, [shot.url, rec.thumb], '2px');
+    recede(true); void home.offsetWidth;
+    requestAnimationFrame(() => { recede(false); reader.classList.add('leaving'); });
+    if (!tr) { setTimeout(finish, 560); return; }
+    const f = flyer(tr, [shot.url, rec.thumb]);
+    f.style.transform = tf(shot.r, tr);
     tgt.style.visibility = 'hidden';
-    f.animate([{ ...box(shot.r), borderRadius: '2px' }, { ...box(tr), borderRadius: '6px 12px 12px 6px' }], { duration: 520, easing: EASE, fill: 'forwards' });
+    f.animate([{ transform: tf(shot.r, tr), borderRadius: '2px' }, { transform: 'none', borderRadius: '6px 12px 12px 6px' }], { duration: DUR, easing: EASE, fill: 'forwards' });
     const cover = f.querySelector('.fi1');
-    if (cover) cover.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: 120, fill: 'forwards' });
-    setTimeout(() => { reader.classList.add('hidden'); reader.classList.remove('leaving'); done(); }, 360);
-    setTimeout(() => { tgt.style.visibility = ''; f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }).onfinish = () => f.remove(); busy = false; }, 540);
+    if (cover) cover.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 340, delay: 140, fill: 'forwards' });
+    setTimeout(() => {
+      tgt.style.visibility = '';
+      finish();
+      f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).onfinish = () => f.remove();
+    }, DUR + 20);
   }
   return { open, close, snapshot, get busy() { return busy; } };
 })();
