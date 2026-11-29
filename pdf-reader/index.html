@@ -181,7 +181,7 @@ body.hidebars #bottom{transform:translateY(100%)}
 @media (prefers-color-scheme: dark){:root{--glass:rgba(44,41,38,.55);--glass-b:rgba(255,255,255,.14);--glass-hi:rgba(255,255,255,.22);--glass-sh:0 14px 36px -12px rgba(0,0,0,.7),0 2px 6px -2px rgba(0,0,0,.4)}}
 .glass,.bar,.panel,#modal.top .panel{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border:1px solid var(--glass-b);box-shadow:var(--glass-sh),inset 0 1px 0 var(--glass-hi),inset 0 -1px 1px rgba(255,255,255,.08)}
 /* ánh sáng phản chiếu trên mặt kính */
-.bar::before,.panel::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 42%),radial-gradient(120% 60% at 50% -10%,rgba(255,255,255,.25),transparent 60%);mix-blend-mode:soft-light}
+.bar::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 42%),radial-gradient(120% 60% at 50% -10%,rgba(255,255,255,.25),transparent 60%);mix-blend-mode:soft-light}
 /* nút: nhấn lún xuống, nhả bật lại như lò xo */
 button,.thumb,.cont,.search{transition:transform .55s var(--spring),background-color .25s ease,box-shadow .35s ease,color .2s ease,opacity .2s ease}
 button:active,.thumb:active{transform:none}
@@ -243,6 +243,63 @@ body.hidebars #bottom{transform:translateY(calc(100% + 30px));opacity:0}
 .toast.hidden{animation:none}
 @keyframes pop{from{transform:translateX(-50%) translateY(12px) scale(.9);opacity:0}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* ===== Bảng tác vụ & hộp thoại (iOS) ===== */
+#modal{background:rgba(10,8,6,calc(.34 * var(--dim,1)));-webkit-backdrop-filter:none;backdrop-filter:none}
+.panel.sheet{width:min(calc(100% - 16px),500px);padding:6px 12px 12px;border-radius:34px;transform:translateY(calc(100% + 40px));transition:transform .5s cubic-bezier(.32,.72,0,1)}
+#modal.show .panel.sheet{transform:none;transition:transform .55s cubic-bezier(.3,1.25,.4,1)}
+.panel.dragging{transition:none!important}
+.grab{height:22px;display:grid;place-items:center;margin:0 -12px;cursor:grab;touch-action:none}
+.grab i{width:38px;height:5px;border-radius:9px;background:rgba(127,120,110,.35)}
+.shd{display:flex;align-items:center;gap:12px;padding:2px 4px 14px;touch-action:none}
+.sthumb{flex:none;width:40px;height:52px;object-fit:cover;object-position:top;border-radius:4px 7px 7px 4px;box-shadow:0 6px 14px -6px rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.1);background:#fff}
+.sht{flex:1}
+.sht b{display:block;font-size:17px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sht small{display:block;font-size:13px;color:var(--mut);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xbtn{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(127,120,110,.16);color:var(--mut)}
+.xbtn svg{width:18px;height:18px;transform:rotate(45deg);stroke-width:2.4}
+.xbtn.pressing{transform:scale(.85)!important}
+.quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.qa{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px 12px;border-radius:20px;background:var(--grp);font-size:13px;font-weight:600;box-shadow:0 .5px 0 rgba(0,0,0,.04),inset 0 1px 0 rgba(255,255,255,.6)}
+.qa.pressing{transform:scale(.93)!important;background:var(--grp2)}
+.qi{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;color:#fff;background:linear-gradient(180deg,color-mix(in srgb,var(--t) 80%,#fff),var(--t));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 12px -6px var(--t)}
+.qi svg{width:22px;height:22px;stroke-width:2.1}
+.grp2{background:var(--grp);border-radius:20px;overflow:hidden;margin-bottom:12px;box-shadow:0 .5px 0 rgba(0,0,0,.04),inset 0 1px 0 rgba(255,255,255,.5)}
+.grp2:last-child{margin-bottom:0}
+.grp2 .act{display:flex;align-items:center;gap:13px;width:100%;padding:11px 14px;border-radius:0;font-size:16px;text-align:left;min-height:54px;position:relative}
+.grp2 .act+.act::before{content:"";position:absolute;top:0;left:57px;right:0;height:.5px;background:rgba(127,120,110,.28)}
+.grp2 .act.pressing{transform:none!important;background:var(--grp2)}
+.ai{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;background:linear-gradient(180deg,color-mix(in srgb,var(--t) 80%,#fff),var(--t));box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.ai svg{width:18px;height:18px;stroke-width:2.1}
+.al{flex:1;min-width:0}
+.al span{display:block;line-height:1.3}
+.al small{display:block;font-size:12.5px;color:var(--mut);margin-top:1px;line-height:1.3}
+.act.danger{color:#ff3b30}
+.chev{width:18px;height:18px;color:rgba(127,120,110,.6);transform:rotate(180deg)}
+:root{--grp:rgba(255,255,255,.78);--grp2:rgba(225,218,208,.9)}
+@media (prefers-color-scheme: dark){:root{--grp:rgba(255,255,255,.07);--grp2:rgba(255,255,255,.14)}}
+/* hộp thoại giữa màn hình */
+#modal.top .panel{width:min(calc(100% - 40px),380px);padding:22px 18px 16px;border-radius:30px;text-align:center}
+.dic{width:52px;height:52px;margin:0 auto 12px;border-radius:17px;display:grid;place-items:center;color:#fff;background:linear-gradient(180deg,color-mix(in srgb,var(--t) 78%,#fff),var(--t));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 20px -10px var(--t);animation:dicIn .6s var(--spring) .05s both}
+.dic.danger{--t:#ff453a!important}
+.dic svg{width:26px;height:26px;stroke-width:2}
+@keyframes dicIn{from{transform:scale(.4) rotate(-12deg);opacity:0}}
+.dlg h4{margin:0 0 6px;font-size:18px;font-weight:700;line-height:1.3}
+.dlg p{margin:0 0 4px;color:var(--mut);font-size:14.5px;line-height:1.45}
+.dlg textarea,.inp{margin-top:12px;text-align:left}
+.inp{position:relative}
+.inp input{padding-right:42px}
+.dlg textarea,.dlg input{width:100%;border:1.5px solid transparent;background:var(--grp);border-radius:14px;padding:13px 14px;font-size:17px;outline:none;resize:none;box-shadow:inset 0 1px 2px rgba(0,0,0,.06);transition:border-color .2s,box-shadow .2s}
+.dlg textarea:focus,.dlg input:focus{border-color:var(--acc);box-shadow:0 0 0 4px rgba(224,72,43,.15)}
+.clr{position:absolute;right:10px;top:50%;width:24px;height:24px;margin-top:-12px;border-radius:50%;display:grid;place-items:center;background:rgba(127,120,110,.35);color:var(--card)}
+.clr svg{width:14px;height:14px;transform:rotate(45deg);stroke-width:3}
+.dbtns{display:flex;gap:10px;margin-top:18px}
+.dbtns button{flex:1;padding:14px;border-radius:16px;font-weight:600;font-size:16px;background:var(--grp);box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+.dbtns .ok{background:linear-gradient(180deg,#ec5a3c,#d63e22);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 8px 18px -8px rgba(224,72,43,.9)}
+.dbtns .ok.red{background:linear-gradient(180deg,#ff5a50,#e8312a)}
+.dbtns .ok:disabled{opacity:.45;box-shadow:none}
+.dbtns .del{flex:0 0 52px;padding:0;display:grid;place-items:center;color:#ff3b30}
+.dbtns .del svg{width:22px;height:22px}
 </style>
 </head>
 <body>
@@ -448,54 +505,122 @@ let pending = null;
 function showPanel(top, build) {
   if (pending) { const p = pending; pending = null; p(null); }
   modal.classList.toggle('top', top);
-  panel.className = 'panel' + (top ? ' dlg' : '');
+  panel.className = 'panel' + (top ? ' dlg' : ' sheet');
+  panel.style.transform = ''; modal.style.removeProperty('--dim');
   panel.innerHTML = '';
   build(panel);
+  // chạy lại hiệu ứng mở
+  modal.classList.remove('show'); void panel.offsetWidth;
   modal.classList.add('show');
 }
 function hidePanel(val = null) {
   modal.classList.remove('show');
+  panel.style.transform = ''; modal.style.removeProperty('--dim');
   if (pending) { const p = pending; pending = null; p(val); }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 modal.addEventListener('click', e => { if (e.target === modal) hidePanel(null); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.classList.contains('show')) hidePanel(null); });
 
-function actionSheet(title, items) {
+// Kéo bảng xuống để đóng, bảng đi theo ngón tay
+(() => {
+  let d = null;
+  panel.addEventListener('pointerdown', e => {
+    if (!panel.classList.contains('sheet') || e.target.closest('input,textarea')) return;
+    d = { y: e.clientY, t: Date.now(), dy: 0, moved: false, id: e.pointerId };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.id) return;
+    let dy = e.clientY - d.y;
+    if (!d.moved && Math.abs(dy) < 8) return;
+    if (!d.moved) { d.moved = true; panel.classList.add('dragging'); document.querySelectorAll('.pressing').forEach(x => x.classList.remove('pressing')); }
+    dy = dy < 0 ? -Math.sqrt(-dy) * 2 : dy; // kéo lên thì nặng tay
+    d.dy = dy;
+    panel.style.transform = `translateY(${dy}px)`;
+    modal.style.setProperty('--dim', Math.max(0, 1 - dy / (panel.offsetHeight || 400)));
+  });
+  const end = e => {
+    if (!d || (e.pointerId !== undefined && e.pointerId !== d.id)) return;
+    const { dy, t, moved } = d; d = null;
+    panel.classList.remove('dragging');
+    if (!moved) return;
+    const v = dy / Math.max(1, Date.now() - t);
+    panel.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+    if (dy > 110 || v > 0.6) hidePanel(null);
+    else { panel.style.transform = ''; modal.style.removeProperty('--dim'); }
+  };
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+})();
+
+const TINT = { share: '#0a84ff', sync: '#30b158', moon: '#5e5ce6', pen: '#ff9f0a', copy: '#32ade6', book: '#e0482b', reset: '#ff453a', trash: '#ff453a', save: '#64a8ff', rot: '#bf5af2' };
+// Bảng tác vụ kiểu iOS: nút nhanh dạng ô, danh sách nhóm bo tròn, mục nguy hiểm tách riêng
+function actionSheet(title, items, opt = {}) {
   showPanel(false, p => {
-    p.innerHTML = `<div class="grab"></div>${title ? `<h3>${esc(title)}</h3>` : ''}`;
-    for (const it of items) {
-      const b = document.createElement('button');
-      b.className = 'act' + (it.danger ? ' danger' : '');
-      b.innerHTML = (it.icon ? icon(it.icon) : '') + `<span>${esc(it.label)}</span>`;
-      b.onclick = () => { hidePanel(); it.fn(); };
-      p.appendChild(b);
+    p.innerHTML = `<div class="grab"><i></i></div>
+      <div class="shd">${opt.thumb ? `<img class="sthumb" src="${opt.thumb}" alt="">` : ''}
+        <div class="sht"><b></b>${opt.sub ? '<small></small>' : ''}</div>
+        <button class="xbtn" aria-label="Đóng">${icon('plus')}</button></div>`;
+    p.querySelector('.sht b').textContent = title || '';
+    if (opt.sub) p.querySelector('.sht small').textContent = opt.sub;
+    p.querySelector('.xbtn').onclick = () => hidePanel();
+    const run = it => () => { hidePanel(); if (it.now) it.fn(); else setTimeout(it.fn, 180); }; // it.now: chạy ngay để iPhone cho mở bảng chia sẻ
+    const quick = items.filter(i => i.quick), list = items.filter(i => !i.quick && !i.danger), danger = items.filter(i => i.danger);
+    if (quick.length) {
+      const q = document.createElement('div'); q.className = 'quick';
+      for (const it of quick) {
+        const b = document.createElement('button'); b.className = 'qa';
+        b.innerHTML = `<span class="qi" style="--t:${TINT[it.icon] || '#8e8e93'}">${icon(it.icon)}</span><span></span>`;
+        b.lastChild.textContent = it.label; b.onclick = run(it); q.appendChild(b);
+      }
+      p.appendChild(q);
     }
-    const c = document.createElement('button');
-    c.className = 'act cancel'; c.textContent = 'Đóng'; c.onclick = () => hidePanel();
-    p.appendChild(c);
+    for (const group of [list, danger]) {
+      if (!group.length) continue;
+      const g = document.createElement('div'); g.className = 'grp2';
+      for (const it of group) {
+        const b = document.createElement('button');
+        b.className = 'act' + (it.danger ? ' danger' : '');
+        b.innerHTML = `<span class="ai" style="--t:${TINT[it.icon] || '#8e8e93'}">${icon(it.icon || 'more')}</span><span class="al"><span></span>${it.sub ? '<small></small>' : ''}</span>${it.chev ? '<svg class="i chev"><use href="#i-back"/></svg>' : ''}`;
+        b.querySelector('.al span').textContent = it.label;
+        if (it.sub) b.querySelector('.al small').textContent = it.sub;
+        b.onclick = run(it); g.appendChild(b);
+      }
+      p.appendChild(g);
+    }
   });
 }
-function askText({ title, value = '', placeholder = '', ok = 'Xong', multiline = false, del = false }) {
+function dlgHead(p, ic, title, danger) {
+  p.innerHTML = `<div class="dic${danger ? ' danger' : ''}" style="--t:${TINT[ic] || 'var(--acc)'}">${icon(ic || 'pen')}</div><h4></h4>`;
+  p.querySelector('h4').textContent = title;
+}
+function askText({ title, value = '', placeholder = '', ok = 'Xong', multiline = false, del = false, icon: ic = 'pen' }) {
   return new Promise(res => {
     showPanel(true, p => {
-      p.innerHTML = `<h4>${esc(title)}</h4>` +
-        (multiline ? `<textarea rows="3"></textarea>` : `<input type="text">`) +
-        `<div class="dbtns">${del ? '<button class="del">Xoá</button>' : ''}<button class="no">Huỷ</button><button class="ok">${esc(ok)}</button></div>`;
+      dlgHead(p, ic, title);
+      p.insertAdjacentHTML('beforeend', (multiline ? `<textarea rows="3"></textarea>` : `<div class="inp"><input type="text"><button class="clr" aria-label="Xoá chữ">${icon('plus')}</button></div>`) +
+        `<div class="dbtns">${del ? `<button class="del" aria-label="Xoá">${icon('trash')}</button>` : ''}<button class="no">Huỷ</button><button class="ok">${esc(ok)}</button></div>`);
       const f = p.querySelector('textarea,input');
       f.value = value; f.placeholder = placeholder;
+      const okb = p.querySelector('.ok');
+      const sync = () => { okb.disabled = !f.value.trim(); };
+      f.addEventListener('input', sync); sync();
+      const clr = p.querySelector('.clr'); if (clr) clr.onclick = () => { f.value = ''; sync(); f.focus(); };
       p.querySelector('.no').onclick = () => hidePanel(null);
-      p.querySelector('.ok').onclick = () => hidePanel({ value: f.value });
+      okb.onclick = () => hidePanel({ value: f.value });
       if (del) p.querySelector('.del').onclick = () => hidePanel({ del: true });
-      if (!multiline) f.addEventListener('keydown', e => { if (e.key === 'Enter') hidePanel({ value: f.value }); });
-      setTimeout(() => { f.focus(); if (!multiline) f.select(); }, 50);
+      if (!multiline) f.addEventListener('keydown', e => { if (e.key === 'Enter' && f.value.trim()) hidePanel({ value: f.value }); });
+      setTimeout(() => { f.focus(); if (!multiline) f.select(); }, 60);
     });
     pending = res;
   });
 }
-function confirmBox(title, msg, ok) {
+function confirmBox(title, msg, ok, { danger = true, icon: ic = 'trash' } = {}) {
   return new Promise(res => {
     showPanel(true, p => {
-      p.innerHTML = `<h4>${esc(title)}</h4><p>${esc(msg)}</p><div class="dbtns"><button class="no">Huỷ</button><button class="ok">${esc(ok)}</button></div>`;
+      dlgHead(p, ic, title, danger);
+      p.insertAdjacentHTML('beforeend', `<p></p><div class="dbtns"><button class="no">Huỷ</button><button class="ok${danger ? ' red' : ''}">${esc(ok)}</button></div>`);
+      p.querySelector('p').textContent = msg;
       p.querySelector('.no').onclick = () => hidePanel(false);
       p.querySelector('.ok').onclick = () => hidePanel(true);
     });
@@ -618,16 +743,18 @@ function renderLibrary() {
 $('#q').addEventListener('input', renderLibrary);
 
 function fileMenu(r) {
+  const p = progressOf(r);
   actionSheet(r.name, [
-    { label: 'Mở', icon: 'book', fn: () => openReader(r) },
-    { label: 'Đổi tên', icon: 'pen', fn: () => renameFile(r) },
-    { label: 'Chia sẻ / Lưu vào Tệp', icon: 'share', fn: () => exportFile(r) },
-    { label: 'Tạo bản sao', icon: 'copy', fn: () => duplicateFile(r) },
+    { label: 'Mở', icon: 'book', quick: true, fn: () => openReader(r) },
+    { label: 'Chia sẻ', icon: 'share', quick: true, fn: () => exportFile(r) },
+    { label: 'Bản sao', icon: 'copy', quick: true, fn: () => duplicateFile(r) },
+    { label: 'Đổi tên', icon: 'pen', chev: true, fn: () => renameFile(r) },
+    { label: 'Lưu vào Tệp hoặc gửi đi', sub: 'Xuất file PDF kèm các chỉnh sửa', icon: 'save', chev: true, fn: () => exportFile(r) },
     { label: 'Xoá khỏi thư viện', icon: 'trash', danger: true, fn: () => deleteFile(r) },
-  ]);
+  ], { thumb: r.thumb, sub: [p.total ? p.total + ' trang' : '', p.page ? 'đang ở trang ' + p.page : '', hasEdits(r) ? 'đã chỉnh sửa' : ''].filter(Boolean).join(' · ') });
 }
 async function renameFile(r) {
-  const res = await askText({ title: 'Đổi tên', value: r.name, ok: 'Lưu' });
+  const res = await askText({ title: 'Đổi tên tài liệu', value: r.name, ok: 'Lưu' });
   if (!res || !res.value || !res.value.trim()) return;
   r.name = res.value.trim();
   touch(r);
@@ -777,8 +904,8 @@ async function exportFile(rec) {
   const file = new File([bytes], fileName(rec), { type: 'application/pdf' });
   const dl = await Promise.race([dlP, new Promise(r => setTimeout(() => r(null), 1500))]);
   if (dl) {
-    actionSheet(`File đã sẵn sàng (${(file.size / 1048576).toFixed(1)} MB)`, [
-      { label: 'Lưu hoặc chia sẻ file PDF', icon: 'share', fn: () => dl.save({ filename: file.name, data: file })
+    actionSheet('File PDF đã sẵn sàng', [
+      { label: 'Lưu hoặc chia sẻ file PDF', sub: file.name, icon: 'share', now: true, fn: () => dl.save({ filename: file.name, data: file })
           .then(() => toast('Đã gửi file ra máy'))
           .catch(e => { if (!e || e.code !== 'declined') toast('Không lưu được file' + (e && e.message ? ': ' + e.message : ''), 4000); }) },
     ]);
@@ -786,13 +913,13 @@ async function exportFile(rec) {
   }
   const canShare = navigator.canShare && navigator.canShare({ files: [file] });
   // Thêm một bước bấm để iPhone cho phép mở bảng chia sẻ
-  actionSheet(`File đã sẵn sàng (${(file.size / 1048576).toFixed(1)} MB)`, [
-    ...(canShare ? [{ label: 'Chia sẻ hoặc Lưu vào Tệp', icon: 'share', fn: () => navigator.share({ files: [file], title: rec.name }).catch(() => {}) }] : []),
-    { label: 'Tải xuống', icon: 'save', fn: () => {
+  actionSheet('File PDF đã sẵn sàng', [
+    ...(canShare ? [{ label: 'Chia sẻ hoặc Lưu vào Tệp', sub: 'Gửi qua Zalo, Mail, AirDrop hoặc lưu vào Tệp', icon: 'share', now: true, fn: () => navigator.share({ files: [file], title: rec.name }).catch(() => {}) }] : []),
+    { label: 'Tải xuống', sub: 'Lưu vào thư mục Tải về', icon: 'save', now: true, fn: () => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     } },
-  ]);
+  ], { thumb: rec.thumb, sub: `${file.name} · ${(file.size / 1048576).toFixed(1)} MB` });
 }
 async function flattenToNew(rec) {
   if (!hasEdits(rec)) return toast('File chưa có chỉnh sửa nào');
@@ -1246,7 +1373,7 @@ async function handleText(d, pt) {
   const list = cur.edits.ann[d._idx] || [];
   const hit = [...list].reverse().find(a => a.t === 'txt' && hitTest(d, pt, a));
   if (hit) {
-    const res = await askText({ title: 'Sửa chữ', value: hit.v, multiline: true, del: true });
+    const res = await askText({ title: 'Sửa chữ', value: hit.v, multiline: true, del: true, icon: 'text' });
     if (!res) return;
     pushUndo();
     if (res.del || !res.value.trim()) list.splice(list.indexOf(hit), 1);
@@ -1255,7 +1382,7 @@ async function handleText(d, pt) {
     commit();
     return;
   }
-  const res = await askText({ title: 'Thêm chữ', placeholder: 'Nhập nội dung…', multiline: true, ok: 'Thêm' });
+  const res = await askText({ title: 'Thêm chữ lên trang', placeholder: 'Nhập nội dung…', multiline: true, ok: 'Thêm', icon: 'text' });
   if (!res || !res.value || !res.value.trim()) return;
   const c = cfg.txt;
   pushUndo();
@@ -1267,18 +1394,18 @@ async function handleText(d, pt) {
 $('#menuBtn').onclick = () => {
   const night = document.body.classList.contains('night');
   actionSheet(cur.name, [
-    { label: 'Chia sẻ / Lưu vào Tệp', icon: 'share', fn: () => exportFile(cur) },
-    { label: 'Đồng bộ Google Drive ngay', icon: 'sync', fn: () => Sync.syncNow() },
-    { label: night ? 'Tắt chế độ đêm' : 'Bật chế độ đêm', icon: 'moon', fn: toggleNight },
-    { label: 'Đổi tên', icon: 'pen', fn: () => renameFile(cur) },
+    { label: 'Chia sẻ', icon: 'share', quick: true, fn: () => exportFile(cur) },
+    { label: 'Đồng bộ', icon: 'sync', quick: true, fn: () => Sync.syncNow() },
+    { label: night ? 'Ban ngày' : 'Ban đêm', icon: 'moon', quick: true, fn: toggleNight },
+    { label: 'Đổi tên', icon: 'pen', chev: true, fn: () => renameFile(cur) },
     ...(hasEdits(cur) ? [
-      { label: 'Lưu thành file mới (gộp chỉnh sửa)', icon: 'copy', fn: () => flattenToNew(cur) },
-      { label: 'Bỏ mọi chỉnh sửa, về bản gốc', icon: 'reset', danger: true, fn: resetEdits },
+      { label: 'Lưu thành file mới', sub: 'Gộp nét vẽ, chữ và trang đã sửa vào một PDF mới', icon: 'copy', fn: () => flattenToNew(cur) },
+      { label: 'Bỏ mọi chỉnh sửa', sub: 'Trở về đúng như file gốc', icon: 'reset', danger: true, fn: resetEdits },
     ] : []),
-  ]);
+  ], { thumb: cur.thumb, sub: `Trang ${curPage} / ${els.length}` + (hasEdits(cur) ? ' · đã chỉnh sửa' : '') });
 };
 async function resetEdits() {
-  if (!(await confirmBox('Bỏ mọi chỉnh sửa?', 'Nét vẽ, chữ, trang đã xoay hay đã xoá đều trở về như file gốc. Có thể bấm Hoàn tác ngay sau đó.', 'Bỏ chỉnh sửa'))) return;
+  if (!(await confirmBox('Bỏ mọi chỉnh sửa?', 'Nét vẽ, chữ, trang đã xoay hay đã xoá đều trở về như file gốc. Có thể bấm Hoàn tác ngay sau đó.', 'Bỏ chỉnh sửa', { icon: 'reset' }))) return;
   pushUndo();
   cur.edits = newEdits();
   clearAnnCanvases();
@@ -1440,12 +1567,12 @@ const Sync = (() => {
     if (!connected() || needLogin) return login(false);
     if (err && !busy) { err = ''; return pull(); }
     actionSheet('Google Drive', [
-      { label: 'Đồng bộ ngay', icon: 'reset', fn: pull },
-      { label: 'Ngắt kết nối trên máy này', icon: 'trash', danger: true, fn: disconnect },
-    ]);
+      { label: 'Đồng bộ ngay', sub: 'Gửi thay đổi lên và lấy dữ liệu mới về', icon: 'sync', fn: syncNow },
+      { label: 'Ngắt kết nối trên máy này', sub: 'File vẫn còn trên máy và trong Drive', icon: 'trash', danger: true, fn: disconnect },
+    ], { sub: 'Thư mục "Đọc PDF" trong Drive của bạn' });
   }
   async function setupHelp() {
-    const res = await askText({ title: 'Dán Client ID của Google vào đây', placeholder: '…apps.googleusercontent.com', ok: 'Lưu' });
+    const res = await askText({ title: 'Dán Client ID của Google vào đây', placeholder: '…apps.googleusercontent.com', ok: 'Lưu', icon: 'sync' });
     if (res && res.value && /apps\.googleusercontent\.com\s*$/.test(res.value.trim())) { ls('pdfr:gcid', res.value.trim()); status(); }
     else if (res) toast('Client ID phải kết thúc bằng .apps.googleusercontent.com', 4000);
   }
