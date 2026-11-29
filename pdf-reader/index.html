@@ -37,6 +37,10 @@ svg.i{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 h1{font-size:38px;line-height:1.05;margin:4px 0 0;font-weight:800;letter-spacing:-.5px}
 .count{color:var(--mut);font-size:14px;margin-top:6px}
 .sync{display:flex;align-items:center;flex-wrap:wrap;gap:7px;color:var(--mut);font-size:13px;margin-top:4px}.sync:empty{display:none}
+.syncbtn{flex:none;display:flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:99px;padding:10px 16px;font-weight:600;font-size:15px;margin-bottom:4px}
+.syncbtn svg{width:20px;height:20px;color:var(--acc)}
+.syncbtn:active{transform:scale(.97)}
+.syncbtn.spin svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .slink{color:var(--acc);font-weight:600;font-size:13px;padding:6px 2px;margin-left:2px}
 .sync i{width:8px;height:8px;border-radius:50%;background:#9a948c;flex:none}.sync.ok i{background:#2f9e5b}.sync.busy i{background:var(--acc);animation:pulse 1s infinite alternate}
 @keyframes pulse{to{opacity:.3}}@media (prefers-reduced-motion:reduce){.sync.busy i{animation:none}}
@@ -166,6 +170,7 @@ body.hidebars #bottom{transform:translateY(100%)}
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2zM22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8M7 21v-7h10v7"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/></symbol>
   <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
 </svg>
 
@@ -179,6 +184,7 @@ body.hidebars #bottom{transform:translateY(100%)}
         <div class="count" id="count"></div>
         <div class="sync" id="sync"></div>
       </div>
+      <button class="syncbtn" id="syncBtn"><svg class="i"><use href="#i-sync"/></svg><span>Đồng bộ</span></button>
     </div>
     <label class="search" id="searchBox"><svg class="i"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Tìm theo tên file" autocomplete="off"></label>
     <div class="grid" id="grid"></div>
@@ -188,7 +194,7 @@ body.hidebars #bottom{transform:translateY(100%)}
       <p>Thêm file PDF từ ứng dụng Tệp. File sẽ được lưu ngay trong app để mở lại bất cứ lúc nào.</p>
       <button class="btn" id="emptyAdd"><svg class="i"><use href="#i-plus"/></svg>Thêm file PDF</button>
     </div>
-    <p class="tip">File được lưu trong app trên máy này. Bấm "Đồng bộ Google Drive" ở trên để lưu vào thư mục "Đọc PDF" trong Google Drive và dùng chung giữa máy tính với điện thoại. Muốn mang một file đi chỗ khác, bấm ⋯ ở file đó rồi chọn "Chia sẻ / Lưu vào Tệp".</p>
+    <p class="tip">File được lưu trong app trên máy này. Bấm nút "Đồng bộ" ở trên để lưu vào thư mục "Đọc PDF" trong Google Drive và dùng chung giữa máy tính với điện thoại. Muốn mang một file đi chỗ khác, bấm ⋯ ở file đó rồi chọn "Chia sẻ / Lưu vào Tệp".</p>
   </div>
   <button class="btn fab" id="addBtn"><svg class="i"><use href="#i-plus"/></svg>Thêm PDF</button>
   <input type="file" id="file" accept="application/pdf,.pdf" multiple class="hidden">
@@ -1138,6 +1144,7 @@ $('#menuBtn').onclick = () => {
   const night = document.body.classList.contains('night');
   actionSheet(cur.name, [
     { label: 'Chia sẻ / Lưu vào Tệp', icon: 'share', fn: () => exportFile(cur) },
+    { label: 'Đồng bộ Google Drive ngay', icon: 'sync', fn: () => Sync.syncNow() },
     { label: night ? 'Tắt chế độ đêm' : 'Bật chế độ đêm', icon: 'moon', fn: toggleNight },
     { label: 'Đổi tên', icon: 'pen', fn: () => renameFile(cur) },
     ...(hasEdits(cur) ? [
@@ -1443,9 +1450,25 @@ const Sync = (() => {
     clearInterval(pullT); pullT = setInterval(() => { if (!document.hidden && !cur) pull(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (hasToken()) pull(); else { needLogin = true; status(); } } });
   }
-  return { init, push, remove, blob, pull };
+  // Nút "Đồng bộ": gửi ngay mọi thay đổi còn chờ rồi lấy dữ liệu mới từ Drive
+  async function syncNow() {
+    if (!clientId()) return setupHelp();
+    if (!connected() || needLogin || !hasToken()) { toast('Đang chuyển sang trang đăng nhập Google…'); return setTimeout(() => login(false), 600); }
+    if (!ready) ready = true;
+    const btn = $('#syncBtn'); btn.classList.add('spin');
+    try {
+      if (cur) { saveMeta(); touch(cur); }
+      const jobs = [];
+      for (const rec of library) if (rec.pending || !rec.synced) { clearTimeout(timers.get(rec.id)); jobs.push(queue(rec.id, () => upload(rec))); }
+      await Promise.all(jobs);
+      await pull();
+      toast(err ? 'Chưa đồng bộ được: ' + err : needLogin ? 'Cần đăng nhập lại Google' : 'Đã đồng bộ xong', 2500);
+    } finally { btn.classList.remove('spin'); }
+  }
+  return { init, push, remove, blob, pull, syncNow };
 })();
 
+$('#syncBtn').onclick = () => Sync.syncNow();
 setTool('hand');
 loadLibrary().then(() => Sync.init());
 </script>
