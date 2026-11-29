@@ -48,6 +48,8 @@ svg.i{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 .hmeta #count:empty{display:none}
 .sync{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);color:#ddd6ce;font-size:13px;padding:6px 12px 6px 10px;border-radius:99px;max-width:100%}
 .sync span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sync{position:relative;overflow:hidden}.sync.busy::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--p,0%);background:linear-gradient(90deg,#ffb35c,var(--acc));transition:width .3s}
+.sync.busy span{font-variant-numeric:tabular-nums}
 .sync b{color:#ff8a6f;font-weight:600}
 .sync i{width:7px;height:7px;border-radius:50%;background:#8d867e;flex:none}.sync.ok i{background:#3ccf7a;box-shadow:0 0 0 3px rgba(60,207,122,.18)}.sync.busy i{background:#ffb35c;animation:pulse 1s infinite alternate}
 @keyframes pulse{to{opacity:.3}}
@@ -1306,6 +1308,27 @@ const Sync = (() => {
     ls('pdfr:gfolder', folder);
     return folder;
   }
+  // Tiến độ đồng bộ (%): cộng dồn dung lượng các việc đang làm
+  const P = { total: 0, done: 0 };
+  const SMALL = 30000; // mỗi thao tác nhỏ (danh sách, file chỉnh sửa) tính như 30 KB
+  const addWork = n => { P.total += n; status(); };
+  const doneWork = n => { P.done += n; status(); };
+  const pct = () => (P.total ? Math.min(99, Math.floor((P.done / P.total) * 100)) : 0);
+  function xhr(method, url, { headers = {}, body = null, type = '', size = 0 } = {}) {
+    // dùng XHR để biết đã gửi/nhận được bao nhiêu
+    return new Promise((res, rej) => {
+      const x = new XMLHttpRequest();
+      x.open(method, url);
+      for (const k in headers) x.setRequestHeader(k, headers[k]);
+      if (type) x.responseType = type;
+      let last = 0;
+      const prog = e => { const loaded = e.loaded, cap = size || e.total || loaded; const d = Math.min(loaded, cap) - last; if (d > 0) { last += d; doneWork(d); } };
+      if (body) x.upload.onprogress = prog; else x.onprogress = prog;
+      x.onload = () => { if (size > last) doneWork(size - last); last = size; res(x); };
+      x.onerror = () => rej(new Error('lỗi mạng'));
+      x.send(body);
+    });
+  }
   async function createFile(meta, data, type) {
     // tải lên kiểu "resumable": dùng được cho cả file lớn
     const init = await api(UP + '/files' + qs({ uploadType: 'resumable', fields: 'id,modifiedTime' }), {
@@ -1313,9 +1336,12 @@ const Sync = (() => {
     });
     const loc = init.headers.get('Location');
     if (!loc) throw new Error('Drive không trả về địa chỉ tải lên');
-    const res = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': type }, body: data instanceof Blob ? await data.arrayBuffer() : data });
-    if (!res.ok) throw new Error('tải lên Drive lỗi ' + res.status);
-    return res.json();
+    const body = data instanceof Blob ? await data.arrayBuffer() : data;
+    const size = typeof body === 'string' ? body.length : body.byteLength;
+    addWork(size);
+    const x = await xhr('PUT', loc, { headers: { 'Content-Type': type }, body, size });
+    if (x.status < 200 || x.status >= 300) throw new Error('tải lên Drive lỗi ' + x.status);
+    return JSON.parse(x.responseText);
   }
   const updateMedia = (id, data, type) => json(UP + '/files/' + id + qs({ uploadType: 'media', fields: 'id,modifiedTime' }), { method: 'PATCH', headers: { 'Content-Type': type }, body: data });
   const saveSeen = () => ls('pdfr:gseen', JSON.stringify(seen));
@@ -1325,10 +1351,13 @@ const Sync = (() => {
     let cls = '', text, act = '';
     if (!clientId() || !connected()) { text = 'Chưa đồng bộ'; act = 'Kết nối Google Drive'; }
     else if (needLogin) { text = 'Google Drive'; act = 'Đăng nhập lại'; }
-    else if (busy) { cls = 'busy'; text = 'Đang đồng bộ…'; }
+    else if (busy) { cls = 'busy'; text = 'Đang đồng bộ… ' + pct() + '%'; }
     else if (err) { text = 'Lỗi đồng bộ'; act = 'Thử lại'; }
     else { cls = 'ok'; text = 'Đã đồng bộ Google Drive'; }
+    if (!busy) { P.total = 0; P.done = 0; }
     el.className = 'sync ' + cls;
+    el.style.setProperty('--p', (busy ? pct() : 0) + '%');
+    const sb = $('#syncBtn'); if (sb) sb.classList.toggle('spin', !!busy);
     el.title = err || '';
     el.innerHTML = '<i></i><span></span>' + (act ? '<b></b>' : '');
     el.querySelector('span').textContent = text;
@@ -1366,7 +1395,7 @@ const Sync = (() => {
   const cleanName = n => n.replace(/[\\/]/g, '_');
   async function upload(rec) {
     if (!ready) return;
-    busy++; status();
+    busy++; addWork(SMALL);
     try {
       const dir = await ensureFolder();
       if (!rec.gPdf) {
@@ -1384,6 +1413,7 @@ const Sync = (() => {
         ? await updateMedia(rec.gMeta, data, 'application/json')
         : await createFile({ name: cleanName(rec.name) + ' (chỉnh sửa).json', parents: [dir], mimeType: 'application/json', appProperties: { pdfr: 'meta', rid: rec.id } }, data, 'application/json');
       rec.gMeta = r.id; seen[r.id] = r.modifiedTime; saveSeen();
+      doneWork(SMALL);
       rec.synced = true; rec.pending = false; err = '';
       await persist(rec);
     } catch (e) { console.warn('drive', e); if (!needLogin) err = e.message || 'lỗi mạng'; }
@@ -1412,7 +1442,16 @@ const Sync = (() => {
   async function blob(rec) {
     const b = await DB.getBlob(rec.id).catch(() => null);
     if (b || !rec.gPdf) return b;
-    const buf = await (await api(API + '/files/' + rec.gPdf + qs({ alt: 'media' }))).arrayBuffer();
+    if (!hasToken()) { needLogin = true; throw new Error('cần đăng nhập lại Google'); }
+    const size = rec.size || 0;
+    busy++; addWork(size);
+    let buf;
+    try {
+      const x = await xhr('GET', API + '/files/' + rec.gPdf + qs({ alt: 'media' }), { headers: { Authorization: 'Bearer ' + tok.t }, type: 'arraybuffer', size });
+      if (x.status === 401) { tok = null; ls('pdfr:gtok', null); needLogin = true; throw new Error('cần đăng nhập lại Google'); }
+      if (x.status < 200 || x.status >= 300) throw new Error('tải từ Drive lỗi ' + x.status);
+      buf = x.response;
+    } finally { busy--; status(); }
     await DB.putBlob(rec.id, buf).catch(() => {});
     return new Blob([buf], { type: 'application/pdf' });
   }
@@ -1438,7 +1477,7 @@ const Sync = (() => {
   let pulling = false;
   async function pull() {
     if (!ready || pulling) return;
-    pulling = true; busy++; status();
+    pulling = true; busy++; addWork(SMALL);
     try {
       const dir = await ensureFolder();
       let files = [], pageToken;
@@ -1454,7 +1493,7 @@ const Sync = (() => {
         if (seen[f.id] === f.modifiedTime && library.some(x => x.id === f.appProperties.rid)) continue;
         try { apply(await json(API + '/files/' + f.id + qs({ alt: 'media' })), f.id); seen[f.id] = f.modifiedTime; } catch (e) { console.warn(e); }
       }
-      saveSeen();
+      saveSeen(); doneWork(SMALL);
       for (const rec of library.slice()) {
         if (remoteIds.has(rec.id)) { if (rec.pending) push(rec); continue; }
         if (rec.synced) { dropLocal(rec); continue; } // đã bị xoá ở máy khác
