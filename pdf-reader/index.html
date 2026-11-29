@@ -175,6 +175,74 @@ body.hidebars #bottom{transform:translateY(100%)}
 .dbtns .ok{background:var(--acc);color:#fff}
 .dbtns .del{flex:0 0 auto;color:var(--acc);padding:13px 16px}
 .toast{position:fixed;left:50%;bottom:calc(170px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(20,18,16,.88);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;pointer-events:none;transition:opacity .3s;max-width:90vw;text-align:center}
+
+/* ===== Liquid glass + hiệu ứng chạm ===== */
+:root{--spring:cubic-bezier(.34,1.56,.64,1);--glass:rgba(255,255,255,.58);--glass-b:rgba(255,255,255,.75);--glass-hi:rgba(255,255,255,.9);--glass-sh:0 12px 34px -12px rgba(40,25,10,.35),0 2px 6px -2px rgba(40,25,10,.12)}
+@media (prefers-color-scheme: dark){:root{--glass:rgba(44,41,38,.55);--glass-b:rgba(255,255,255,.14);--glass-hi:rgba(255,255,255,.22);--glass-sh:0 14px 36px -12px rgba(0,0,0,.7),0 2px 6px -2px rgba(0,0,0,.4)}}
+.glass,.bar,.panel,#modal.top .panel{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border:1px solid var(--glass-b);box-shadow:var(--glass-sh),inset 0 1px 0 var(--glass-hi),inset 0 -1px 1px rgba(255,255,255,.08)}
+/* ánh sáng phản chiếu trên mặt kính */
+.bar::before,.panel::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 42%),radial-gradient(120% 60% at 50% -10%,rgba(255,255,255,.25),transparent 60%);mix-blend-mode:soft-light}
+/* nút: nhấn lún xuống, nhả bật lại như lò xo */
+button,.thumb,.cont,.search{transition:transform .55s var(--spring),background-color .25s ease,box-shadow .35s ease,color .2s ease,opacity .2s ease}
+button:active,.thumb:active{transform:none}
+.pressing{transform:scale(.9)!important;transition:transform .14s cubic-bezier(.2,.8,.2,1),background-color .1s,box-shadow .14s!important}
+.thumb.pressing{transform:scale(.95)!important;box-shadow:0 1px 1px rgba(0,0,0,.08),0 6px 14px -8px rgba(40,20,5,.45)!important}
+.cont.pressing,.act.pressing,.dbtns button.pressing,.btn.pressing{transform:scale(.97)!important}
+.tool.pressing,.ib.pressing,.more.pressing,.sz.pressing{transform:scale(.86)!important}
+/* vệt sáng tại điểm chạm */
+.hbtn,.ib,.tool,.act,.editbtn,.dbtns button,.btn,.more,.sync,.cont,.slider{position:relative;overflow:hidden}
+.glow{position:absolute;left:var(--px);top:var(--py);width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(255,255,255,.55),rgba(255,255,255,0) 70%);transform:scale(0);opacity:0;animation:glow .6s ease-out forwards}
+@keyframes glow{0%{transform:scale(0);opacity:1}100%{transform:scale(var(--gs,22));opacity:0}}
+.ib.pressing,.more.pressing{background:rgba(127,120,110,.16)}
+.act.pressing{background:rgba(127,120,110,.14)}
+/* thư viện */
+.hbtn{background:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 8px 20px -10px rgba(0,0,0,.6)}
+.hbtn.add{background:linear-gradient(180deg,#fff,#f1ece6);border-color:rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,inset 0 -2px 4px rgba(0,0,0,.06),0 10px 24px -10px rgba(0,0,0,.7)}
+.cont{-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 18px 40px -20px rgba(0,0,0,.8)}
+.cont .go{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 8px 18px -6px rgba(224,72,43,.9);transition:transform .55s var(--spring)}
+.cont.pressing .go{transform:translateX(4px)}
+.sync{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.btn{background:linear-gradient(180deg,#ec5a3c,#d63e22);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 12px 26px -10px rgba(224,72,43,.85)}
+.grid.anim .card{animation:rise .6s var(--spring) both;animation-delay:calc(var(--i,0) * 45ms)}
+@keyframes rise{from{opacity:0;transform:translateY(14px) scale(.97)}}
+/* trình đọc: thanh nổi bằng kính */
+.bar{position:absolute;overflow:visible;transition:transform .6s var(--spring),opacity .3s ease}
+#top{top:calc(env(safe-area-inset-top) + 6px);left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));height:54px;padding:0 6px;border-radius:24px}
+#bottom{bottom:max(10px,calc(env(safe-area-inset-bottom) - 4px));left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));padding:0 8px;border-radius:28px}
+body.hidebars #top{transform:translateY(calc(-100% - 20px - env(safe-area-inset-top)));opacity:0}
+body.hidebars #bottom{transform:translateY(calc(100% + 30px));opacity:0}
+#viewer{padding-top:calc(72px + env(safe-area-inset-top))}
+.ib{border-radius:50%}
+.ib:active{background:transparent}
+.editbtn{background:rgba(127,120,110,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.editbtn.on{background:linear-gradient(180deg,#ec5a3c,#d63e22);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 14px -6px rgba(224,72,43,.8)}
+#pageIn{background:rgba(127,120,110,.14);box-shadow:inset 0 1px 2px rgba(0,0,0,.08)}
+.opts{border-bottom-color:rgba(127,120,110,.18)}
+.tools{position:relative}
+.tool{position:relative;z-index:1;background:none!important}
+.tool:active{background:none}
+.tind{position:absolute;z-index:0;top:6px;bottom:4px;left:0;width:0;border-radius:16px;background:var(--acc2);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 4px 12px -6px rgba(224,72,43,.5);transition:left .55s var(--spring),width .55s var(--spring),opacity .2s;opacity:0}
+.tind.on{opacity:1}
+.sw{transition:transform .5s var(--spring),box-shadow .2s}
+.sw.on{transform:scale(1.12)}
+#pill{background:var(--glass);color:var(--ink);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border:1px solid var(--glass-b);box-shadow:var(--glass-sh)}
+/* hộp thoại: trượt lên như lò xo */
+.panel,#modal.top .panel{background:rgba(250,247,243,.86);-webkit-backdrop-filter:blur(40px) saturate(200%);backdrop-filter:blur(40px) saturate(200%)}
+@media (prefers-color-scheme: dark){.panel,#modal.top .panel{background:rgba(36,34,32,.86)}}
+#modal{background:rgba(15,10,5,.28);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);transition:opacity .3s ease}
+.panel{position:relative;margin:0 8px max(8px,env(safe-area-inset-bottom));border-radius:30px;padding:10px 12px 12px;transform:translateY(110%);transition:transform .55s cubic-bezier(.32,1.3,.5,1)}
+#modal.show .panel{transform:none}
+#modal.top .panel{border-radius:28px;transform:scale(.88);opacity:0;transition:transform .5s var(--spring),opacity .2s}
+#modal.show.top .panel{transform:none;opacity:1}
+.act{border-radius:16px}
+.act.cancel{background:rgba(127,120,110,.14)}
+.dbtns button{border-radius:14px;background:rgba(127,120,110,.14)}
+.dbtns .ok{background:linear-gradient(180deg,#ec5a3c,#d63e22);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.dlg textarea,.dlg input{background:rgba(127,120,110,.1);border-color:rgba(127,120,110,.2)}
+.toast{background:rgba(28,26,24,.72);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(255,255,255,.12);border-radius:18px;box-shadow:0 14px 30px -12px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.12);animation:pop .5s var(--spring)}
+.toast.hidden{animation:none}
+@keyframes pop{from{transform:translateX(-50%) translateY(12px) scale(.9);opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -261,7 +329,7 @@ body.hidebars #bottom{transform:translateY(100%)}
     </div>
     <div id="editRow" class="hidden">
       <div class="opts" id="opts"></div>
-      <div class="tools">
+      <div class="tools"><span class="tind" id="tind"></span>
         <button class="tool" data-tool="hand"><svg class="i"><use href="#i-hand"/></svg>Cuộn</button>
         <button class="tool" data-tool="pen"><svg class="i"><use href="#i-pen"/></svg>Bút</button>
         <button class="tool" data-tool="hl"><svg class="i"><use href="#i-hl"/></svg>Tô sáng</button>
@@ -529,7 +597,8 @@ function renderLibrary() {
     b.onclick = () => openReader(last);
     cont.appendChild(b);
   }
-  for (const r of list) {
+  if (!renderLibrary.done && list.length) { renderLibrary.done = true; grid.classList.add('anim'); setTimeout(() => grid.classList.remove('anim'), 1500); }
+  list.forEach((r, i) => {
     const p = progressOf(r);
     const el = document.createElement('div');
     el.className = 'card';
@@ -541,8 +610,9 @@ function renderLibrary() {
       <button class="more" aria-label="Tuỳ chọn">${icon('more')}</button></div>`;
     el.querySelector('.thumb').onclick = () => openReader(r);
     el.querySelector('.more').onclick = () => fileMenu(r);
+    el.style.setProperty('--i', i);
     grid.appendChild(el);
-  }
+  });
   if (library.length && !list.length) grid.innerHTML = `<p style="color:var(--mut);grid-column:1/-1">Không tìm thấy tài liệu nào.</p>`;
 }
 $('#q').addEventListener('input', renderLibrary);
@@ -1019,6 +1089,7 @@ function setEdit(on) {
 function setTool(t) {
   tool = t;
   document.querySelectorAll('.tool[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  requestAnimationFrame(moveInd);
   document.body.classList.toggle('drawing', editMode && t !== 'hand');
   renderOpts();
 }
@@ -1559,6 +1630,39 @@ const Sync = (() => {
   return { init, push, remove, blob, pull, syncNow };
 })();
 
+
+/* ===== Hiệu ứng chạm: lún khi nhấn, bật lại khi nhả, vệt sáng tại điểm chạm ===== */
+function moveInd() {
+  const ind = $('#tind'), b = document.querySelector('.tool.on');
+  if (!ind) return;
+  if (!b || !b.offsetWidth) { ind.classList.remove('on'); return; }
+  ind.style.left = b.offsetLeft + 'px'; ind.style.width = b.offsetWidth + 'px'; ind.classList.add('on');
+}
+window.addEventListener('resize', () => requestAnimationFrame(moveInd));
+(() => {
+  const SEL = 'button, .thumb, .cont';
+  let el = null, t0 = 0, sx = 0, sy = 0;
+  const release = () => {
+    if (!el) return;
+    const e = el; el = null;
+    setTimeout(() => e.classList.remove('pressing'), Math.max(0, 110 - (Date.now() - t0))); // nhấn nhanh vẫn thấy lún
+  };
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest && e.target.closest(SEL);
+    if (!b || b.disabled || b.closest('#viewer')) return;
+    el = b; t0 = Date.now(); sx = e.clientX; sy = e.clientY;
+    b.classList.add('pressing');
+    const r = b.getBoundingClientRect();
+    const g = document.createElement('span');
+    g.className = 'glow';
+    g.style.setProperty('--px', e.clientX - r.left + 'px');
+    g.style.setProperty('--py', e.clientY - r.top + 'px');
+    g.style.setProperty('--gs', Math.ceil(Math.max(r.width, r.height) / 4));
+    if (getComputedStyle(b).position !== 'static') { b.appendChild(g); setTimeout(() => g.remove(), 650); }
+  }, { passive: true });
+  document.addEventListener('pointermove', e => { if (el && Math.hypot(e.clientX - sx, e.clientY - sy) > 14) release(); }, { passive: true });
+  ['pointerup', 'pointercancel', 'blur'].forEach(n => window.addEventListener(n, release, { passive: true }));
+})();
 $('#syncBtn').onclick = () => Sync.syncNow();
 setTool('hand');
 loadLibrary().then(() => Sync.init());
