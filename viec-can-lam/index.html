@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b47c9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Việc cần làm">
+<title>Việc cần làm</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f5f5f2;--card:#fff;--ink:#1a1c22;--mut:#5f6472;--line:#e2e3e8;--soft:#eef0f8;
+  --acc:#2b47c9;--acc-ink:#fff;--red:#cf2f22;--red-bg:#fdecea;--green:#1d8a55;--green-bg:#e6f5ec;--amber:#b86e00;
+  --r:14px;--shadow:0 1px 2px rgba(20,22,30,.06),0 4px 14px rgba(20,22,30,.05)
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#111318;--card:#1a1d24;--ink:#eceef3;--mut:#9aa0ae;--line:#2a2e38;--soft:#222736;
+  --acc:#7d93ff;--acc-ink:#0d1020;--red:#ff6b5c;--red-bg:#3a1c1a;--green:#4bd08e;--green-bg:#16301f;--amber:#f0a73a;
+  --shadow:none}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:720px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left)) 0 max(16px,env(safe-area-inset-right))}
+
+/* Đầu trang */
+header{padding:calc(14px + env(safe-area-inset-top)) 0 6px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{margin:0;font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.01em}
+.today{color:var(--mut);font-size:15px;margin-top:2px}
+.notif{margin-top:12px;display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;font-size:14px;box-shadow:var(--shadow)}
+.notif .dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--amber)}
+.notif.ok .dot{background:var(--green)}.notif.bad .dot{background:var(--red)}
+.notif .txt{flex:1;min-width:0}
+@media (max-width:560px){.notif{flex-wrap:wrap}.notif .txt{flex-basis:calc(100% - 20px)}.notif .sbtn{margin-left:20px}}
+@media (max-width:440px){.tabrow{gap:2px}.tab{flex-direction:column;gap:2px;padding:6px 2px;line-height:1.2}.tab .n{min-width:0;padding:0 7px}}
+.notif b{font-weight:600}
+.linkbtn{border:0;background:none;color:var(--acc);font-weight:600;padding:6px 4px;white-space:nowrap}
+.sbtn{border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:600;white-space:nowrap}
+
+/* Tab */
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);padding-top:10px;padding-bottom:8px;margin-top:6px}
+.tabrow{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--soft);border-radius:12px;padding:4px}
+.tab{border:0;background:none;border-radius:9px;padding:9px 2px;font-size:clamp(13.5px,3.6vw,15px);min-width:0;font-weight:600;color:var(--mut);display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.tab[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.tab .n{font-size:12px;min-width:20px;padding:1px 5px;border-radius:999px;background:var(--line);color:var(--ink)}
+.tab.t-over .n.has{background:var(--red);color:#fff}
+.tab.t-done .n{background:var(--green-bg);color:var(--green)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 12px;font-size:14px;color:var(--mut)}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+
+/* Danh sách */
+.banner{display:flex;align-items:center;gap:10px;background:var(--red-bg);color:var(--red);border-radius:var(--r);padding:10px 12px;margin:8px 0 4px;font-weight:600;font-size:15px}
+.banner button{margin-left:auto;border:0;background:var(--red);color:#fff;border-radius:999px;padding:6px 12px;font-weight:600;font-size:14px}
+h2.day{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:18px 2px 6px;font-weight:600}
+ul.list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.item{display:flex;align-items:flex-start;gap:10px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:var(--r);padding:10px 12px 10px 8px;box-shadow:var(--shadow)}
+.item.p-high{border-left-color:#e8590c}.item.p-med{border-left-color:var(--acc)}.item.p-low{border-left-color:var(--line)}
+.item.over{border-color:var(--red);border-left-color:var(--red);background:linear-gradient(var(--red-bg),var(--red-bg)) padding-box}
+.item.done{border-left-color:var(--green)}
+.check{flex:none;width:44px;height:44px;margin:-6px -4px -6px -2px;border:0;background:none;display:grid;place-items:center;border-radius:50%}
+.check i{width:24px;height:24px;border-radius:50%;border:2px solid var(--mut);display:grid;place-items:center;transition:.15s}
+.check:hover i{border-color:var(--green)}
+.item.over .check i{border-color:var(--red)}
+.item.done .check i{background:var(--green);border-color:var(--green)}
+.item.done .check i::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:translate(0,-1px) rotate(45deg)}
+.body{flex:1;min-width:0;cursor:pointer;padding-top:1px}
+.title{font-weight:600;font-size:16.5px;line-height:1.3;overflow-wrap:anywhere}
+.item.done .title{text-decoration:line-through;text-decoration-color:var(--mut);color:var(--mut)}
+.meta{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px;font-size:14px;color:var(--mut);align-items:center}
+.meta .due.over{color:var(--red);font-weight:600}
+.meta .due.soon{color:var(--amber);font-weight:600}
+.meta .ok{color:var(--green);font-weight:600}
+.tag{background:var(--soft);color:var(--ink);border-radius:6px;padding:0 7px;font-size:13px}
+.pri{font-size:13px;font-weight:600}
+.pri.high{color:#e8590c}.pri.low{color:var(--mut)}
+.new{background:var(--acc);color:var(--acc-ink);border-radius:6px;padding:0 6px;font-size:12px;font-weight:600}
+.note{font-size:14px;color:var(--mut);margin-top:3px;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.reopen{flex:none;align-self:center;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:600}
+.empty{text-align:center;color:var(--mut);padding:40px 16px;border:1.5px dashed var(--line);border-radius:var(--r);margin-top:10px}
+.empty b{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
+
+/* Thanh thêm việc */
+.addbar{position:fixed;left:0;right:0;bottom:0;z-index:8;background:linear-gradient(transparent,var(--bg) 30%);padding:18px 0 calc(12px + env(safe-area-inset-bottom))}
+.addform{display:flex;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px;box-shadow:0 6px 24px rgba(20,22,30,.14)}
+.addform input{flex:1;min-width:0;border:0;background:none;padding:10px 10px;font-size:16.5px;outline:none}
+.addform .more{flex:none;width:44px;border:0;background:var(--soft);border-radius:12px;font-size:20px;color:var(--mut)}
+.addbtn{flex:none;border:0;background:var(--acc);color:var(--acc-ink);border-radius:12px;padding:0 16px;min-height:46px;font-weight:700;font-size:16px;white-space:nowrap}
+
+/* Hộp thoại sửa */
+dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(560px,100%);max-height:92vh;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(10,12,20,.45)}
+@media (max-width:600px){dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:20px 20px 0 0;max-height:94vh}}
+.sheet{display:flex;flex-direction:column;max-height:inherit}
+.sh-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px}
+.sh-head h3{margin:0;font-size:18px}
+.x{border:0;background:var(--soft);width:36px;height:36px;border-radius:50%;font-size:18px}
+.sh-body{overflow:auto;padding:6px 16px 12px;display:grid;gap:14px}
+.f label,.f .lb{display:block;font-size:14px;font-weight:600;color:var(--mut);margin-bottom:5px}
+.f input[type=text],.f input[type=datetime-local],.f select,.f textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;font-size:16px;min-height:46px}
+.f textarea{min-height:72px;resize:vertical}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.qk{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:14px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600}
+.hint{font-size:14px;color:var(--mut);margin-top:6px}
+.hint.err{color:var(--red);font-weight:600}
+.grpnew{display:flex;gap:6px;margin-top:6px}
+.grpnew input{flex:1}
+.sh-foot{display:flex;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);flex-wrap:wrap}
+.btn{border:0;border-radius:12px;min-height:46px;padding:0 16px;font-weight:700;font-size:15.5px}
+.btn.pri{background:var(--acc);color:var(--acc-ink);margin-left:auto}
+.btn.ghost{background:var(--soft)}
+.btn.green{background:var(--green-bg);color:var(--green)}
+.btn.danger{background:none;color:var(--red);border:1px solid var(--line)}
+
+/* Thông báo trong app */
+.alerts{position:fixed;top:calc(10px + env(safe-area-inset-top));left:0;right:0;z-index:20;display:grid;gap:8px;pointer-events:none}
+.alert{pointer-events:auto;background:var(--ink);color:var(--bg);border-radius:16px;padding:14px;box-shadow:0 12px 40px rgba(0,0,0,.3);animation:drop .25s ease-out}
+@keyframes drop{from{transform:translateY(-16px);opacity:0}}
+.alert .h{font-size:13px;opacity:.75;font-weight:600}
+.alert .t{font-size:17px;font-weight:700;margin:2px 0 10px;overflow-wrap:anywhere}
+.alert .acts{display:flex;gap:8px;flex-wrap:wrap}
+.alert button{border:0;border-radius:10px;padding:9px 14px;font-weight:700;font-size:15px}
+.alert .a-done{background:var(--green);color:#fff}
+.alert .a-snz{background:rgba(255,255,255,.16);color:inherit}
+@media (prefers-color-scheme:dark){.alert .a-snz{background:rgba(0,0,0,.1)}}
+.alert .a-x{background:none;color:inherit;opacity:.7;margin-left:auto}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;transition:.2s;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;gap:12px;align-items:center;z-index:15;font-size:15px;max-width:calc(100% - 32px);pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{border:0;background:none;color:var(--acc);font-weight:700;filter:brightness(1.4)}
+.info p{margin:0 0 10px}
+.info ul{margin:0 0 10px;padding-left:20px}
+.info li{margin-bottom:4px}
+.yes{color:var(--green);font-weight:600}.no{color:var(--red);font-weight:600}
+kbd{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+@media (min-width:760px){.title{font-size:17px}h1{font-size:32px}}
+</style>
+</head>
+<body>
+<div class="alerts wrap" id="alerts" aria-live="assertive"></div>
+
+<header class="wrap">
+  <div class="top">
+    <div><h1>Việc cần làm</h1><div class="today" id="today"></div></div>
+  </div>
+  <div class="notif" id="notif" role="status">
+    <span class="dot"></span>
+    <span class="txt" id="notifTxt">Đang kiểm tra thông báo…</span>
+    <button class="sbtn" id="testBtn" type="button">Thử thông báo</button>
+    <button class="linkbtn" id="infoBtn" type="button" aria-label="Chi tiết về thông báo">Chi tiết</button>
+  </div>
+</header>
+
+<nav class="tabs wrap" aria-label="Danh sách việc">
+  <div class="tabrow" role="tablist">
+    <button class="tab" role="tab" data-tab="today" aria-selected="true">Hôm nay <span class="n" id="n-today">0</span></button>
+    <button class="tab" role="tab" data-tab="upcoming" aria-selected="false">Sắp tới <span class="n" id="n-upcoming">0</span></button>
+    <button class="tab t-over" role="tab" data-tab="overdue" aria-selected="false">Quá hạn <span class="n" id="n-overdue">0</span></button>
+    <button class="tab t-done" role="tab" data-tab="done" aria-selected="false">Đã xong <span class="n" id="n-done">0</span></button>
+  </div>
+  <div class="chips" id="chips" aria-label="Lọc theo nhóm"></div>
+</nav>
+
+<main class="wrap" id="main"></main>
+
+<div class="addbar"><div class="wrap">
+  <form class="addform" id="addForm" autocomplete="off">
+    <input id="addInput" type="text" placeholder="Ghi nhanh việc…" aria-label="Tên việc mới" enterkeyhint="done" maxlength="300">
+    <button class="more" id="addMore" type="button" title="Thêm với chi tiết" aria-label="Thêm với chi tiết">⋯</button>
+    <button class="addbtn" type="submit">+ Thêm việc</button>
+  </form>
+</div></div>
+
+<div class="toast" id="toast" role="status"><span id="toastTxt"></span><button id="toastUndo" type="button" hidden>Hoàn tác</button></div>
+
+<!-- Hộp thoại thêm / sửa việc -->
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <form class="sheet" id="edit" method="dialog" novalidate>
+    <div class="sh-head"><h3 id="dlgTitle">Sửa việc</h3><button class="x" type="button" data-close aria-label="Đóng">✕</button></div>
+    <div class="sh-body">
+      <div class="f"><label for="fTitle">Tên việc</label><input type="text" id="fTitle" maxlength="300" required></div>
+
+      <div class="f"><label for="fDue">Hạn chót <span style="font-weight:400">(giờ Việt Nam)</span></label>
+        <input type="datetime-local" id="fDue">
+        <div class="row" id="dueQuick">
+          <button type="button" class="qk" data-due="today17">Hôm nay 17:00</button>
+          <button type="button" class="qk" data-due="tonight">Tối nay 21:00</button>
+          <button type="button" class="qk" data-due="tom9">Mai 9:00</button>
+          <button type="button" class="qk" data-due="week">Tuần sau</button>
+          <button type="button" class="qk" data-due="clear">Bỏ hạn</button>
+        </div>
+      </div>
+
+      <div class="f"><label for="fRemind">Nhắc nhở</label>
+        <select id="fRemind">
+          <option value="none">Không nhắc</option>
+          <option value="due">Đúng hạn</option>
+          <option value="15m">Trước 15 phút</option>
+          <option value="1h">Trước 1 giờ</option>
+          <option value="1d">Trước 1 ngày</option>
+          <option value="custom">Giờ tự chọn…</option>
+        </select>
+        <div id="customBox" hidden style="margin-top:8px">
+          <input type="datetime-local" id="fRemindAt" aria-label="Giờ nhắc tự chọn">
+          <div class="row">
+            <button type="button" class="qk" data-in="1">Sau 1 phút</button>
+            <button type="button" class="qk" data-in="10">Sau 10 phút</button>
+            <button type="button" class="qk" data-in="60">Sau 1 giờ</button>
+          </div>
+        </div>
+        <div class="hint" id="remindHint"></div>
+      </div>
+
+      <div class="f"><span class="lb">Lặp lại</span>
+        <div class="seg" id="fRepeat">
+          <button type="button" data-v="none">Không</button><button type="button" data-v="daily">Hằng ngày</button><button type="button" data-v="weekly">Hằng tuần</button><button type="button" data-v="monthly">Hằng tháng</button>
+        </div></div>
+
+      <div class="f"><span class="lb">Mức ưu tiên</span>
+        <div class="seg" id="fPri">
+          <button type="button" data-v="low">Thấp</button><button type="button" data-v="med">Trung bình</button><button type="button" data-v="high">Cao</button>
+        </div></div>
+
+      <div class="f"><span class="lb">Nhóm việc</span>
+        <div class="seg" id="fGroup"></div>
+        <div class="grpnew"><input type="text" id="fGroupNew" placeholder="Nhóm mới…" maxlength="40" aria-label="Tên nhóm mới" style="border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 12px"><button type="button" class="qk" id="addGroup">Thêm nhóm</button></div>
+      </div>
+
+      <div class="f"><label for="fNote">Ghi chú</label><textarea id="fNote" maxlength="4000"></textarea></div>
+    </div>
+    <div class="sh-foot">
+      <button type="button" class="btn danger" id="fDelete">Xóa</button>
+      <button type="button" class="btn green" id="fToggle">Đánh dấu xong</button>
+      <button type="submit" class="btn pri" id="fSave">Lưu</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Hộp thoại giải thích thông báo -->
+<dialog id="infoDlg" aria-labelledby="infoTitle">
+  <div class="sheet">
+    <div class="sh-head"><h3 id="infoTitle">Thông báo nhắc việc</h3><button class="x" type="button" data-close aria-label="Đóng">✕</button></div>
+    <div class="sh-body info" id="infoBody"></div>
+    <div class="sh-foot">
+      <button type="button" class="btn ghost" id="permBtn">Bật thông báo</button>
+      <button type="button" class="btn pri" id="testBtn2">Thử thông báo</button>
+    </div>
+  </div>
+</dialog>
+
+<script src="core.js"></script>
+<script>
+'use strict';
+const { DAY, MIN, vn, fromVN, dayKey, startOfDay, pad, toInput, fromInput, baseRemind, remindTime, complete, snooze, newId } = VCL;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const WDL = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+const DEFAULT_GROUPS = ['Công việc', 'Cá nhân', 'KMDD'];
+const REMIND_LABEL = { due: 'đúng hạn', '15m': 'trước 15 phút', '1h': 'trước 1 giờ', '1d': 'trước 1 ngày' };
+const REPEAT_LABEL = { daily: 'Hằng ngày', weekly: 'Hằng tuần', monthly: 'Hằng tháng' };
+const PRI_LABEL = { high: 'Ưu tiên cao', med: 'Trung bình', low: 'Ưu tiên thấp' };
+
+let tasks = [];
+let tab = 'today', groupFilter = null;
+const bc = 'BroadcastChannel' in window ? new BroadcastChannel('vcl') : null;
+
+/* ---------- Định dạng thời gian (giờ VN) ---------- */
+const hm = ms => { const p = vn(ms); return pad(p.h) + ':' + pad(p.mi); };
+function dayLabel(ms, long) {
+  const k = dayKey(ms) - dayKey(Date.now()), p = vn(ms);
+  if (k === 0) return 'Hôm nay';
+  if (k === 1) return 'Ngày mai';
+  if (k === -1) return 'Hôm qua';
+  const y = p.y !== vn(Date.now()).y ? '/' + p.y : '';
+  return (long ? WDL[p.wd] + ', ' : WD[p.wd] + ' ') + p.d + '/' + (p.m + 1) + y;
+}
+const when = ms => dayLabel(ms) + ' ' + hm(ms);
+function span(ms) {
+  const m = Math.round(Math.abs(ms) / MIN);
+  if (m < 1) return 'dưới 1 phút';
+  if (m < 60) return m + ' phút';
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + ' giờ' + (m % 60 && h < 6 ? ' ' + (m % 60) + ' phút' : '');
+  return Math.round(h / 24) + ' ngày';
+}
+function tickClock() {
+  const p = vn(Date.now());
+  $('today').textContent = `${WDL[p.wd]}, ${p.d}/${p.m + 1}/${p.y} · ${hm(Date.now())} (giờ Việt Nam)`;
+}
+
+/* ---------- Dữ liệu ---------- */
+async function load() { tasks = await VCL.allTasks(); }
+async function save(list, { quiet } = {}) {
+  await VCL.putTasks(list);
+  for (const t of list) { const i = tasks.findIndex(x => x.id === t.id); i < 0 ? tasks.push(t) : (tasks[i] = t); }
+  if (!quiet) changed();
+}
+async function remove(id) {
+  await VCL.delTask(id);
+  tasks = tasks.filter(t => t.id !== id);
+  cancelReminder(id);
+  changed();
+}
+function changed() { bc && bc.postMessage('changed'); render(); schedule(); }
+function groups() {
+  const extra = JSON.parse(localStorage.getItem('vcl-groups') || '[]');
+  const used = tasks.map(t => t.group).filter(Boolean);
+  return [...new Set([...DEFAULT_GROUPS, ...extra, ...used])];
+}
+
+/* ---------- Phân loại ---------- */
+function buckets(now = Date.now()) {
+  const today = dayKey(now), b = { today: [], upcoming: [], overdue: [], done: [] };
+  for (const t of tasks) {
+    if (groupFilter && t.group !== groupFilter) continue;
+    if (t.done) { b.done.push(t); continue; }
+    if (t.due != null && t.due < now) b.overdue.push(t);
+    if (t.due != null ? dayKey(t.due) === today : dayKey(t.createdAt) === today) b.today.push(t);
+    if (t.due == null || dayKey(t.due) > today) b.upcoming.push(t);
+  }
+  const pr = { high: 0, med: 1, low: 2 };
+  const byDue = (a, c) => (a.due ?? Infinity) - (c.due ?? Infinity) || pr[a.priority] - pr[c.priority] || a.createdAt - c.createdAt;
+  b.today.sort(byDue); b.upcoming.sort(byDue); b.overdue.sort(byDue);
+  b.done.sort((a, c) => c.doneAt - a.doneAt);
+  return b;
+}
+
+/* ---------- Vẽ giao diện ---------- */
+function itemHTML(t, now) {
+  const over = !t.done && t.due != null && t.due < now;
+  const meta = [];
+  if (t.done) meta.push(`<span class="ok">✓ Xong ${esc(when(t.doneAt))}</span>`);
+  if (t.due != null && !t.done) {
+    const d = t.due - now;
+    const cls = over ? 'over' : d < 3600e3 ? 'soon' : '';
+    meta.push(`<span class="due ${cls}">${over ? 'Quá hạn ' + span(d) + ' · ' : ''}Hạn ${esc(when(t.due))}${!over && d < DAY ? ' · còn ' + span(d) : ''}</span>`);
+  } else if (t.due != null) meta.push(`<span>Hạn ${esc(when(t.due))}</span>`);
+  const r = remindTime(t);
+  if (r != null) meta.push(`<span title="Giờ nhắc">🔔 ${t.notifiedFor === r ? 'Đã nhắc ' : ''}${esc(when(r))}${t.snoozeUntil && t.notifiedFor !== r ? ' (nhắc lại)' : ''}</span>`);
+  if (t.repeat && t.repeat !== 'none') meta.push(`<span>↻ ${REPEAT_LABEL[t.repeat]}</span>`);
+  if (t.group) meta.push(`<span class="tag">${esc(t.group)}</span>`);
+  if (t.priority !== 'med') meta.push(`<span class="pri ${t.priority}">${t.priority === 'high' ? '▲ ' : ''}${PRI_LABEL[t.priority]}</span>`);
+  if (!t.done && dayKey(t.createdAt) === dayKey(now)) meta.unshift('<span class="new">Mới</span>');
+  return `<li class="item p-${t.priority}${over ? ' over' : ''}${t.done ? ' done' : ''}" data-id="${t.id}">
+    <button class="check" type="button" data-act="toggle" aria-label="${t.done ? 'Mở lại' : 'Đánh dấu xong'}: ${esc(t.title)}"><i></i></button>
+    <div class="body" data-act="edit" role="button" tabindex="0">
+      <div class="title">${esc(t.title)}</div>
+      ${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}
+      ${t.note ? `<div class="note">${esc(t.note)}</div>` : ''}
+    </div>
+    ${t.done ? '<button class="reopen" type="button" data-act="toggle">Mở lại</button>' : ''}
+  </li>`;
+}
+const listHTML = (arr, now) => `<ul class="list">${arr.map(t => itemHTML(t, now)).join('')}</ul>`;
+function groupBy(arr, keyFn, labelFn) {
+  const out = []; let cur;
+  for (const t of arr) { const k = keyFn(t); if (!cur || cur.k !== k) out.push(cur = { k, label: labelFn(t), items: [] }); cur.items.push(t); }
+  return out;
+}
+const EMPTY = {
+  today: ['Hôm nay chưa có việc nào', 'Gõ tên việc ở ô bên dưới rồi bấm “+ Thêm việc”.'],
+  upcoming: ['Chưa có việc sắp tới', 'Mở chi tiết việc để đặt hạn chót cho những ngày tới.'],
+  overdue: ['Không có việc quá hạn', 'Tuyệt vời, bạn đang theo kịp mọi thứ.'],
+  done: ['Chưa hoàn thành việc nào', 'Bấm vào vòng tròn bên trái một việc để đánh dấu xong.']
+};
+function render() {
+  const now = Date.now(), b = buckets(now);
+  for (const k in b) { const n = $('n-' + k); n.textContent = b[k].length; n.classList.toggle('has', b[k].length > 0); }
+  document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === tab));
+  // Bộ lọc nhóm
+  const gs = groups();
+  $('chips').innerHTML = [`<button class="chip" data-g="" aria-pressed="${!groupFilter}">Tất cả</button>`]
+    .concat(gs.map(g => `<button class="chip" data-g="${esc(g)}" aria-pressed="${groupFilter === g}">${esc(g)}</button>`)).join('');
+
+  const arr = b[tab]; let html = '';
+  if (tab === 'today') {
+    const older = b.overdue.filter(t => dayKey(t.due) < dayKey(now)).length;
+    if (older) html += `<div class="banner">⚠ ${older} việc quá hạn từ hôm trước <button type="button" data-goto="overdue">Xem</button></div>`;
+  }
+  if (!arr.length) html += `<div class="empty"><b>${EMPTY[tab][0]}</b>${EMPTY[tab][1]}</div>`;
+  else if (tab === 'upcoming') {
+    const dated = arr.filter(t => t.due != null), nodue = arr.filter(t => t.due == null);
+    groupBy(dated, t => dayKey(t.due), t => dayLabel(t.due, true)).forEach(g => html += `<h2 class="day">${esc(g.label)}</h2>` + listHTML(g.items, now));
+    if (nodue.length) html += `<h2 class="day">Chưa đặt hạn</h2>` + listHTML(nodue, now);
+  } else if (tab === 'done') {
+    groupBy(arr, t => dayKey(t.doneAt), t => 'Xong ' + dayLabel(t.doneAt, true).toLowerCase()).forEach(g => html += `<h2 class="day">${esc(g.label)}</h2>` + listHTML(g.items, now));
+  } else html += `<div style="height:8px"></div>` + listHTML(arr, now);
+  $('main').innerHTML = html;
+}
+
+/* ---------- Thao tác ---------- */
+async function addQuick(title) {
+  const now = Date.now();
+  const t = { id: newId(), title, note: '', group: groupFilter || '', priority: 'med', due: null, remind: 'none', remindAt: null, repeat: 'none', done: false, doneAt: null, createdAt: now, updatedAt: now, snoozeUntil: null, notifiedFor: null };
+  await save([t]);
+  if (tab !== 'today' && tab !== 'upcoming') setTab('today');
+  return t;
+}
+async function toggle(id) {
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  if (t.done) {
+    await save([{ ...t, done: false, doneAt: null, notifiedFor: (r => r != null && r <= Date.now() ? r : null)(remindTime({ ...t, done: false })), updatedAt: Date.now() }]);
+    toast('Đã mở lại “' + t.title + '”');
+  } else {
+    const list = complete(t);
+    cancelReminder(id);
+    await save(list);
+    const next = list.find(x => x.id === id && !x.done);
+    toast(next ? `Đã xong. Lần tới: ${when(next.due)}` : 'Đã xong “' + t.title + '”', async () => {
+      // Hoàn tác: khôi phục bản gốc, xóa bản sao "đã xong" của việc lặp
+      for (const x of list) if (x.id !== id) await VCL.delTask(x.id);
+      tasks = tasks.filter(x => !list.some(l => l.id === x.id && x.id !== id));
+      await save([t]);
+    });
+  }
+}
+async function doSnooze(id) {
+  const t = tasks.find(x => x.id === id); if (!t || t.done) return;
+  cancelReminder(id);
+  await save([snooze(t)]);
+  toast('Sẽ nhắc lại lúc ' + hm(Date.now() + 10 * MIN));
+}
+async function del(id) {
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  await remove(id);
+  toast('Đã xóa “' + t.title + '”', () => save([t]));
+}
+function setTab(k) { tab = k; render(); window.scrollTo({ top: 0 }); }
+
+/* ---------- Hộp thoại sửa ---------- */
+let editing = null, isNew = false;
+const segSet = (el, v) => el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+const segGet = el => (el.querySelector('[aria-pressed=true]') || {}).dataset?.v;
+function drawGroups(sel) {
+  $('fGroup').innerHTML = `<button type="button" data-v="">Không nhóm</button>` + groups().map(g => `<button type="button" data-v="${esc(g)}">${esc(g)}</button>`).join('');
+  segSet($('fGroup'), sel || '');
+}
+function openEdit(t, fresh) {
+  editing = t; isNew = !!fresh;
+  $('dlgTitle').textContent = fresh ? 'Thêm việc' : 'Sửa việc';
+  $('fTitle').value = t.title;
+  $('fDue').value = toInput(t.due);
+  $('fRemind').value = t.remind || 'none';
+  $('fRemindAt').value = toInput(t.remindAt);
+  segSet($('fRepeat'), t.repeat || 'none');
+  segSet($('fPri'), t.priority || 'med');
+  drawGroups(t.group);
+  $('fNote').value = t.note || '';
+  $('fDelete').hidden = fresh;
+  $('fToggle').hidden = fresh;
+  $('fToggle').textContent = t.done ? 'Mở lại' : 'Đánh dấu xong';
+  $('fGroupNew').value = '';
+  updRemindUI();
+  $('dlg').showModal();
+  if (fresh) $('fTitle').focus();
+}
+function readForm() {
+  return {
+    title: $('fTitle').value.trim(), due: fromInput($('fDue').value), remind: $('fRemind').value,
+    remindAt: $('fRemind').value === 'custom' ? fromInput($('fRemindAt').value) : null,
+    repeat: segGet($('fRepeat')) || 'none', priority: segGet($('fPri')) || 'med',
+    group: segGet($('fGroup')) ?? '', note: $('fNote').value.trim()
+  };
+}
+function validate(f) {
+  if (!f.title) return 'Hãy nhập tên việc.';
+  if (['due', '15m', '1h', '1d'].includes(f.remind) && f.due == null) return 'Kiểu nhắc này cần có hạn chót. Hãy đặt hạn chót hoặc chọn “Giờ tự chọn”.';
+  if (f.remind === 'custom' && f.remindAt == null) return 'Hãy chọn giờ nhắc.';
+  if (f.repeat !== 'none' && f.due == null) return 'Việc lặp lại cần có hạn chót.';
+  return '';
+}
+function updRemindUI() {
+  const f = readForm();
+  $('customBox').hidden = f.remind !== 'custom';
+  const err = validate({ ...f, title: 'x' });
+  const h = $('remindHint');
+  h.classList.toggle('err', !!err);
+  if (err) { h.textContent = err; return; }
+  const at = baseRemind(f);
+  h.textContent = at == null ? '' : `Sẽ nhắc lúc ${when(at)}` + (at < Date.now() ? ' (đã qua, sẽ nhắc ngay khi lưu)' : ` · sau ${span(at - Date.now())}`);
+}
+async function submitEdit() {
+  const f = readForm(), err = validate(f);
+  if (err) { $('remindHint').textContent = err; $('remindHint').classList.add('err'); if (!f.title) $('fTitle').focus(); return; }
+  const old = editing, now = Date.now();
+  const t = { ...old, ...f, updatedAt: now };
+  // Đổi lịch nhắc -> hủy giờ "nhắc lại" cũ và cho phép nhắc theo giờ mới
+  if (baseRemind(t) !== baseRemind(old) || isNew) { t.snoozeUntil = null; t.notifiedFor = null; cancelReminder(t.id); }
+  if (isNew) t.createdAt = now;
+  $('dlg').close();
+  await save([t]);
+  toast(isNew ? 'Đã thêm “' + t.title + '”' : 'Đã lưu thay đổi');
+  if (isNew && t.due != null && dayKey(t.due) > dayKey(now) && tab === 'today') setTab('upcoming');
+  if (t.remind !== 'none' && 'Notification' in window && Notification.permission === 'default') askPermission();
+}
+function dueQuick(k) {
+  const n = vn(Date.now()); let ms = null;
+  if (k === 'today17') ms = fromVN(n.y, n.m, n.d, 17, 0);
+  if (k === 'tonight') ms = fromVN(n.y, n.m, n.d, 21, 0);
+  if (k === 'tom9') ms = fromVN(n.y, n.m, n.d + 1, 9, 0);
+  if (k === 'week') ms = fromVN(n.y, n.m, n.d + ((8 - n.wd) % 7 || 7), 9, 0); // Thứ Hai tới
+  $('fDue').value = k === 'clear' ? '' : toInput(ms);
+  if (k === 'clear' && $('fRemind').value !== 'custom') $('fRemind').value = 'none';
+  if (k !== 'clear' && $('fRemind').value === 'none') $('fRemind').value = 'due';
+  updRemindUI();
+}
+
+/* ---------- Thông báo ---------- */
+const hasNotif = 'Notification' in window;
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let swReg = null;
+function notifState() {
+  if (!hasNotif) return isIOS && !standalone ? 'ios-install' : 'unsupported';
+  return Notification.permission; // granted | denied | default
+}
+function renderNotif() {
+  const s = notifState(), el = $('notif');
+  el.className = 'notif ' + (s === 'granted' ? 'ok' : s === 'default' ? '' : 'bad');
+  const txt = {
+    granted: '<b>Nhắc khi app đang mở</b> (kể cả tab chạy nền). <b>Không nhắc khi đã đóng tab</b>.',
+    default: '<b>Chưa bật thông báo.</b> Vẫn nhắc trong app khi đang mở.',
+    denied: '<b>Thông báo bị chặn.</b> Chỉ nhắc trong app khi đang mở.',
+    'ios-install': '<b>Trên iPhone:</b> thêm app vào Màn hình chính để nhận thông báo.',
+    unsupported: '<b>Trình duyệt không hỗ trợ thông báo.</b> Chỉ nhắc trong app khi đang mở.'
+  }[s];
+  $('notifTxt').innerHTML = txt;
+  $('permBtn').hidden = s !== 'default';
+  $('infoBody').innerHTML = `
+    <p><b>Trạng thái:</b> ${{ granted: '<span class="yes">Đã cho phép thông báo</span>', default: 'Chưa cho phép thông báo', denied: '<span class="no">Thông báo đang bị chặn</span>', 'ios-install': 'Cần thêm vào Màn hình chính', unsupported: '<span class="no">Không hỗ trợ</span>' }[s]}</p>
+    <ul>
+      <li><span class="yes">Có nhắc</span> khi app đang mở, kể cả khi bạn chuyển sang tab hay ứng dụng khác (trình duyệt có thể làm trễ tối đa khoảng 1 phút khi tab chạy nền).</li>
+      <li><span class="no">Không nhắc</span> khi đã đóng hết tab hoặc tắt trình duyệt. App chạy hoàn toàn trên máy bạn, không có máy chủ gửi thông báo đẩy, nên trình duyệt không cho phép báo khi app đã đóng.</li>
+      <li>Khi mở lại app, những nhắc bị lỡ trong 24 giờ qua sẽ hiện ngay. Việc trễ hạn nằm ở tab <b>Quá hạn</b>.</li>
+      <li>Mọi giờ đều theo <b>giờ Việt Nam (UTC+7)</b>, dù máy bạn đặt múi giờ khác.</li>
+    </ul>
+    <p><b>Mẹo:</b> để một tab app luôn mở (ghim tab trên máy tính), hoặc trên điện thoại thì “Thêm vào Màn hình chính”.${isIOS ? ' iPhone cần iOS 16.4 trở lên và phải mở app từ Màn hình chính thì mới có thông báo.' : ''}</p>
+    ${s === 'denied' ? '<p class="no">Để bật lại: bấm biểu tượng ổ khóa cạnh địa chỉ trang, chọn Thông báo → Cho phép, rồi tải lại trang.</p>' : ''}
+    <p class="hint">Phím tắt: <kbd>N</kbd> để ghi nhanh việc mới.</p>`;
+}
+async function askPermission() {
+  if (!hasNotif || Notification.permission !== 'default') return Notification?.permission;
+  const p = await Notification.requestPermission();
+  renderNotif();
+  return p;
+}
+async function showSystem(title, body, id) {
+  if (!hasNotif || Notification.permission !== 'granted') return false;
+  const opts = { body, tag: 'vcl-' + (id || 'test'), renotify: true, requireInteraction: true, icon: 'icon-192.png', badge: 'icon-192.png', data: { id }, lang: 'vi' };
+  try {
+    const reg = swReg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration());
+    if (reg) { await reg.showNotification(title, { ...opts, actions: [{ action: 'done', title: 'Đã xong' }, { action: 'snooze', title: 'Nhắc lại sau 10 phút' }] }); return true; }
+  } catch (e) { console.warn(e); }
+  try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); n.close(); }; return true; } catch (e) { return false; }
+}
+async function cancelReminder(id) {
+  document.querySelectorAll(`.alert[data-id="${id}"]`).forEach(a => a.remove());
+  try { const reg = swReg || await navigator.serviceWorker?.getRegistration(); (await reg?.getNotifications({ tag: 'vcl-' + id }) || []).forEach(n => n.close()); } catch (e) {}
+}
+function inAppAlert(t, head) {
+  document.querySelectorAll(`.alert[data-id="${t.id}"]`).forEach(a => a.remove());
+  const a = document.createElement('div');
+  a.className = 'alert'; a.dataset.id = t.id; a.setAttribute('role', 'alertdialog');
+  a.innerHTML = `<div class="h">${esc(head)}</div><div class="t">${esc(t.title)}</div>
+    <div class="acts"><button class="a-done" data-a="done">Đã xong</button><button class="a-snz" data-a="snooze">Nhắc lại sau 10 phút</button><button class="a-x" data-a="close" aria-label="Đóng">Đóng</button></div>`;
+  a.addEventListener('click', e => {
+    const k = e.target.dataset.a; if (!k) return;
+    a.remove();
+    if (t.test) { if (k !== 'close') toast(k === 'done' ? 'Nút “Đã xong” hoạt động' : 'Nút “Nhắc lại sau 10 phút” hoạt động'); return; }
+    if (k === 'done') toggle(t.id); else if (k === 'snooze') doSnooze(t.id); else cancelReminder(t.id);
+  });
+  $('alerts').prepend(a);
+}
+let audio;
+function unlockAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) {} }
+function chime() {
+  if (!audio) return;
+  try { const t0 = audio.currentTime; [0, .22, .44].forEach((d, i) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = [784, 988, 1175][i]; g.gain.setValueAtTime(0, t0 + d); g.gain.linearRampToValueAtTime(.25, t0 + d + .02); g.gain.exponentialRampToValueAtTime(.001, t0 + d + .35); o.connect(g).connect(audio.destination); o.start(t0 + d); o.stop(t0 + d + .4); }); } catch (e) {}
+}
+function bodyFor(t, late) {
+  const parts = [];
+  if (late) parts.push('Nhắc bị lỡ lúc ' + when(late));
+  if (t.due != null) parts.push((t.due < Date.now() ? 'Đã quá hạn ' : 'Hạn ') + when(t.due));
+  if (t.group) parts.push(t.group);
+  if (t.note) parts.push(t.note.slice(0, 120));
+  return parts.join(' · ');
+}
+async function fire(t, at) {
+  const late = Date.now() - at > 2 * MIN ? at : null;
+  const head = (late ? '🔔 Nhắc bị lỡ · ' : '🔔 Đến giờ · ') + (t.due != null ? 'Hạn ' + when(t.due) : hm(at));
+  inAppAlert(t, head);
+  chime();
+  await showSystem(t.title, bodyFor(t, late), t.id);
+}
+async function testNotification() {
+  unlockAudio();
+  if (hasNotif && Notification.permission === 'default') await askPermission();
+  const t = { id: 'test', title: 'Đây là thông báo thử', test: true };
+  inAppAlert(t, '🔔 Thử thông báo · ' + hm(Date.now()));
+  chime();
+  const ok = await showSystem('Đây là thông báo thử', 'Nếu bạn thấy thông báo này thì app nhắc được khi đang mở. Bấm “Đã xong” hoặc “Nhắc lại sau 10 phút” để thử nút.', null);
+  toast(ok ? 'Đã gửi thông báo thử của hệ thống và trong app' : 'Chỉ hiện được thông báo trong app (thông báo hệ thống chưa bật)');
+  renderNotif();
+}
+
+/* ---------- Bộ hẹn giờ nhắc ---------- */
+// Chỉ một tab làm "người nhắc" để không báo trùng khi mở nhiều tab.
+let leader = !navigator.locks, timer = null;
+function schedule() {
+  clearTimeout(timer);
+  if (!leader) return;
+  const now = Date.now(); let next = Infinity; const due = [];
+  for (const t of tasks) {
+    const at = remindTime(t);
+    if (at == null || t.notifiedFor === at) continue;
+    if (at <= now) due.push([t, at]); else next = Math.min(next, at);
+  }
+  if (due.length) {
+    const upd = due.map(([t, at]) => ({ ...t, notifiedFor: at }));
+    save(upd, { quiet: true }).then(() => { bc && bc.postMessage('changed'); render(); });
+    due.forEach(([t, at]) => { if (now - at < DAY) fire(t, at); });
+  }
+  const wait = Math.max(200, Math.min(next - now, 30000));
+  timer = setTimeout(schedule, wait);
+}
+
+/* ---------- Thông báo nhỏ ---------- */
+let toastT;
+function toast(msg, undo) {
+  $('toastTxt').textContent = msg;
+  $('toastUndo').hidden = !undo;
+  $('toastUndo').onclick = () => { $('toast').classList.remove('on'); undo(); };
+  $('toast').classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 5000);
+}
+
+/* ---------- Sự kiện ---------- */
+$('addForm').addEventListener('submit', async e => {
+  e.preventDefault(); unlockAudio();
+  const v = $('addInput').value.trim();
+  if (!v) { $('addInput').focus(); return; }
+  $('addInput').value = '';
+  const t = await addQuick(v);
+  toast('Đã thêm “' + t.title + '”', null);
+});
+$('addMore').onclick = () => {
+  const now = Date.now();
+  openEdit({ id: newId(), title: $('addInput').value.trim(), note: '', group: groupFilter || '', priority: 'med', due: null, remind: 'none', remindAt: null, repeat: 'none', done: false, doneAt: null, createdAt: now, updatedAt: now, snoozeUntil: null, notifiedFor: null }, true);
+  $('addInput').value = '';
+};
+document.querySelector('.tabrow').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) setTab(b.dataset.tab); });
+$('chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { groupFilter = b.dataset.g || null; render(); } });
+$('main').addEventListener('click', e => {
+  const g = e.target.closest('[data-goto]'); if (g) return setTab(g.dataset.goto);
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const id = a.closest('.item').dataset.id;
+  if (a.dataset.act === 'toggle') { unlockAudio(); toggle(id); }
+  else openEdit(tasks.find(t => t.id === id));
+});
+$('main').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.act === 'edit') { e.preventDefault(); e.target.click(); } });
+$('edit').addEventListener('submit', e => { e.preventDefault(); submitEdit(); });
+$('fDelete').onclick = () => { $('dlg').close(); del(editing.id); };
+$('fToggle').onclick = () => { $('dlg').close(); toggle(editing.id); };
+$('dueQuick').addEventListener('click', e => { const b = e.target.closest('[data-due]'); if (b) dueQuick(b.dataset.due); });
+$('customBox').addEventListener('click', e => { const b = e.target.closest('[data-in]'); if (b) { $('fRemindAt').value = toInput(Math.ceil((Date.now() + +b.dataset.in * MIN) / MIN) * MIN); updRemindUI(); } });
+['fDue', 'fRemind', 'fRemindAt'].forEach(id => $(id).addEventListener('input', updRemindUI));
+$('fRemind').addEventListener('change', () => { if ($('fRemind').value === 'custom' && !$('fRemindAt').value) $('fRemindAt').value = toInput(baseRemind({ ...readForm(), remind: 'due' }) ?? Math.ceil((Date.now() + 60 * MIN) / MIN) * MIN); updRemindUI(); });
+['fRepeat', 'fPri', 'fGroup'].forEach(id => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { segSet($(id), b.dataset.v); updRemindUI(); } }));
+$('addGroup').onclick = () => {
+  const v = $('fGroupNew').value.trim(); if (!v) return $('fGroupNew').focus();
+  const extra = JSON.parse(localStorage.getItem('vcl-groups') || '[]');
+  if (!groups().includes(v)) { extra.push(v); localStorage.setItem('vcl-groups', JSON.stringify(extra)); }
+  drawGroups(v); $('fGroupNew').value = '';
+};
+$('fGroupNew').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('addGroup').click(); } });
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+$('testBtn').onclick = testNotification;
+$('testBtn2').onclick = () => { $('infoDlg').close(); testNotification(); };
+$('infoBtn').onclick = () => { renderNotif(); $('infoDlg').showModal(); };
+$('permBtn').onclick = askPermission;
+document.addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $('addInput').focus(); }
+});
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tickClock(); render(); schedule(); renderNotif(); } });
+bc && (bc.onmessage = async () => { await load(); render(); schedule(); });
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', async e => {
+    const m = e.data || {};
+    if (m.type === 'changed') {
+      await load(); render(); schedule();
+      if (m.id) document.querySelectorAll(`.alert[data-id="${m.id}"]`).forEach(a => a.remove());
+      if (m.action === 'done') toast('Đã đánh dấu xong từ thông báo');
+      if (m.action === 'snooze') toast('Sẽ nhắc lại sau 10 phút');
+    }
+    if (m.type === 'open' && m.id) { const t = tasks.find(x => x.id === m.id); if (t) openEdit(t); }
+  });
+}
+setInterval(() => { tickClock(); if (!document.querySelector('dialog[open]')) render(); }, 30000);
+
+/* ---------- Khởi động ---------- */
+(async () => {
+  tickClock(); renderNotif();
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    try { swReg = await navigator.serviceWorker.register('sw.js'); } catch (e) { console.warn('SW', e); }
+  }
+  await load(); render();
+  if (navigator.locks) navigator.locks.request('vcl-reminder-leader', () => { leader = true; schedule(); return new Promise(() => {}); });
+  else schedule();
+  const open = new URLSearchParams(location.search).get('open');
+  if (open) { history.replaceState(null, '', location.pathname); const t = tasks.find(x => x.id === open); if (t) openEdit(t); }
+})();
+</script>
+</body>
+</html>
