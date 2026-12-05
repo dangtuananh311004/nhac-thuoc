@@ -106,19 +106,44 @@ function afterLoad(label) {
   if (S.floors.some(f => f.bottom == null)) autoFloors(true);
 }
 
-async function openThreeFile(file, persist = true) {
+async function openThreeFile(file) {
   busy('Đang mở ' + file.name + '…');
   try {
     useThree();
     await new Promise(r => setTimeout(r, 30));
-    await V.loadFile(file);
-    if (S.flip !== !!V.root.rotation.x) V.flipUp();
-    S.mode = 'three'; S.modelKey = file.name; save();
-    if (persist) kvSet('model', { name: file.name, blob: file }).catch(() => {});
-    afterLoad(file.name);
-    toast(`Đã mở ${file.name} · ${names.length.toLocaleString('vi-VN')} đối tượng`);
+    // đã mở file này trước đó → dùng bản đã tối ưu, khỏi đọc lại
+    const key = file.name + '|' + file.size;
+    const cached = await kvGet('pack').catch(() => null);
+    let pack;
+    if (cached && cached.key === key && cached.pack?.v === 1) { V.loadPack(cached.pack); pack = cached.pack; }
+    else {
+      pack = await V.loadFile(file, (t) => busy(t));
+      busy('Đang lưu bản tối ưu cho lần sau…');
+      await kvSet('pack', { key, name: file.name, pack }).catch(e => console.warn('Không lưu được bản tối ưu', e));
+      kvSet('model', null).catch(() => {});
+    }
+    afterThreeLoad(file.name, pack);
   } catch (e) { toast(e.message, 6000); console.error(e); }
   busy(false);
+}
+
+async function openSavedPack() {
+  const c = await kvGet('pack').catch(() => null);
+  if (!c?.pack || c.pack.v !== 1) return false;
+  busy('Đang mở ' + c.name + '…');
+  await new Promise(r => setTimeout(r, 30));
+  try { useThree(); V.loadPack(c.pack); afterThreeLoad(c.name, c.pack); }
+  catch (e) { toast(e.message, 6000); console.error(e); busy(false); return false; }
+  busy(false);
+  return true;
+}
+
+function afterThreeLoad(name, pack) {
+  if (S.flip !== !!V.root.rotation.x) V.flipUp();
+  S.mode = 'three'; S.modelKey = name; save();
+  afterLoad(name);
+  const st = pack.stats || {};
+  toast(`Đã mở ${name} · ${names.length.toLocaleString('vi-VN')} đối tượng` + (st.tris >= 1000 ? ` · ${Math.round(st.tris / 1000).toLocaleString('vi-VN')} nghìn tam giác` : ''));
 }
 
 function openDemo() {
@@ -602,12 +627,13 @@ async function start() {
   } catch (e) { toast(e.message, 6000); }
   if (S.mode === 'aps' && S.apsUrn && APS.isLoggedIn()) { openUrn(S.apsUrn); return; }
   if (S.modelKey === 'demo') { openDemo(); return; }
+  if (await openSavedPack()) return;
   const m = await kvGet('model').catch(() => null);
-  if (m?.blob) { openThreeFile(new File([m.blob], m.name), false); return; }
+  if (m?.blob) { openThreeFile(new File([m.blob], m.name)); return; }
   useThree();
   openSheet('model');
 }
 start();
 
 // cho phép kiểm thử
-window.__x3d = { norm, spokenToCode, searchNames: (q) => searchNames(q), get V() { return V; }, S };
+window.__x3d = { loadPack: (p, name) => { useThree(); V.loadPack(p); afterThreeLoad(name, p); closeSheet(); }, norm, spokenToCode, searchNames: (q) => searchNames(q), get V() { return V; }, S };

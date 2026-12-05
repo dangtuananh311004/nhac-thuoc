@@ -1,12 +1,16 @@
-// Trình xem dùng three.js: mở file FBX / GLB / GLTF / OBJ xuất từ Navisworks, hoặc mô hình mẫu.
-// Trục đứng (cao độ) của trình xem này luôn là Y.
+// Trình xem dùng three.js cho file FBX / GLB / GLTF / OBJ xuất từ Navisworks.
+// Để mượt với mô hình lớn:
+//  - Toàn bộ mô hình được gộp vào 1–2 BatchedMesh (vài lệnh vẽ thay vì hàng chục nghìn).
+//  - Hình lặp lại (bu lông, mặt bích…) chỉ lưu một lần.
+//  - Chỉ vẽ lại khi camera/cảnh thay đổi; khi đang xoay thì hạ độ phân giải và ẩn vật nhỏ nếu máy chậm.
+//  - Bản đã gộp ("pack") được lưu lại để lần sau mở ngay, không phải đọc lại FBX.
+// Trục đứng (cao độ) của trình xem này là Y.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 
-const UP = 1; // chỉ số trục đứng: 0=x 1=y 2=z
+const UP = 1;
+const HI = new THREE.Vector4(1, 0.42, 0.17, 1);
+const GHOST_A = 0.1;
 
 export class ThreeViewer {
   constructor(container) {
@@ -16,12 +20,15 @@ export class ThreeViewer {
     this.onPick = () => {};
     this.planes = [];
     this.ghost = true;
-    this.selected = [];
-    this.index = []; // {id, name, path, obj}
+    this.sel = null;      // Set chỉ số instance đang chọn
+    this.selNodes = [];
+    this.pack = null;
+    this.batches = [];
+    this.dirty = true;
 
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    r.setPixelRatio(Math.min(devicePixelRatio, 2));
-    r.localClippingEnabled = false;
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.maxDpr = Math.min(devicePixelRatio || 1, 2);
+    r.setPixelRatio(this.maxDpr);
     r.setClearColor(0xe9edf1);
     container.appendChild(r.domElement);
     r.domElement.style.display = 'block';
@@ -32,22 +39,18 @@ export class ThreeViewer {
     this.camera.position.set(30, 25, 30);
     this.controls = new OrbitControls(this.camera, r.domElement);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.12;
+    this.controls.dampingFactor = 0.14;
     this.controls.screenSpacePanning = true;
+    this.controls.addEventListener('change', () => this.invalidate());
+    this.controls.addEventListener('start', () => this._moveStart());
+    this.controls.addEventListener('end', () => this._moveEnd());
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.2));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(1, 2, 1.5);
-    this.scene.add(sun);
-    const sun2 = new THREE.DirectionalLight(0xffffff, 0.6);
-    sun2.position.set(-1.5, 0.5, -1);
-    this.scene.add(sun2);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.4));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(1, 2, 1.5); this.scene.add(sun);
+    const sun2 = new THREE.DirectionalLight(0xffffff, 0.6); sun2.position.set(-1.5, 0.5, -1); this.scene.add(sun2);
 
     this.root = new THREE.Group();
     this.scene.add(this.root);
-
-    this.hiMat = new THREE.MeshStandardMaterial({ color: 0xff6a2b, emissive: 0xff4a10, emissiveIntensity: 0.35, roughness: 0.5, side: THREE.DoubleSide });
-    this.ghostMat = new THREE.MeshStandardMaterial({ color: 0xa7b0bb, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
     this.boxHelper = null;
 
     this._resize = () => {
@@ -55,95 +58,198 @@ export class ThreeViewer {
       r.setSize(w, h, false);
       r.domElement.style.width = w + 'px'; r.domElement.style.height = h + 'px';
       this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+      this.invalidate();
     };
     new ResizeObserver(this._resize).observe(container);
     this._resize();
 
     this._setupPick();
     this._tween = null;
+    this._moving = false; this._slow = false; this._smallHidden = false;
+    let last = performance.now();
     const loop = (t) => {
       requestAnimationFrame(loop);
       if (this._tween) this._stepTween(t);
       this.controls.update();
+      if (!this.dirty) { last = t; return; }
+      this.dirty = false;
+      const t0 = performance.now();
       r.render(this.scene, this.camera);
+      const ms = performance.now() - t0;
+      last = t;
+      // máy chậm: khi đang xoay thì ẩn vật nhỏ
+      if (this._moving && ms > 28 && !this._smallHidden) this._hideSmall(true);
+      this._lastMs = ms;
     };
     requestAnimationFrame(loop);
   }
 
+  invalidate() { this.dirty = true; }
+
+  _moveStart() {
+    this._moving = true;
+    clearTimeout(this._idleT);
+    if (this.renderer.getPixelRatio() !== 1 && this.maxDpr > 1) this.renderer.setPixelRatio(1);
+  }
+  _moveEnd() {
+    clearTimeout(this._idleT);
+    this._idleT = setTimeout(() => {
+      this._moving = false;
+      if (this._smallHidden) this._hideSmall(false);
+      if (this.renderer.getPixelRatio() !== this.maxDpr) { this.renderer.setPixelRatio(this.maxDpr); this._resize(); }
+      this.invalidate();
+    }, 350);
+  }
+  _hideSmall(on) {
+    if (!this.pack) return;
+    this._smallHidden = on;
+    const small = this.pack.small; // instance nhỏ đã tính sẵn
+    if (!this._isSmall) this._isSmall = new Set(small);
+    for (const i of small) {
+      if (this.sel && this.sel.has(i)) continue;
+      const [b, k] = this._loc[i];
+      b.setVisibleAt(k, !on);
+    }
+    this.invalidate();
+  }
+
   // ---------- nạp mô hình ----------
-  async loadFile(file) {
+  async loadFile(file, onStep = () => {}) {
     const name = file.name.toLowerCase();
+    if (/\.nw[dcf]$/.test(name)) throw new Error('File Navisworks (.nwd) không mở trực tiếp được trong trình duyệt. Hãy xuất từ Navisworks ra FBX.');
+    onStep('Đang đọc file…');
     const buf = await file.arrayBuffer();
+    onStep('Đang dựng mô hình (lần đầu hơi lâu)…');
+    await new Promise(r => setTimeout(r, 30));
     let obj;
     if (name.endsWith('.glb') || name.endsWith('.gltf')) {
-      const gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf, '', res, rej));
-      obj = gltf.scene;
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+      obj = (await new Promise((res, rej) => new GLTFLoader().parse(buf, '', res, rej))).scene;
     } else if (name.endsWith('.fbx')) {
+      const { FBXLoader } = await import('three/addons/loaders/FBXLoader.js');
       obj = new FBXLoader().parse(buf, '');
     } else if (name.endsWith('.obj')) {
+      const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js');
       obj = new OBJLoader().parse(new TextDecoder().decode(buf));
-    } else if (name.endsWith('.nwd') || name.endsWith('.nwc') || name.endsWith('.nwf')) {
-      throw new Error('File Navisworks (.nwd) không mở trực tiếp được trong trình duyệt. Hãy dùng chế độ Autodesk, hoặc xuất từ Navisworks ra FBX.');
-    } else {
-      throw new Error('Chưa hỗ trợ định dạng này. Dùng FBX, GLB, GLTF hoặc OBJ.');
-    }
-    this._setModel(obj);
+    } else throw new Error('Chưa hỗ trợ định dạng này. Dùng FBX, GLB, GLTF hoặc OBJ.');
+    onStep('Đang tối ưu mô hình…');
+    await new Promise(r => setTimeout(r, 30));
+    const pack = objectToPack(obj);
+    disposeObject(obj);
+    this.loadPack(pack);
+    return pack;
   }
 
-  loadDemo() { this._setModel(buildDemo()); }
+  loadDemo() { const g = buildDemo(); const p = objectToPack(g); disposeObject(g); this.loadPack(p); return p; }
 
-  _setModel(obj) {
+  loadPack(pack) {
     this.clearSelection();
-    for (const c of [...this.root.children]) { this.root.remove(c); disposeDeep(c); }
+    for (const b of this.batches) { this.root.remove(b); b.dispose(); }
+    this.batches = [];
     this.root.rotation.set(0, 0, 0);
-    this.root.add(obj);
-    this.model = obj;
-    obj.traverse(o => {
-      if (o.isMesh) {
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of mats) { if (m) { m.side = THREE.DoubleSide; } }
-        o.userData.mat = o.material;
+    this.pack = pack;
+    this._isSmall = null; this._wbox = null; this._children = null;
+    if (this._hiGeo) { for (const x of this._hiGeo.values()) x.dispose(); this._hiGeo.clear(); }
+    const P = pack;
+    const nI = P.instGeom.length;
+    this._loc = new Array(nI);
+
+    // dựng từng nhóm: đục và trong suốt
+    const groups = [[], []];
+    for (let i = 0; i < nI; i++) groups[P.colors[i * 4 + 3] < 0.99 ? 1 : 0].push(i);
+    groups.forEach((ids, gi) => {
+      if (!ids.length) return;
+      const used = new Map();
+      let nv = 0, ni = 0;
+      for (const i of ids) { const g = P.instGeom[i]; if (!used.has(g)) { used.set(g, -1); nv += P.geoms[g].pos.length / 3; ni += P.geoms[g].idx.length; } }
+      const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: gi === 1, depthWrite: gi === 0 });
+      const bm = new THREE.BatchedMesh(ids.length, Math.max(nv, 3), Math.max(ni, 3), mat);
+      bm.sortObjects = gi === 1;          // sắp xếp tốn CPU, chỉ cần cho phần trong suốt
+      bm.perObjectFrustumCulled = true;
+      bm.userData.opaqueMat = mat;
+      for (const g of used.keys()) used.set(g, bm.addGeometry(toBufferGeometry(P.geoms[g])));
+      const m4 = new THREE.Matrix4(), c4 = new THREE.Vector4();
+      for (const i of ids) {
+        const k = bm.addInstance(used.get(P.instGeom[i]));
+        m4.fromArray(P.matrices, i * 16); bm.setMatrixAt(k, m4);
+        c4.fromArray(P.colors, i * 4); bm.setColorAt(k, c4);
+        this._loc[i] = [bm, k];
       }
+      bm.userData.inst = ids;
+      this.root.add(bm);
+      this.batches.push(bm);
     });
-    this._buildIndex();
+    // ghost material dùng chung
+    this._ghostMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false });
+
+    this._subtree = new Map();
     this.applyPlanes(this.planes);
-    this.home();
+    this.home(true);
+    this.invalidate();
   }
 
-  // Xoay mô hình 90° khi trục đứng bị sai (Z-up ↔ Y-up)
   flipUp() {
     this.root.rotation.x = this.root.rotation.x ? 0 : -Math.PI / 2;
     this.root.updateMatrixWorld(true);
-    this.home();
+    this._wbox = null;
+    this.home(true);
   }
 
-  _buildIndex() {
-    const idx = [];
-    const walk = (o, path) => {
-      const nm = (o.name || '').trim();
-      const p = nm ? (path ? path + ' › ' + nm : nm) : path;
-      if (nm && o !== this.model) idx.push({ id: o.uuid, name: nm, path, obj: o });
-      for (const c of o.children) walk(c, p);
-    };
-    walk(this.model, '');
-    this.index = idx;
+  // ---------- tên / cây đối tượng ----------
+  getNames() {
+    const P = this.pack; if (!P) return [];
+    const n = P.names.length, path = new Array(n), out = [];
+    for (let i = 0; i < n; i++) {
+      const p = P.parent[i];
+      const pp = p >= 0 ? path[p] : '';
+      const nm = P.names[i];
+      path[i] = nm ? (pp ? pp + ' › ' + nm : nm) : pp;
+      if (nm && p >= 0) out.push({ id: String(i), name: nm, path: pp });
+    }
+    return out;
   }
 
-  getNames() { return this.index.map(e => ({ id: e.id, name: e.name, path: e.path })); }
+  _instancesOf(node) {
+    node = +node;
+    if (this._subtree.has(node)) return this._subtree.get(node);
+    const P = this.pack;
+    if (!this._children) {
+      this._children = Array.from({ length: P.names.length }, () => []);
+      P.parent.forEach((p, i) => { if (p >= 0) this._children[p].push(i); });
+      this._nodeInst = Array.from({ length: P.names.length }, () => []);
+      P.instNode.forEach((nd, i) => this._nodeInst[nd].push(i));
+    }
+    const out = []; const st = [node];
+    while (st.length) { const x = st.pop(); for (const i of this._nodeInst[x]) out.push(i); for (const c of this._children[x]) st.push(c); }
+    if (this._subtree.size > 2000) this._subtree.clear();
+    this._subtree.set(node, out);
+    return out;
+  }
 
   // ---------- hình học ----------
+  _instBox(i, target) {
+    const P = this.pack, g = P.geoms[P.instGeom[i]];
+    target.min.fromArray(g.bmin); target.max.fromArray(g.bmax);
+    const m = new THREE.Matrix4().fromArray(P.matrices, i * 16).premultiply(this.root.matrixWorld);
+    return target.applyMatrix4(m);
+  }
+
   bounds() {
-    const b = new THREE.Box3().setFromObject(this.root);
-    if (b.isEmpty()) return null;
-    return { min: b.min.toArray(), max: b.max.toArray() };
+    if (!this.pack) return null;
+    this.root.updateMatrixWorld(true);
+    if (!this._wbox) {
+      const b = new THREE.Box3(), t = new THREE.Box3();
+      for (let i = 0; i < this.pack.instGeom.length; i++) b.union(this._instBox(i, t));
+      if (b.isEmpty()) return null;
+      this._wbox = { min: b.min.toArray(), max: b.max.toArray() };
+    }
+    return this._wbox;
   }
 
   boxOf(ids) {
-    const b = new THREE.Box3();
-    for (const id of ids) {
-      const e = this.index.find(x => x.id === id);
-      if (e) b.union(new THREE.Box3().setFromObject(e.obj));
-    }
+    this.root.updateMatrixWorld(true);
+    const b = new THREE.Box3(), t = new THREE.Box3();
+    for (const id of ids) for (const i of this._instancesOf(id)) b.union(this._instBox(i, t));
     return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() };
   }
 
@@ -151,20 +257,13 @@ export class ThreeViewer {
   applyPlanes(planes) {
     this.planes = planes;
     this.renderer.clippingPlanes = planes.map(p => new THREE.Plane(new THREE.Vector3(...p.n), p.d));
+    this.invalidate();
   }
-
-  _visibleByPlanes(pt) {
-    return this.planes.every(p => p.n[0] * pt.x + p.n[1] * pt.y + p.n[2] * pt.z + p.d >= -1e-6);
-  }
+  _visibleByPlanes(pt) { return this.planes.every(p => p.n[0] * pt.x + p.n[1] * pt.y + p.n[2] * pt.z + p.d >= -1e-6); }
 
   // ---------- camera ----------
-  home() {
-    const b = this.bounds();
-    if (!b) return;
-    this.flyToBox(b, new THREE.Vector3(1, 0.75, 1));
-  }
+  home(instant) { const b = this.bounds(); if (b) this.flyToBox(b, new THREE.Vector3(1, 0.75, 1), instant); }
 
-  // dir: hướng từ tâm hộp tới camera
   flyToBox(b, dir, instant) {
     const min = new THREE.Vector3(...b.min), max = new THREE.Vector3(...b.max);
     const c = min.clone().add(max).multiplyScalar(0.5);
@@ -176,46 +275,78 @@ export class ThreeViewer {
     if (d.lengthSq() < 1e-9) d.set(1, 1, 1);
     d.normalize();
     const pos = c.clone().add(d.multiplyScalar(dist));
-    this.camera.near = Math.max(dist / 2000, 0.01);
-    this.camera.far = dist * 50 + radius * 10;
+    const all = this.bounds();
+    const diag = all ? new THREE.Vector3(...all.max).distanceTo(new THREE.Vector3(...all.min)) : dist;
+    this.camera.near = Math.max(dist / 1000, diag / 1e5, 0.01);
+    this.camera.far = dist + diag * 3;
     this.camera.updateProjectionMatrix();
     this.flyTo(pos, c, instant);
   }
 
   flyTo(pos, target, instant) {
-    if (instant) { this.camera.position.copy(pos); this.controls.target.copy(target); return; }
+    if (instant) { this.camera.position.copy(pos); this.controls.target.copy(target); this.invalidate(); return; }
+    this._moveStart();
     this._tween = { t0: performance.now(), p0: this.camera.position.clone(), q0: this.controls.target.clone(), p1: pos, q1: target, dur: 700 };
   }
 
   _stepTween(now) {
     const tw = this._tween;
-    let k = Math.min(1, (now - tw.t0) / tw.dur);
+    const k = Math.min(1, (now - tw.t0) / tw.dur);
     const e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
     this.camera.position.lerpVectors(tw.p0, tw.p1, e);
     this.controls.target.lerpVectors(tw.q0, tw.q1, e);
-    if (k >= 1) this._tween = null;
+    this.invalidate();
+    if (k >= 1) { this._tween = null; this._moveEnd(); }
   }
 
   viewFrom(kind, box) {
-    const b = box || this.bounds();
-    if (!b) return;
+    const b = box || this.bounds(); if (!b) return;
     const dirs = { top: new THREE.Vector3(0.0001, 1, 0.0001), iso: new THREE.Vector3(1, 0.75, 1), front: new THREE.Vector3(0, 0.15, 1), side: new THREE.Vector3(1, 0.15, 0) };
     this.flyToBox(b, dirs[kind] || dirs.iso);
   }
 
   // ---------- chọn / làm nổi ----------
+  _paint() {
+    const P = this.pack, c = new THREE.Vector4();
+    const ghosting = this.ghost && this.sel;
+    for (const bm of this.batches) {
+      bm.material = ghosting && bm.userData.opaqueMat.transparent === false ? this._ghostMat : bm.userData.opaqueMat;
+      bm.sortObjects = bm.material.transparent;
+      for (const i of bm.userData.inst) {
+        const k = this._loc[i][1];
+        const isSel = !!(this.sel && this.sel.has(i));
+        // SP đang chọn được vẽ riêng bằng khối cam đục ở dưới, nên ẩn bản trong batch
+        bm.setVisibleAt(k, !isSel && !(this._smallHidden && this._isSmall?.has(i)));
+        c.fromArray(P.colors, i * 4); if (ghosting) c.w = Math.min(c.w, GHOST_A);
+        bm.setColorAt(k, c);
+      }
+    }
+    // khối làm nổi
+    if (this._hiGroup) { this.root.remove(this._hiGroup); this._hiGroup = null; }
+    if (this.sel) {
+      if (!this._hiMat) this._hiMat = new THREE.MeshLambertMaterial({ color: 0xff6a2b, emissive: 0x6a1a00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, transparent: true, opacity: 1 });
+      if (!this._hiGeo) this._hiGeo = new Map();
+      const g = new THREE.Group(); let n = 0;
+      for (const i of this.sel) {
+        if (n++ > 4000) break;
+        const gi = P.instGeom[i];
+        if (!this._hiGeo.has(gi)) this._hiGeo.set(gi, toBufferGeometry(P.geoms[gi]));
+        const m = new THREE.Mesh(this._hiGeo.get(gi), this._hiMat);
+        m.matrixAutoUpdate = false; m.matrix.fromArray(P.matrices, i * 16); m.renderOrder = 5;
+        g.add(m);
+      }
+      this._hiGroup = g; this.root.add(g);
+    } else if (this._hiGeo && this._hiGeo.size > 200) { for (const x of this._hiGeo.values()) x.dispose(); this._hiGeo.clear(); }
+    this.invalidate();
+  }
+
   focus(ids) {
-    this.clearSelection();
-    const objs = ids.map(id => this.index.find(e => e.id === id)?.obj).filter(Boolean);
-    if (!objs.length) return;
-    this.selected = objs;
-    const hiMeshes = new Set();
-    for (const o of objs) o.traverse(m => { if (m.isMesh) hiMeshes.add(m); });
-    this.model.traverse(m => {
-      if (!m.isMesh) return;
-      if (hiMeshes.has(m)) m.material = this.hiMat;
-      else if (this.ghost) m.material = this.ghostMat;
-    });
+    this.clearSelection(true);
+    const inst = new Set();
+    for (const id of ids) for (const i of this._instancesOf(id)) inst.add(i);
+    if (!inst.size) { this._paint(); return; }
+    this.sel = inst; this.selNodes = ids;
+    this._paint();
     const b = this.boxOf(ids);
     if (b) {
       const box = new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max));
@@ -223,18 +354,19 @@ export class ThreeViewer {
       this.boxHelper.material.depthTest = false;
       this.boxHelper.renderOrder = 10;
       this.scene.add(this.boxHelper);
-      // mở rộng một chút để thấy xung quanh
       const pad = Math.max(...b.max.map((v, i) => v - b.min[i])) * 0.8 + 0.5;
       this.flyToBox({ min: b.min.map(v => v - pad), max: b.max.map(v => v + pad) });
     }
   }
 
-  setGhost(on) { this.ghost = on; if (this.selected.length) this.focus(this.selected.map(o => o.uuid)); }
+  setGhost(on) { this.ghost = on; if (this.sel) this._paint(); }
 
-  clearSelection() {
-    if (this.model) this.model.traverse(m => { if (m.isMesh && m.userData.mat) m.material = m.userData.mat; });
+  clearSelection(noPaint) {
+    const had = !!this.sel;
+    this.sel = null; this.selNodes = [];
     if (this.boxHelper) { this.scene.remove(this.boxHelper); this.boxHelper.dispose?.(); this.boxHelper = null; }
-    this.selected = [];
+    if (had && !noPaint) this._paint();
+    this.invalidate();
   }
 
   _setupPick() {
@@ -242,7 +374,7 @@ export class ThreeViewer {
     let down = null;
     el.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
     el.addEventListener('pointerup', e => {
-      if (!down || !this.model) return;
+      if (!down || !this.pack) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       const dt = performance.now() - down.t;
       down = null;
@@ -251,31 +383,157 @@ export class ThreeViewer {
       const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       const rc = new THREE.Raycaster();
       rc.setFromCamera(ndc, this.camera);
-      const hits = rc.intersectObject(this.model, true).filter(h => h.object.isMesh && h.object.material !== this.ghostMat && this._visibleByPlanes(h.point));
+      const ghosting = this.ghost && this.sel;
+      const targets = ghosting ? [] : [...this.batches];
+      if (this._hiGroup) targets.push(this._hiGroup);
+      const hits = rc.intersectObjects(targets, true).filter(h => this._visibleByPlanes(h.point));
       if (!hits.length) { this.onPick(null); return; }
-      let o = hits[0].object;
-      while (o && !(o.name || '').trim() && o.parent && o !== this.model) o = o.parent;
-      this.onPick(o && o !== this.model ? o.uuid : null);
+      if (!hits[0].object.isBatchedMesh) return; // chạm lại SP đang chọn: giữ nguyên
+      const inst = hits[0].object.userData.inst[hits[0].batchId];
+      // chọn nút có tên gần nhất (thường là đối tượng trong Navisworks)
+      let nd = this.pack.instNode[inst];
+      while (nd >= 0 && !this.pack.names[nd]) nd = this.pack.parent[nd];
+      this.onPick(nd > 0 ? String(nd) : null);
     });
   }
 }
 
-function disposeDeep(o) {
+// ================= Chuyển cảnh three.js → "pack" gọn =================
+function objectToPack(root) {
+  root.updateMatrixWorld(true);
+  const names = [], parent = [];
+  const geoms = [], gkey = new Map();
+  const instGeom = [], instNode = [], mats = [], cols = [];
+  const col = new THREE.Color();
+
+  const addGeom = (geo, group) => {
+    const key = geo.uuid + (group ? ':' + group.start : '');
+    if (gkey.has(key)) return gkey.get(key);
+    const g = extractGeom(geo, group);
+    if (!g) { gkey.set(key, -1); return -1; }
+    geoms.push(g); gkey.set(key, geoms.length - 1);
+    return geoms.length - 1;
+  };
+
+  const walk = (o, p) => {
+    const id = names.length;
+    names.push((o.name || '').trim()); parent.push(p);
+    if (o.isMesh && o.geometry && o.visible !== false) {
+      const geo = o.geometry;
+      const matArr = Array.isArray(o.material) ? o.material : [o.material];
+      const parts = Array.isArray(o.material) && geo.groups.length ? geo.groups.map(g => [g, matArr[g.materialIndex] || matArr[0]]) : [[null, matArr[0]]];
+      for (const [group, m] of parts) {
+        const gi = addGeom(geo, group);
+        if (gi < 0) continue;
+        instGeom.push(gi); instNode.push(id);
+        mats.push(...o.matrixWorld.elements);
+        if (m && m.color) col.copy(m.color); else col.set(0xb8bec6);
+        const op = m && m.transparent ? Math.max(0.15, m.opacity ?? 1) : 1;
+        cols.push(col.r, col.g, col.b, op);
+      }
+    }
+    for (const c of o.children) walk(c, id);
+  };
+  walk(root, -1);
+
+  // Dời gốc toạ độ theo phương ngang về giữa mô hình (toạ độ Navisworks thường rất lớn → rung hình)
+  const matrices = new Float64Array(mats);
+  const b = new THREE.Box3(), t = new THREE.Box3(), m4 = new THREE.Matrix4();
+  for (let i = 0; i < instGeom.length; i++) {
+    const g = geoms[instGeom[i]];
+    t.min.fromArray(g.bmin); t.max.fromArray(g.bmax);
+    b.union(t.applyMatrix4(m4.fromArray(matrices, i * 16)));
+  }
+  const off = b.isEmpty() ? [0, 0, 0] : [(b.min.x + b.max.x) / 2, 0, (b.min.z + b.max.z) / 2];
+  for (let i = 0; i < instGeom.length; i++) { matrices[i * 16 + 12] -= off[0]; matrices[i * 16 + 14] -= off[2]; }
+
+  // vật nhỏ (để ẩn tạm khi xoay trên máy yếu): bán kính < 0.6% kích thước mô hình
+  const diag = b.isEmpty() ? 1 : b.max.distanceTo(b.min);
+  const small = [];
+  const s = new THREE.Vector3();
+  for (let i = 0; i < instGeom.length; i++) {
+    const g = geoms[instGeom[i]];
+    m4.fromArray(matrices, i * 16);
+    const sc = s.setFromMatrixScale(m4).x || 1;
+    const r = Math.hypot(g.bmax[0] - g.bmin[0], g.bmax[1] - g.bmin[1], g.bmax[2] - g.bmin[2]) / 2 * Math.abs(sc);
+    if (r < diag * 0.006) small.push(i);
+  }
+
+  return {
+    v: 1, names, parent: Int32Array.from(parent), geoms,
+    instGeom: Uint32Array.from(instGeom), instNode: Uint32Array.from(instNode),
+    matrices: Float32Array.from(matrices), colors: Float32Array.from(cols), offset: off,
+    small: Uint32Array.from(small),
+    stats: { instances: instGeom.length, geoms: geoms.length, tris: geoms.reduce((a, g) => a + g.idx.length / 3, 0) },
+  };
+}
+
+function extractGeom(geo, group) {
+  const pa = geo.attributes.position;
+  if (!pa || pa.count < 3) return null;
+  let idx;
+  if (geo.index) idx = geo.index.array;
+  else { idx = new Uint32Array(pa.count); for (let i = 0; i < pa.count; i++) idx[i] = i; }
+  if (group) idx = idx.subarray(group.start, group.start + group.count);
+  if (geo.drawMode !== undefined && geo.drawMode !== 0) return null;
+  // chỉ giữ các đỉnh được dùng
+  const remap = new Int32Array(pa.count).fill(-1);
+  let n = 0;
+  for (let i = 0; i < idx.length; i++) if (remap[idx[i]] < 0) remap[idx[i]] = n++;
+  if (n < 3) return null;
+  const pos = new Float32Array(n * 3);
+  const na = geo.attributes.normal;
+  const nor = new Int8Array(n * 3);
+  const bmin = [Infinity, Infinity, Infinity], bmax = [-Infinity, -Infinity, -Infinity];
+  for (let v = 0; v < pa.count; v++) {
+    const j = remap[v]; if (j < 0) continue;
+    const x = pa.getX(v), y = pa.getY(v), z = pa.getZ(v);
+    pos[j * 3] = x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = z;
+    if (x < bmin[0]) bmin[0] = x; if (y < bmin[1]) bmin[1] = y; if (z < bmin[2]) bmin[2] = z;
+    if (x > bmax[0]) bmax[0] = x; if (y > bmax[1]) bmax[1] = y; if (z > bmax[2]) bmax[2] = z;
+    if (na) { nor[j * 3] = Math.round(na.getX(v) * 127); nor[j * 3 + 1] = Math.round(na.getY(v) * 127); nor[j * 3 + 2] = Math.round(na.getZ(v) * 127); }
+  }
+  const out = n > 65535 ? new Uint32Array(idx.length) : new Uint16Array(idx.length);
+  for (let i = 0; i < idx.length; i++) out[i] = remap[idx[i]];
+  const g = { pos, nor, idx: out, bmin, bmax, hasN: !!na };
+  if (!na) computeNormalsInto(g);
+  return g;
+}
+
+function computeNormalsInto(g) {
+  const bg = new THREE.BufferGeometry();
+  bg.setAttribute('position', new THREE.BufferAttribute(g.pos, 3));
+  bg.setIndex(new THREE.BufferAttribute(g.idx, 1));
+  bg.computeVertexNormals();
+  const na = bg.attributes.normal.array;
+  for (let i = 0; i < na.length; i++) g.nor[i] = Math.round(na[i] * 127);
+  g.hasN = true;
+  bg.dispose();
+}
+
+function toBufferGeometry(g) {
+  const bg = new THREE.BufferGeometry();
+  bg.setAttribute('position', new THREE.BufferAttribute(g.pos, 3));
+  bg.setAttribute('normal', new THREE.BufferAttribute(g.nor, 3, true));
+  bg.setIndex(new THREE.BufferAttribute(g.idx instanceof Uint32Array ? g.idx : new Uint32Array(g.idx), 1));
+  return bg;
+}
+
+function disposeObject(o) {
   o.traverse(m => {
-    if (m.geometry) m.geometry.dispose();
-    const mats = m.userData?.mat ? (Array.isArray(m.userData.mat) ? m.userData.mat : [m.userData.mat]) : [];
-    for (const mt of mats) mt?.dispose?.();
+    m.geometry?.dispose?.();
+    const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+    for (const mt of mats) { mt.map?.dispose?.(); mt.dispose?.(); }
   });
 }
 
 // ---------- Mô hình mẫu: giàn 4 sàn SCD / CD / WSP / MD ----------
 function buildDemo() {
   const g = new THREE.Group(); g.name = 'Mô hình mẫu';
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0x9aa4ad, roughness: .8 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0x5f6b78, roughness: .6, metalness: .3 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x9aa4ad });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x5f6b78 });
   const palette = [0x2f80ed, 0x27ae60, 0xf2c94c, 0xeb5757, 0x9b51e0, 0x00a3a3];
   const levels = [['SCD', 0], ['CD', 7], ['WSP', 14], ['MD', 21]];
-  // chân giàn
   const legs = new THREE.Group(); legs.name = 'Chân giàn';
   for (const [x, z] of [[-14, -9], [14, -9], [-14, 9], [14, 9]]) {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(.7, .7, 30, 16), steel);
@@ -289,19 +547,19 @@ function buildDemo() {
     slab.position.set(0, y, 0); slab.name = `${code} Deck Plate`; lv.add(slab);
     for (let i = 0; i < 6; i++) {
       const tag = `${code}-${['P', 'V', 'E', 'T', 'K', 'F'][i]}-${100 + i + 1}${i % 2 ? 'A' : ''}`;
-      const col = palette[(i + k) % palette.length];
-      const mat = new THREE.MeshStandardMaterial({ color: col, roughness: .55 });
+      const mat = new THREE.MeshStandardMaterial({ color: palette[(i + k) % palette.length] });
       let m;
       if (i % 3 === 0) m = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 3.2, 20), mat);
       else if (i % 3 === 1) { m = new THREE.Mesh(new THREE.CapsuleGeometry(.9, 3, 6, 16), mat); m.rotation.z = Math.PI / 2; }
       else m = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 1.8), mat);
-      const x = -10 + (i % 3) * 10, z = i < 3 ? -5 : 5;
-      m.position.set(x, y + 1.9, z); m.name = tag; lv.add(m);
+      m.position.set(-10 + (i % 3) * 10, y + 1.9, i < 3 ? -5 : 5); m.name = tag; lv.add(m);
     }
-    // ống nối
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(.18, .18, 20, 10), new THREE.MeshStandardMaterial({ color: 0xd38b2c }));
     pipe.rotation.z = Math.PI / 2; pipe.position.set(0, y + 4.5, 0); pipe.name = `${code}-PIPE-200-HC`; lv.add(pipe);
     g.add(lv); k++;
   }
   return g;
 }
+
+// dùng cho kiểm thử hiệu năng
+export { objectToPack };
