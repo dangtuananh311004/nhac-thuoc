@@ -32,3 +32,12 @@ Link: https://dangtuananh311004.github.io/nhac-thuoc/xem-3d/
 - Mô hình lớn vẫn mượt: cả mô hình được gộp thành vài lệnh vẽ, chỉ vẽ lại khi có thao tác, khi đang xoay thì hạ độ phân giải và ẩn tạm vật nhỏ nếu máy chậm.
   - File .nwd mở thẳng qua Autodesk Platform Services (cần Client ID của một app APS loại Single-Page App, hướng dẫn trong app).
 - Dữ liệu (mô hình, PDF, cao độ sàn) lưu trong trình duyệt của máy đang dùng.
+
+## SCD HOLD · Equipment Installation
+
+Trang xem vị trí HOLD và đường lắp đặt thiết bị V-5020, T-5120, P-5020A/B (mô hình 3D dạng ảnh, mở được bằng trình duyệt, chạy offline).
+
+Link: https://dangtuananh311004.github.io/nhac-thuoc/scd-hold/
+
+- Chọn V-5020, T-5120, P-5020A/B hoặc SCD Overview; bật/tắt thiết bị; đổi góc nhìn; bấm vào chi tiết để xem tên.
+- Nút "Edit Names" sửa tên hiển thị, lưu trong trình duyệt.
