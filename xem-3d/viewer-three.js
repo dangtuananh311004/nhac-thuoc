@@ -26,7 +26,7 @@ export class ThreeViewer {
     this.batches = [];
     this.dirty = true;
 
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: (devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance' });
     this.maxDpr = Math.min(devicePixelRatio || 1, 2);
     r.setPixelRatio(this.maxDpr);
     r.setClearColor(0xe9edf1);
@@ -114,7 +114,7 @@ export class ThreeViewer {
   }
 
   // ---------- nạp mô hình ----------
-  async loadFile(file, onStep = () => {}) {
+  async loadFile(file, onStep = () => {}, quality = 'vua') {
     const name = file.name.toLowerCase();
     if (/\.nw[dcf]$/.test(name)) throw new Error('File Navisworks (.nwd) không mở trực tiếp được trong trình duyệt. Hãy xuất từ Navisworks ra FBX.');
     onStep('Đang đọc file…');
@@ -134,13 +134,13 @@ export class ThreeViewer {
     } else throw new Error('Chưa hỗ trợ định dạng này. Dùng FBX, GLB, GLTF hoặc OBJ.');
     onStep('Đang tối ưu mô hình…');
     await new Promise(r => setTimeout(r, 30));
-    const pack = objectToPack(obj);
+    const pack = await objectToPack(obj, quality);
     disposeObject(obj);
     this.loadPack(pack);
     return pack;
   }
 
-  loadDemo() { const g = buildDemo(); const p = objectToPack(g); disposeObject(g); this.loadPack(p); return p; }
+  async loadDemo() { const g = buildDemo(); const p = await objectToPack(g, 'full'); disposeObject(g); this.loadPack(p); return p; }
 
   loadPack(pack) {
     this.clearSelection();
@@ -162,12 +162,12 @@ export class ThreeViewer {
       const used = new Map();
       let nv = 0, ni = 0;
       for (const i of ids) { const g = P.instGeom[i]; if (!used.has(g)) { used.set(g, -1); nv += P.geoms[g].pos.length / 3; ni += P.geoms[g].idx.length; } }
-      const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: gi === 1, depthWrite: gi === 0 });
+      const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: gi === 1, depthWrite: gi === 0, flatShading: !!P.flat });
       const bm = new THREE.BatchedMesh(ids.length, Math.max(nv, 3), Math.max(ni, 3), mat);
       bm.sortObjects = gi === 1;          // sắp xếp tốn CPU, chỉ cần cho phần trong suốt
       bm.perObjectFrustumCulled = true;
       bm.userData.opaqueMat = mat;
-      for (const g of used.keys()) used.set(g, bm.addGeometry(toBufferGeometry(P.geoms[g])));
+      for (const g of used.keys()) used.set(g, bm.addGeometry(toBufferGeometry(P.geoms[g], P.flat)));
       const m4 = new THREE.Matrix4(), c4 = new THREE.Vector4();
       for (const i of ids) {
         const k = bm.addInstance(used.get(P.instGeom[i]));
@@ -180,7 +180,8 @@ export class ThreeViewer {
       this.batches.push(bm);
     });
     // ghost material dùng chung
-    this._ghostMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false });
+    this._ghostMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, flatShading: !!P.flat });
+    if (this._hiMat) { this._hiMat.dispose(); this._hiMat = null; }
 
     this._subtree = new Map();
     this.applyPlanes(this.planes);
@@ -324,13 +325,13 @@ export class ThreeViewer {
     // khối làm nổi
     if (this._hiGroup) { this.root.remove(this._hiGroup); this._hiGroup = null; }
     if (this.sel) {
-      if (!this._hiMat) this._hiMat = new THREE.MeshLambertMaterial({ color: 0xff6a2b, emissive: 0x6a1a00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, transparent: true, opacity: 1 });
+      if (!this._hiMat) this._hiMat = new THREE.MeshLambertMaterial({ color: 0xff6a2b, emissive: 0x6a1a00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, transparent: true, opacity: 1, flatShading: !!P.flat });
       if (!this._hiGeo) this._hiGeo = new Map();
       const g = new THREE.Group(); let n = 0;
       for (const i of this.sel) {
         if (n++ > 4000) break;
         const gi = P.instGeom[i];
-        if (!this._hiGeo.has(gi)) this._hiGeo.set(gi, toBufferGeometry(P.geoms[gi]));
+        if (!this._hiGeo.has(gi)) this._hiGeo.set(gi, toBufferGeometry(P.geoms[gi], P.flat));
         const m = new THREE.Mesh(this._hiGeo.get(gi), this._hiMat);
         m.matrixAutoUpdate = false; m.matrix.fromArray(P.matrices, i * 16); m.renderOrder = 5;
         g.add(m);
@@ -399,17 +400,37 @@ export class ThreeViewer {
 }
 
 // ================= Chuyển cảnh three.js → "pack" gọn =================
-function objectToPack(root) {
+export const QUALITY = {
+  full: { flat: false, err: 0, label: 'Đầy đủ' },
+  vua: { flat: true, err: 0.0004, label: 'Vừa' },
+  nhe: { flat: true, err: 0.0015, drop: true, label: 'Nhẹ' },
+};
+let MS = null;
+async function loadSimplifier() {
+  if (MS) return MS;
+  try { const m = await import('meshoptimizer/meshopt_simplifier.js'); await m.MeshoptSimplifier.ready; MS = m.MeshoptSimplifier; }
+  catch (e) { console.warn('Không tải được bộ giản lược lưới', e); }
+  return MS;
+}
+
+async function objectToPack(root, qName = 'vua') {
+  const qq = QUALITY[qName] || QUALITY.vua;
+  if (qq.err) await loadSimplifier();
   root.updateMatrixWorld(true);
+  const mb = new THREE.Box3().setFromObject(root);
+  const mdiag = mb.isEmpty() ? 1 : mb.max.distanceTo(mb.min);
+  const q = { ...qq, err: qq.err * mdiag };
+  const S = { trisIn: 0, trisOut: 0, dropped: 0 };
+  const _sc = new THREE.Vector3();
   const names = [], parent = [];
   const geoms = [], gkey = new Map();
   const instGeom = [], instNode = [], mats = [], cols = [];
   const col = new THREE.Color();
 
-  const addGeom = (geo, group) => {
+  const addGeom = (geo, group, scale) => {
     const key = geo.uuid + (group ? ':' + group.start : '');
     if (gkey.has(key)) return gkey.get(key);
-    const g = extractGeom(geo, group);
+    const g = extractGeom(geo, group, q, scale, S);
     if (!g) { gkey.set(key, -1); return -1; }
     geoms.push(g); gkey.set(key, geoms.length - 1);
     return geoms.length - 1;
@@ -423,7 +444,7 @@ function objectToPack(root) {
       const matArr = Array.isArray(o.material) ? o.material : [o.material];
       const parts = Array.isArray(o.material) && geo.groups.length ? geo.groups.map(g => [g, matArr[g.materialIndex] || matArr[0]]) : [[null, matArr[0]]];
       for (const [group, m] of parts) {
-        const gi = addGeom(geo, group);
+        const gi = addGeom(geo, group, _sc.setFromMatrixScale(o.matrixWorld).x || 1);
         if (gi < 0) continue;
         instGeom.push(gi); instNode.push(id);
         mats.push(...o.matrixWorld.elements);
@@ -460,43 +481,101 @@ function objectToPack(root) {
   }
 
   return {
-    v: 1, names, parent: Int32Array.from(parent), geoms,
+    v: 2, flat: !!q.flat, quality: qName, names, parent: Int32Array.from(parent), geoms,
     instGeom: Uint32Array.from(instGeom), instNode: Uint32Array.from(instNode),
     matrices: Float32Array.from(matrices), colors: Float32Array.from(cols), offset: off,
     small: Uint32Array.from(small),
-    stats: { instances: instGeom.length, geoms: geoms.length, tris: geoms.reduce((a, g) => a + g.idx.length / 3, 0) },
+    stats: { instances: instGeom.length, geoms: geoms.length, tris: geoms.reduce((a, g) => a + g.idx.length / 3, 0), trisIn: S.trisIn, trisOut: S.trisOut, dropped: S.dropped },
   };
 }
 
-function extractGeom(geo, group) {
+// Lấy lưới của một mesh: gộp đỉnh trùng, (tuỳ chất lượng) bỏ normal và giản lược.
+// q: { flat, err } — err là sai số giản lược tuyệt đối (đơn vị mô hình) hoặc 0 để giữ nguyên.
+function extractGeom(geo, group, q, scale, S) {
   const pa = geo.attributes.position;
   if (!pa || pa.count < 3) return null;
+  if (geo.drawMode !== undefined && geo.drawMode !== 0) return null;
   let idx;
   if (geo.index) idx = geo.index.array;
   else { idx = new Uint32Array(pa.count); for (let i = 0; i < pa.count; i++) idx[i] = i; }
   if (group) idx = idx.subarray(group.start, group.start + group.count);
-  if (geo.drawMode !== undefined && geo.drawMode !== 0) return null;
-  // chỉ giữ các đỉnh được dùng
-  const remap = new Int32Array(pa.count).fill(-1);
-  let n = 0;
-  for (let i = 0; i < idx.length; i++) if (remap[idx[i]] < 0) remap[idx[i]] = n++;
-  if (n < 3) return null;
-  const pos = new Float32Array(n * 3);
-  const na = geo.attributes.normal;
-  const nor = new Int8Array(n * 3);
-  const bmin = [Infinity, Infinity, Infinity], bmax = [-Infinity, -Infinity, -Infinity];
-  for (let v = 0; v < pa.count; v++) {
-    const j = remap[v]; if (j < 0) continue;
-    const x = pa.getX(v), y = pa.getY(v), z = pa.getZ(v);
-    pos[j * 3] = x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = z;
-    if (x < bmin[0]) bmin[0] = x; if (y < bmin[1]) bmin[1] = y; if (z < bmin[2]) bmin[2] = z;
-    if (x > bmax[0]) bmax[0] = x; if (y > bmax[1]) bmax[1] = y; if (z > bmax[2]) bmax[2] = z;
-    if (na) { nor[j * 3] = Math.round(na.getX(v) * 127); nor[j * 3 + 1] = Math.round(na.getY(v) * 127); nor[j * 3 + 2] = Math.round(na.getZ(v) * 127); }
+  const nTri = Math.floor(idx.length / 3) * 3;
+  if (nTri < 3) return null;
+  S.trisIn += nTri / 3;
+
+  // đọc toạ độ (và normal nếu giữ) ra mảng thường
+  const n0 = pa.count;
+  const P = new Float32Array(n0 * 3);
+  for (let v = 0; v < n0; v++) { P[v * 3] = pa.getX(v); P[v * 3 + 1] = pa.getY(v); P[v * 3 + 2] = pa.getZ(v); }
+  const na = !q.flat && geo.attributes.normal;
+  let N = null;
+  if (na) { N = new Int8Array(n0 * 3); for (let v = 0; v < n0; v++) { N[v * 3] = Math.round(na.getX(v) * 127); N[v * 3 + 1] = Math.round(na.getY(v) * 127); N[v * 3 + 2] = Math.round(na.getZ(v) * 127); } }
+
+  // gộp đỉnh trùng hệt nhau (FBX từ Navisworks lặp đỉnh cho từng tam giác)
+  const PU = new Uint32Array(P.buffer);
+  let cap = 1; while (cap < n0 * 2) cap <<= 1;
+  const table = new Int32Array(cap).fill(-1);
+  const remap = new Int32Array(n0).fill(-1);
+  const keep = [];
+  const used = new Uint8Array(n0);
+  for (let i = 0; i < nTri; i++) used[idx[i]] = 1;
+  for (let v = 0; v < n0; v++) {
+    if (!used[v]) continue;
+    let h = (Math.imul(PU[v * 3], 73856093) ^ Math.imul(PU[v * 3 + 1], 19349663) ^ Math.imul(PU[v * 3 + 2], 83492791));
+    if (N) h ^= Math.imul((N[v * 3] & 255) | ((N[v * 3 + 1] & 255) << 8) | ((N[v * 3 + 2] & 255) << 16), 2654435761);
+    let slot = (h >>> 0) & (cap - 1);
+    for (;;) {
+      const u = table[slot];
+      if (u < 0) { table[slot] = v; remap[v] = keep.length; keep.push(v); break; }
+      if (PU[u * 3] === PU[v * 3] && PU[u * 3 + 1] === PU[v * 3 + 1] && PU[u * 3 + 2] === PU[v * 3 + 2] &&
+          (!N || (N[u * 3] === N[v * 3] && N[u * 3 + 1] === N[v * 3 + 1] && N[u * 3 + 2] === N[v * 3 + 2]))) { remap[v] = remap[u]; break; }
+      slot = (slot + 1) & (cap - 1);
+    }
   }
-  const out = n > 65535 ? new Uint32Array(idx.length) : new Uint16Array(idx.length);
-  for (let i = 0; i < idx.length; i++) out[i] = remap[idx[i]];
-  const g = { pos, nor, idx: out, bmin, bmax, hasN: !!na };
-  if (!na) computeNormalsInto(g);
+  const n = keep.length;
+  if (n < 3) return null;
+  let pos = new Float32Array(n * 3);
+  let nor = N ? new Int8Array(n * 3) : null;
+  for (let j = 0; j < n; j++) {
+    const v = keep[j];
+    pos[j * 3] = P[v * 3]; pos[j * 3 + 1] = P[v * 3 + 1]; pos[j * 3 + 2] = P[v * 3 + 2];
+    if (nor) { nor[j * 3] = N[v * 3]; nor[j * 3 + 1] = N[v * 3 + 1]; nor[j * 3 + 2] = N[v * 3 + 2]; }
+  }
+  // bỏ tam giác suy biến sau khi gộp
+  let tri = new Uint32Array(nTri); let t = 0;
+  for (let i = 0; i < nTri; i += 3) {
+    const a = remap[idx[i]], b = remap[idx[i + 1]], c = remap[idx[i + 2]];
+    if (a === b || b === c || a === c) continue;
+    tri[t++] = a; tri[t++] = b; tri[t++] = c;
+  }
+  tri = tri.subarray(0, t);
+  if (!t) return null;
+
+  // giản lược lưới
+  if (q.err > 0 && MS && t > 36) {
+    const err = q.err / Math.max(scale, 1e-6);
+    const [out] = MS.simplify(tri, pos, 3, 0, err, q.drop ? ['ErrorAbsolute', 'Prune'] : ['ErrorAbsolute']);
+    if (out.length >= 3) tri = out;
+    else if (q.drop) { S.dropped++; return null; }
+  }
+  // nén lại các đỉnh còn dùng
+  const rm = new Int32Array(n).fill(-1); let m = 0;
+  for (let i = 0; i < tri.length; i++) if (rm[tri[i]] < 0) rm[tri[i]] = m++;
+  const pos2 = new Float32Array(m * 3); const nor2 = nor ? new Int8Array(m * 3) : null;
+  const bmin = [Infinity, Infinity, Infinity], bmax = [-Infinity, -Infinity, -Infinity];
+  for (let v = 0; v < n; v++) {
+    const j = rm[v]; if (j < 0) continue;
+    for (let k = 0; k < 3; k++) {
+      const x = pos[v * 3 + k]; pos2[j * 3 + k] = x;
+      if (x < bmin[k]) bmin[k] = x; if (x > bmax[k]) bmax[k] = x;
+      if (nor2) nor2[j * 3 + k] = nor[v * 3 + k];
+    }
+  }
+  const idxOut = m > 65535 ? new Uint32Array(tri.length) : new Uint16Array(tri.length);
+  for (let i = 0; i < tri.length; i++) idxOut[i] = rm[tri[i]];
+  S.trisOut += tri.length / 3;
+  const g = { pos: pos2, nor: nor2, idx: idxOut, bmin, bmax };
+  if (!q.flat && !nor2) computeNormalsInto(g);
   return g;
 }
 
@@ -506,15 +585,15 @@ function computeNormalsInto(g) {
   bg.setIndex(new THREE.BufferAttribute(g.idx, 1));
   bg.computeVertexNormals();
   const na = bg.attributes.normal.array;
+  g.nor = new Int8Array(na.length);
   for (let i = 0; i < na.length; i++) g.nor[i] = Math.round(na[i] * 127);
-  g.hasN = true;
   bg.dispose();
 }
 
-function toBufferGeometry(g) {
+function toBufferGeometry(g, flat) {
   const bg = new THREE.BufferGeometry();
   bg.setAttribute('position', new THREE.BufferAttribute(g.pos, 3));
-  bg.setAttribute('normal', new THREE.BufferAttribute(g.nor, 3, true));
+  if (!flat && g.nor) bg.setAttribute('normal', new THREE.BufferAttribute(g.nor, 3, true));
   bg.setIndex(new THREE.BufferAttribute(g.idx instanceof Uint32Array ? g.idx : new Uint32Array(g.idx), 1));
   return bg;
 }

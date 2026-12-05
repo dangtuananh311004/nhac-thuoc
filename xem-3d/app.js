@@ -8,7 +8,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt
 // ================= Lưu trữ =================
 const SK = 'x3d.settings';
 const S = Object.assign({
-  mode: 'three', apsClient: '', apsUrn: '', ghost: true, flip: false,
+  mode: 'three', quality: 'vua', apsClient: '', apsUrn: '', ghost: true, flip: false,
   floors: [{ code: 'SCD' }, { code: 'CD' }, { code: 'WSP' }, { code: 'MD' }],
   modelKey: '',
 }, JSON.parse(localStorage.getItem(SK) || '{}'));
@@ -112,12 +112,12 @@ async function openThreeFile(file) {
     useThree();
     await new Promise(r => setTimeout(r, 30));
     // đã mở file này trước đó → dùng bản đã tối ưu, khỏi đọc lại
-    const key = file.name + '|' + file.size;
+    const key = file.name + '|' + file.size + '|' + S.quality;
     const cached = await kvGet('pack').catch(() => null);
     let pack;
-    if (cached && cached.key === key && cached.pack?.v === 1) { V.loadPack(cached.pack); pack = cached.pack; }
+    if (cached && cached.key === key && cached.pack?.v === 2) { V.loadPack(cached.pack); pack = cached.pack; }
     else {
-      pack = await V.loadFile(file, (t) => busy(t));
+      pack = await V.loadFile(file, (t) => busy(t), S.quality);
       busy('Đang lưu bản tối ưu cho lần sau…');
       await kvSet('pack', { key, name: file.name, pack }).catch(e => console.warn('Không lưu được bản tối ưu', e));
       kvSet('model', null).catch(() => {});
@@ -129,7 +129,7 @@ async function openThreeFile(file) {
 
 async function openSavedPack() {
   const c = await kvGet('pack').catch(() => null);
-  if (!c?.pack || c.pack.v !== 1) return false;
+  if (!c?.pack || c.pack.v !== 2) return false;
   busy('Đang mở ' + c.name + '…');
   await new Promise(r => setTimeout(r, 30));
   try { useThree(); V.loadPack(c.pack); afterThreeLoad(c.name, c.pack); }
@@ -143,11 +143,14 @@ function afterThreeLoad(name, pack) {
   S.mode = 'three'; S.modelKey = name; save();
   afterLoad(name);
   const st = pack.stats || {};
-  toast(`Đã mở ${name} · ${names.length.toLocaleString('vi-VN')} đối tượng` + (st.tris >= 1000 ? ` · ${Math.round(st.tris / 1000).toLocaleString('vi-VN')} nghìn tam giác` : ''));
+  const k = (x) => x >= 1e6 ? (x / 1e6).toFixed(1).replace('.', ',') + ' triệu' : Math.round(x / 1000).toLocaleString('vi-VN') + ' nghìn';
+  const red = st.trisIn > st.tris * 1.05 ? ` · giảm ${k(st.trisIn)} → ${k(st.tris)} tam giác` : (st.tris >= 1000 ? ` · ${k(st.tris)} tam giác` : '');
+  toast(`Đã mở ${name} · ${names.length.toLocaleString('vi-VN')} đối tượng${red}`, 5000);
+  $('#curModel').textContent = name + (pack.quality ? ' (' + ({ full: 'đầy đủ', vua: 'vừa', nhe: 'nhẹ' }[pack.quality] || '') + ')' : '');
 }
 
-function openDemo() {
-  useThree(); V.loadDemo();
+async function openDemo() {
+  useThree(); await V.loadDemo();
   if (S.flip) { S.flip = false; save(); }
   S.mode = 'three'; S.modelKey = 'demo'; save();
   S.floors = [{ code: 'SCD' }, { code: 'CD' }, { code: 'WSP' }, { code: 'MD' }]; save();
@@ -559,6 +562,7 @@ function bind() {
 
   // mô hình
   $('#fileModel').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; closeSheet(); if (/\.nw[dcf]$/i.test(f.name)) uploadNwd(f); else openThreeFile(f); };
+  for (const r of $$('input[name=q]')) { r.checked = r.value === S.quality; r.onchange = () => { S.quality = r.value; save(); toast('Đã đổi. Chọn lại file FBX để áp dụng.'); }; }
   $('#btnDemo').onclick = () => { closeSheet(); openDemo(); };
   $('#btnFlip').onclick = () => { if (V?.kind !== 'three') { toast('Chỉ dùng cho file FBX/GLB/OBJ.'); return; } V.flipUp(); S.flip = !!V.root.rotation.x; save(); updateElRange(); applyAllPlanes(); };
   $('#redir').textContent = APS.redirectUri();

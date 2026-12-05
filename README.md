@@ -28,6 +28,7 @@ Link: https://dangtuananh311004.github.io/nhac-thuoc/xem-3d/
 - Ô "Bản vẽ" luôn ở góc phải: mở bản vẽ PDF chi tiết của SP đang chọn. Thêm PDF ngay trong ô đó; file tên chứa mã SP tự gắn với SP.
 - Nguồn mô hình:
   - File FBX/GLB/OBJ trên máy (Navisworks: Output › Export Scene › FBX). Lần đầu app đọc và gộp mô hình (hơi lâu), sau đó lưu bản đã tối ưu nên những lần mở sau gần như tức thì.
+- Chất lượng hiển thị (☰ › Mô hình): Nhẹ / Vừa / Đầy đủ. Khi mở FBX, app gộp đỉnh trùng và giản lược lưới (meshoptimizer); thử với mô hình 2,9 triệu tam giác: Vừa còn 220 nghìn, Nhẹ còn 67 nghìn.
 - Mô hình lớn vẫn mượt: cả mô hình được gộp thành vài lệnh vẽ, chỉ vẽ lại khi có thao tác, khi đang xoay thì hạ độ phân giải và ẩn tạm vật nhỏ nếu máy chậm.
   - File .nwd mở thẳng qua Autodesk Platform Services (cần Client ID của một app APS loại Single-Page App, hướng dẫn trong app).
 - Dữ liệu (mô hình, PDF, cao độ sàn) lưu trong trình duyệt của máy đang dùng.

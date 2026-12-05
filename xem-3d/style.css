@@ -165,3 +165,11 @@ code{font-size:12px;background:#eef1f4;padding:2px 5px;border-radius:5px;word-br
   .minisheet{bottom:calc(86px + var(--safe-b))}
   #bottom{align-items:flex-start}
 }
+.qual{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 4px}
+.qual label{position:relative;cursor:pointer}
+.qual input{position:absolute;opacity:0}
+.qual span{display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:11px;padding:8px 9px;background:#fff;min-height:58px}
+.qual b{font-size:14px}
+.qual small{font-size:11.5px;color:var(--mut);line-height:1.25}
+.qual input:checked+span{border-color:var(--acc);background:var(--acc2);box-shadow:inset 0 0 0 1px var(--acc)}
+.qual input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}

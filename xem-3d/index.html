@@ -14,7 +14,8 @@
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+  "meshoptimizer/": "https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/"
 } }
 </script>
 </head>
@@ -87,6 +88,11 @@
       <div class="blk">
         <h3>Mở file trên máy</h3>
         <p class="hint">FBX, GLB, GLTF hoặc OBJ. Từ Navisworks: <i>Output → Export Scene → FBX</i>. Tên đối tượng trong Navisworks được giữ lại để tìm SP.</p>
+        <div class="qual" role="radiogroup" aria-label="Chất lượng hiển thị">
+          <label><input type="radio" name="q" value="nhe"><span><b>Nhẹ</b><small>Điện thoại, file rất nặng</small></span></label>
+          <label><input type="radio" name="q" value="vua"><span><b>Vừa</b><small>Cân bằng (mặc định)</small></span></label>
+          <label><input type="radio" name="q" value="full"><span><b>Đầy đủ</b><small>Giữ nguyên lưới</small></span></label>
+        </div>
         <label class="btn pri"><input type="file" id="fileModel" accept=".fbx,.glb,.gltf,.obj,.nwd" hidden>Chọn file mô hình</label>
         <button class="btn" id="btnDemo">Xem mô hình mẫu (4 sàn)</button>
       </div>
