@@ -87,13 +87,13 @@
       <p class="cur">Đang mở: <b id="curModel">chưa có mô hình</b></p>
       <div class="blk">
         <h3>Mở file trên máy</h3>
-        <p class="hint">FBX, GLB, GLTF hoặc OBJ. Từ Navisworks: <i>Output → Export Scene → FBX</i>. Tên đối tượng trong Navisworks được giữ lại để tìm SP.</p>
+        <p class="hint">FBX, GLB, GLTF hoặc OBJ. Từ Navisworks: <i>Output → Export Scene → FBX</i>. Tên đối tượng trong Navisworks được giữ lại để tìm SP. Trên điện thoại: chép file vào ứng dụng Tệp (iPhone) hoặc Bộ nhớ máy (Android) rồi chọn ở đây.</p>
         <div class="qual" role="radiogroup" aria-label="Chất lượng hiển thị">
           <label><input type="radio" name="q" value="nhe"><span><b>Nhẹ</b><small>Điện thoại, file rất nặng</small></span></label>
           <label><input type="radio" name="q" value="vua"><span><b>Vừa</b><small>Cân bằng (mặc định)</small></span></label>
           <label><input type="radio" name="q" value="full"><span><b>Đầy đủ</b><small>Giữ nguyên lưới</small></span></label>
         </div>
-        <label class="btn pri"><input type="file" id="fileModel" accept=".fbx,.glb,.gltf,.obj,.nwd" hidden>Chọn file mô hình</label>
+        <label class="btn pri"><input type="file" id="fileModel" hidden>Chọn file mô hình</label>
         <button class="btn" id="btnDemo">Xem mô hình mẫu (4 sàn)</button>
       </div>
       <div class="blk">
@@ -109,7 +109,7 @@
           <button class="btn" id="btnApsLogin">Đăng nhập Autodesk</button>
           <span id="apsState" class="st"></span>
         </div>
-        <label class="btn pri" id="lblNwd"><input type="file" id="fileNwd" accept=".nwd,.nwc,.nwf,.rvt,.ifc,.dwg" hidden>Tải file .nwd lên và mở</label>
+        <label class="btn pri" id="lblNwd"><input type="file" id="fileNwd" hidden>Tải file .nwd lên và mở</label>
         <label class="fld">Hoặc mở URN đã có<input id="apsUrn" placeholder="URN mô hình"></label>
         <button class="btn" id="btnOpenUrn">Mở URN</button>
       </div>
