@@ -1,0 +1,219 @@
+// Trình xem Autodesk (APS Viewer): mở thẳng file Navisworks .nwd giống viewer.autodesk.com.
+// Đăng nhập bằng tài khoản Autodesk (OAuth PKCE, chỉ cần Client ID, không cần secret).
+// Trục đứng (cao độ) của mô hình Navisworks là Z.
+
+const API = 'https://developer.api.autodesk.com';
+const VIEWER_JS = 'https://developer.api.autodesk.com/modelderivative/v2/viewers/7.*/viewer3D.min.js';
+const VIEWER_CSS = 'https://developer.api.autodesk.com/modelderivative/v2/viewers/7.*/style.min.css';
+const SCOPES = 'data:read data:write data:create bucket:create bucket:read viewables:read';
+const TK = 'x3d.aps.token';
+
+export const redirectUri = () => location.origin + location.pathname;
+
+// ---------- Đăng nhập ----------
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+export async function startLogin(clientId) {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const state = b64url(crypto.getRandomValues(new Uint8Array(12)));
+  sessionStorage.setItem('x3d.pkce', JSON.stringify({ verifier, state, clientId }));
+  const u = new URL(API + '/authentication/v2/authorize');
+  u.search = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri(), scope: SCOPES, code_challenge: challenge, code_challenge_method: 'S256', state }).toString();
+  location.href = u.toString();
+}
+
+// Gọi khi trang mở lại với ?code=... sau khi đăng nhập
+export async function finishLoginIfNeeded() {
+  const q = new URLSearchParams(location.search);
+  const code = q.get('code');
+  if (!code) return false;
+  const saved = JSON.parse(sessionStorage.getItem('x3d.pkce') || 'null');
+  history.replaceState(null, '', redirectUri());
+  if (!saved || saved.state !== q.get('state')) throw new Error('Phiên đăng nhập không khớp, hãy thử lại.');
+  sessionStorage.removeItem('x3d.pkce');
+  const tok = await tokenRequest({ grant_type: 'authorization_code', code, client_id: saved.clientId, code_verifier: saved.verifier, redirect_uri: redirectUri() });
+  saveToken(tok, saved.clientId);
+  return true;
+}
+
+async function tokenRequest(params) {
+  const r = await fetch(API + '/authentication/v2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams(params) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('Đăng nhập Autodesk lỗi: ' + (j.error_description || j.developerMessage || r.status));
+  return j;
+}
+
+function saveToken(t, clientId) {
+  localStorage.setItem(TK, JSON.stringify({ access: t.access_token, refresh: t.refresh_token, exp: Date.now() + (t.expires_in - 60) * 1000, clientId }));
+}
+
+export function isLoggedIn() { return !!localStorage.getItem(TK); }
+export function logout() { localStorage.removeItem(TK); }
+
+export async function getToken() {
+  const t = JSON.parse(localStorage.getItem(TK) || 'null');
+  if (!t) throw new Error('Chưa đăng nhập Autodesk.');
+  if (Date.now() < t.exp) return t;
+  if (!t.refresh) { logout(); throw new Error('Phiên Autodesk đã hết hạn, hãy đăng nhập lại.'); }
+  try {
+    const n = await tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: t.clientId, scope: SCOPES });
+    saveToken(n, t.clientId);
+    return JSON.parse(localStorage.getItem(TK));
+  } catch (e) { logout(); throw new Error('Phiên Autodesk đã hết hạn, hãy đăng nhập lại.'); }
+}
+
+async function api(path, opt = {}) {
+  const t = await getToken();
+  const r = await fetch(API + path, { ...opt, headers: { Authorization: 'Bearer ' + t.access, ...(opt.headers || {}) } });
+  if (!r.ok && !(opt.ok409 && r.status === 409)) {
+    const txt = await r.text().catch(() => '');
+    throw new Error(`Autodesk báo lỗi ${r.status}: ${txt.slice(0, 200)}`);
+  }
+  return r;
+}
+
+// ---------- Tải file NWD lên và chuyển đổi ----------
+// onStep(text, percent)
+export async function uploadAndTranslate(file, onStep) {
+  const t = await getToken();
+  const bucket = ('x3d-' + t.clientId.toLowerCase().replace(/[^a-z0-9]/g, '')).slice(0, 60);
+  onStep('Tạo kho chứa trên Autodesk…', 2);
+  await api('/oss/v2/buckets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bucketKey: bucket, policyKey: 'persistent' }), ok409: true });
+  const objectKey = encodeURIComponent(file.name.replace(/[^\w.\-]+/g, '_'));
+  const parts = Math.max(1, Math.ceil(file.size / (90 * 1024 * 1024)));
+  const s = await (await api(`/oss/v2/buckets/${bucket}/objects/${objectKey}/signeds3upload?parts=${parts}&minutesExpiration=60`)).json();
+  const size = Math.ceil(file.size / parts);
+  for (let i = 0; i < parts; i++) {
+    onStep(`Đang tải file lên (${i + 1}/${parts})…`, 5 + Math.round(40 * i / parts));
+    const r = await fetch(s.urls[i], { method: 'PUT', body: file.slice(i * size, (i + 1) * size) });
+    if (!r.ok) throw new Error('Tải file lên bị lỗi ' + r.status);
+  }
+  const fin = await (await api(`/oss/v2/buckets/${bucket}/objects/${objectKey}/signeds3upload`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uploadKey: s.uploadKey }) })).json();
+  const urn = btoa(fin.objectId).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  onStep('Autodesk đang chuyển đổi mô hình…', 50);
+  await api('/modelderivative/v2/designdata/job', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-ads-force': 'true' }, body: JSON.stringify({ input: { urn }, output: { formats: [{ type: 'svf2', views: ['2d', '3d'] }] } }) });
+  for (;;) {
+    await new Promise(r => setTimeout(r, 4000));
+    const m = await (await api(`/modelderivative/v2/designdata/${urn}/manifest`)).json();
+    const pct = parseInt(m.progress) || 0;
+    onStep(`Autodesk đang chuyển đổi mô hình… ${m.progress || ''}`, 50 + Math.round(pct / 2));
+    if (m.status === 'success') return urn;
+    if (m.status === 'failed' || m.status === 'timeout') throw new Error('Autodesk chuyển đổi thất bại.');
+  }
+}
+
+// ---------- Trình xem ----------
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Không tải được thư viện Autodesk Viewer.')); document.head.appendChild(s); }); }
+function loadCss(href) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l); }
+
+export class ApsViewer {
+  constructor(container) {
+    this.kind = 'aps';
+    this.up = 2;
+    this.container = container;
+    this.onPick = () => {};
+    this.ghost = true;
+    this.names = [];
+  }
+
+  async init() {
+    if (!window.Autodesk) { loadCss(VIEWER_CSS); await loadScript(VIEWER_JS); }
+    await new Promise(res => Autodesk.Viewing.Initializer({
+      env: 'AutodeskProduction2', api: 'streamingV2',
+      getAccessToken: (cb) => getToken().then(t => cb(t.access, Math.max(60, (t.exp - Date.now()) / 1000))).catch(() => cb('', 0)),
+    }, res));
+    this.v = new Autodesk.Viewing.Viewer3D(this.container, { theme: 'light-theme' });
+    this.v.start();
+    this.v.setGhosting(true);
+    this.v.setBackgroundColor(233, 237, 241, 233, 237, 241);
+    this.v.addEventListener(Autodesk.Viewing.SELECTION_CHANGED_EVENT, (e) => {
+      if (this._selecting) return;
+      const id = e.dbIdArray?.[0];
+      this.onPick(id != null ? String(id) : null);
+    });
+  }
+
+  loadUrn(urn) {
+    return new Promise((res, rej) => {
+      Autodesk.Viewing.Document.load('urn:' + urn, (doc) => {
+        const node = doc.getRoot().getDefaultGeometry();
+        this.v.loadDocumentNode(doc, node).then(async (model) => {
+          this.model = model;
+          await new Promise(r => model.getObjectTree ? model.getObjectTree(r) : r());
+          this.v.waitForLoadDone ? await this.v.waitForLoadDone() : null;
+          this._buildIndex();
+          res();
+        }, rej);
+      }, (code, msg) => rej(new Error('Không mở được mô hình Autodesk (' + code + '): ' + (msg || ''))));
+    });
+  }
+
+  _buildIndex() {
+    const it = this.model.getInstanceTree();
+    const out = [];
+    if (!it) { this.names = out; return; }
+    const walk = (id, path) => {
+      const nm = (it.getNodeName(id) || '').trim();
+      const p = nm ? (path ? path + ' › ' + nm : nm) : path;
+      if (nm && id !== it.getRootId()) out.push({ id: String(id), name: nm, path });
+      it.enumNodeChildren(id, (c) => walk(c, id === it.getRootId() ? '' : p));
+    };
+    walk(it.getRootId(), '');
+    this.names = out;
+  }
+
+  getNames() { return this.names; }
+
+  bounds() {
+    const b = this.model?.getBoundingBox();
+    return b ? { min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] } : null;
+  }
+
+  boxOf(ids) {
+    const it = this.model.getInstanceTree(), fl = this.model.getFragmentList();
+    const box = new THREE.Box3(), tmp = new THREE.Box3();
+    for (const id of ids) it.enumNodeFragments(+id, (f) => { fl.getWorldBounds(f, tmp); box.union(tmp); }, true);
+    return box.isEmpty() ? null : { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] };
+  }
+
+  // planes: [{n, d}] giữ phần n·p + d >= 0. Autodesk cắt bỏ phía dương nên đổi dấu.
+  applyPlanes(planes) {
+    this.v.setCutPlanes(planes.map(p => new THREE.Vector4(-p.n[0], -p.n[1], -p.n[2], -p.d)));
+  }
+
+  home() { this.v.fitToView(); }
+
+  flyToBox(b, dir) {
+    const min = new THREE.Vector3(...b.min), max = new THREE.Vector3(...b.max);
+    const c = min.clone().add(max).multiplyScalar(0.5);
+    const radius = Math.max(max.distanceTo(min) / 2, 0.3);
+    const cam = this.v.navigation;
+    const fov = (cam.getVerticalFov ? cam.getVerticalFov() : 45) * Math.PI / 180;
+    const dist = radius / Math.sin(fov / 2) * 1.05;
+    const d = (dir || new THREE.Vector3(1, -1, 0.75)).clone().normalize();
+    cam.setRequestTransition(true, c.clone().add(d.multiplyScalar(dist)), c, cam.getHorizontalFov ? cam.getHorizontalFov() : fov, true);
+    cam.setCameraUpVector?.(new THREE.Vector3(0, 0, 1));
+  }
+
+  viewFrom(kind, box) {
+    const b = box || this.bounds();
+    if (!b) return;
+    const dirs = { top: [0.0001, 0.0001, 1], iso: [1, -1, 0.75], front: [0, -1, 0.15], side: [1, 0, 0.15] };
+    this.flyToBox(b, new THREE.Vector3(...(dirs[kind] || dirs.iso)));
+  }
+
+  focus(ids) {
+    const n = ids.map(Number);
+    this._selecting = true;
+    this.v.clearSelection();
+    this.v.select(n);
+    this._selecting = false;
+    this.v.isolate(this.ghost ? n : []);
+    this.v.fitToView(n);
+  }
+
+  setGhost(on) { this.ghost = on; const s = this.v.getSelection(); this.v.isolate(on && s.length ? s : []); }
+
+  clearSelection() { this._selecting = true; this.v.clearSelection(); this._selecting = false; this.v.isolate([]); }
+}

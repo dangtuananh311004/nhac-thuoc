@@ -14,3 +14,19 @@ Link: https://dangtuananh311004.github.io/nhac-thuoc/viec-can-lam/
 - Nhắc đúng hạn, trước 15 phút, 1 giờ, 1 ngày hoặc giờ tự chọn; thông báo có nút "Đã xong" và "Nhắc lại sau 10 phút".
 - Dữ liệu lưu trong trình duyệt (IndexedDB), dùng được offline.
 - Giới hạn: chỉ nhắc khi app đang mở (kể cả tab chạy nền). Khi mở lại, nhắc bị lỡ trong 24 giờ sẽ hiện ngay.
+
+## Xem 3D · Tìm SP
+
+App web xem mô hình 3D (Navisworks) và tìm nhanh SP bằng giọng nói hoặc gõ tay.
+
+Link: https://dangtuananh311004.github.io/nhac-thuoc/xem-3d/
+
+- Tìm SP: gõ mã hoặc bấm micro đọc mã (tiếng Việt, đọc kiểu "pê gạch một không một a" cũng được). Bấm Tìm là camera bay tới SP, tô cam, làm mờ phần còn lại. Gõ sai một vài ký tự thì app gợi ý gần đúng.
+- Xem 3D: một ngón xoay, hai ngón kéo/phóng to. Nút Toàn cảnh, Từ trên, 3D.
+- Sàn SCD / CD / WSP / MD: bấm tên sàn để cắt mặt và đưa góc nhìn đến sàn đó. Cao độ sàn tự dò theo tên nhóm trong mô hình, hoặc đặt trong ☰ › Sàn (có thể lấy từ tấm sàn đang chọn).
+- Mặt cắt tự do: cắt ngang theo cao độ và hai mặt cắt dọc.
+- Ô "Bản vẽ" luôn ở góc phải: mở bản vẽ PDF chi tiết của SP đang chọn. Thêm PDF ngay trong ô đó; file tên chứa mã SP tự gắn với SP.
+- Nguồn mô hình:
+  - File FBX/GLB/OBJ trên máy (Navisworks: Output › Export Scene › FBX). File được nhớ lại cho lần mở sau.
+  - File .nwd mở thẳng qua Autodesk Platform Services (cần Client ID của một app APS loại Single-Page App, hướng dẫn trong app).
+- Dữ liệu (mô hình, PDF, cao độ sàn) lưu trong trình duyệt của máy đang dùng.

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Xem 3D">
+<meta name="theme-color" content="#14202b">
+<title>Xem 3D · Tìm SP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="apsStage" class="hidden"></div>
+
+<!-- Thanh tìm kiếm -->
+<header id="top">
+  <button class="ic" id="btnMenu" aria-label="Mô hình và cài đặt"><svg class="i"><use href="#i-menu"/></svg></button>
+  <form id="searchForm" class="search" autocomplete="off">
+    <svg class="i s"><use href="#i-search"/></svg>
+    <input id="q" type="search" placeholder="Tìm SP: gõ mã hoặc bấm micro để nói" enterkeyhint="search" aria-label="Tìm sản phẩm">
+    <button type="button" class="mic" id="btnMic" aria-label="Nói để tìm"><svg class="i"><use href="#i-mic"/></svg></button>
+    <button type="submit" class="go">Tìm</button>
+  </form>
+  <div id="results" class="results hidden" role="listbox"></div>
+</header>
+
+<!-- Thông tin SP đang chọn -->
+<div id="selInfo" class="selinfo hidden">
+  <div class="t"><b id="selName"></b><span id="selPath"></span></div>
+  <button class="ic sm" id="btnSelFit" aria-label="Bay tới SP"><svg class="i"><use href="#i-target"/></svg></button>
+  <button class="ic sm" id="btnSelClear" aria-label="Bỏ chọn"><svg class="i"><use href="#i-x"/></svg></button>
+</div>
+
+<!-- Ô bản vẽ (luôn hiện) -->
+<button id="drawBox" class="drawbox" aria-label="Bản vẽ chi tiết">
+  <span class="dic"><svg class="i"><use href="#i-doc"/></svg><em id="drawCount" class="hidden">0</em></span>
+  <span class="dtx"><b>Bản vẽ</b><small id="drawSub">Chưa chọn SP</small></span>
+</button>
+
+<!-- Thanh công cụ dưới -->
+<footer id="bottom">
+  <div class="floors" id="floors"></div>
+  <div class="tools">
+    <button class="tool" id="tHome"><svg class="i"><use href="#i-home"/></svg><span>Toàn cảnh</span></button>
+    <button class="tool" id="tTop"><svg class="i"><use href="#i-plan"/></svg><span>Từ trên</span></button>
+    <button class="tool" id="tIso"><svg class="i"><use href="#i-cube"/></svg><span>3D</span></button>
+    <button class="tool" id="tSection"><svg class="i"><use href="#i-cut"/></svg><span>Mặt cắt</span></button>
+    <button class="tool" id="tGhost"><svg class="i"><use href="#i-ghost"/></svg><span>Làm mờ</span></button>
+  </div>
+  <div id="sectionPanel" class="secpanel hidden">
+    <div class="srow"><label><input type="checkbox" id="cutH"> Cắt ngang</label><input type="range" id="cutHv" min="0" max="1000" value="600"><output id="cutHo"></output></div>
+    <div class="srow"><label><input type="checkbox" id="cutA"> Cắt dọc 1</label><input type="range" id="cutAv" min="0" max="1000" value="500"><output id="cutAo"></output></div>
+    <div class="srow"><label><input type="checkbox" id="cutB"> Cắt dọc 2</label><input type="range" id="cutBv" min="0" max="1000" value="500"><output id="cutBo"></output></div>
+    <div class="srow end"><button class="lnk" id="cutFlip">Đảo phía cắt</button><button class="lnk" id="cutReset">Tắt hết mặt cắt</button></div>
+  </div>
+</footer>
+
+<div id="busy" class="busy hidden"><div class="card"><div class="spin"></div><p id="busyText">Đang mở…</p><div class="bar"><i id="busyBar"></i></div></div></div>
+<div id="toast" class="toast hidden"></div>
+<div id="listen" class="listen hidden"><div class="pulse"><svg class="i"><use href="#i-mic"/></svg></div><p id="listenText">Đang nghe… hãy đọc mã SP</p><button class="lnk" id="listenStop">Dừng</button></div>
+
+<!-- Ngăn kéo: mô hình, sàn, bản vẽ -->
+<div id="sheetBg" class="sheetbg hidden"></div>
+<aside id="sheet" class="sheet hidden" aria-modal="true" role="dialog">
+  <div class="shead">
+    <div class="tabs" role="tablist">
+      <button data-tab="model" class="on">Mô hình</button>
+      <button data-tab="floor">Sàn</button>
+      <button data-tab="pdf">Bản vẽ PDF</button>
+    </div>
+    <button class="ic" id="sheetClose" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="sbody">
+    <!-- Mô hình -->
+    <section data-pane="model">
+      <p class="cur">Đang mở: <b id="curModel">chưa có mô hình</b></p>
+      <div class="blk">
+        <h3>Mở file trên máy</h3>
+        <p class="hint">FBX, GLB, GLTF hoặc OBJ. Từ Navisworks: <i>Output → Export Scene → FBX</i>. Tên đối tượng trong Navisworks được giữ lại để tìm SP.</p>
+        <label class="btn pri"><input type="file" id="fileModel" accept=".fbx,.glb,.gltf,.obj,.nwd" hidden>Chọn file mô hình</label>
+        <button class="btn" id="btnDemo">Xem mô hình mẫu (4 sàn)</button>
+      </div>
+      <div class="blk">
+        <h3>Mở thẳng file .nwd qua Autodesk</h3>
+        <p class="hint">Giống link viewer.autodesk.com: Autodesk chuyển file .nwd, app hiển thị và tìm SP trên đó. Cần một ứng dụng APS miễn phí (làm một lần):</p>
+        <ol class="hint">
+          <li>Vào <a href="https://aps.autodesk.com/myapps" target="_blank" rel="noopener">aps.autodesk.com/myapps</a>, tạo app loại <b>Desktop, Mobile, Single-Page App</b>.</li>
+          <li>Ô Callback URL dán: <code id="redir"></code> <button class="lnk" id="copyRedir">Sao chép</button></li>
+          <li>Bật API <b>Data Management</b> và <b>Model Derivative</b>, rồi dán Client ID vào dưới.</li>
+        </ol>
+        <label class="fld">Client ID<input id="apsClient" placeholder="Client ID của app APS"></label>
+        <div class="row">
+          <button class="btn" id="btnApsLogin">Đăng nhập Autodesk</button>
+          <span id="apsState" class="st"></span>
+        </div>
+        <label class="btn pri" id="lblNwd"><input type="file" id="fileNwd" accept=".nwd,.nwc,.nwf,.rvt,.ifc,.dwg" hidden>Tải file .nwd lên và mở</label>
+        <label class="fld">Hoặc mở URN đã có<input id="apsUrn" placeholder="URN mô hình"></label>
+        <button class="btn" id="btnOpenUrn">Mở URN</button>
+      </div>
+      <div class="blk">
+        <h3>Hiển thị</h3>
+        <button class="btn" id="btnFlip">Đổi trục đứng (khi mô hình bị nằm ngang)</button>
+      </div>
+    </section>
+    <!-- Sàn -->
+    <section data-pane="floor" class="hidden">
+      <p class="hint">Mỗi sàn là một dải cao độ (đơn vị của mô hình). Bấm tên sàn ở thanh dưới để cắt mặt và đưa góc nhìn đến sàn đó. Mô hình cao từ <b id="elRange">–</b>.</p>
+      <div class="row wrap">
+        <button class="btn sm" id="btnAutoFloor">Tự dò theo tên trong mô hình</button>
+        <button class="btn sm" id="btnSplitFloor">Chia đều theo chiều cao</button>
+      </div>
+      <div id="floorRows"></div>
+      <button class="btn sm" id="btnAddFloor">+ Thêm sàn</button>
+      <p class="hint">Mẹo: chạm chọn tấm sàn trong 3D rồi bấm “Đáy = vật chọn”.</p>
+    </section>
+    <!-- PDF -->
+    <section data-pane="pdf" class="hidden">
+      <p class="hint">Bản vẽ gắn với SP theo tên. File tên chứa mã SP (ví dụ <i>P-101A.pdf</i>) tự gắn, hoặc ghi mã SP vào ô “Gắn với SP”.</p>
+      <label class="btn pri"><input type="file" id="filePdf" accept="application/pdf,.pdf" multiple hidden>Thêm file PDF</label>
+      <div id="pdfList" class="pdflist"></div>
+    </section>
+  </div>
+</aside>
+
+<!-- Danh sách bản vẽ của SP -->
+<div id="drawSheet" class="minisheet hidden">
+  <div class="mh"><b id="dsTitle">Bản vẽ</b><button class="ic sm" id="dsClose" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div id="dsList"></div>
+  <label class="btn pri sm"><input type="file" id="dsAdd" accept="application/pdf,.pdf" multiple hidden><span id="dsAddTx">Thêm PDF cho SP này</span></label>
+</div>
+
+<!-- Trình xem PDF -->
+<div id="pdfView" class="pdfview hidden">
+  <div class="ph">
+    <button class="ic" id="pvClose" aria-label="Đóng"><svg class="i"><use href="#i-back"/></svg></button>
+    <b id="pvName"></b>
+    <button class="ic" id="pvOut" aria-label="Thu nhỏ"><svg class="i"><use href="#i-minus"/></svg></button>
+    <span id="pvZoom">100%</span>
+    <button class="ic" id="pvIn" aria-label="Phóng to"><svg class="i"><use href="#i-plus"/></svg></button>
+    <button class="ic" id="pvExt" aria-label="Mở ngoài"><svg class="i"><use href="#i-ext"/></svg></button>
+  </div>
+  <div id="pvBody" class="pb"></div>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7M6 9.5V20h12V9.5"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 12h9M13 4v16M13 15h7"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><path d="M3 12h18" stroke-dasharray="3 2.5"/><path d="M7 8V5h10v3M7 16v3h10v-3"/></symbol>
+  <symbol id="i-ghost" viewBox="0 0 24 24"><rect x="3" y="7" width="10" height="10" rx="1.5" stroke-dasharray="2.5 2"/><rect x="11" y="4" width="10" height="10" rx="1.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+</svg>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
