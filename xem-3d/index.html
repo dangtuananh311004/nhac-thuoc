@@ -56,6 +56,7 @@
     <button class="tool" id="tTop"><svg class="i"><use href="#i-plan"/></svg><span>Từ trên</span></button>
     <button class="tool" id="tIso"><svg class="i"><use href="#i-cube"/></svg><span>3D</span></button>
     <button class="tool" id="tSection"><svg class="i"><use href="#i-cut"/></svg><span>Mặt cắt</span></button>
+    <button class="tool hidden" id="tViews"><svg class="i"><use href="#i-cam"/></svg><span>Viewpoint</span></button>
     <button class="tool" id="tGhost"><svg class="i"><use href="#i-ghost"/></svg><span>Làm mờ</span></button>
   </div>
   <div id="sectionPanel" class="secpanel hidden">
@@ -87,7 +88,7 @@
       <p class="cur">Đang mở: <b id="curModel">chưa có mô hình</b></p>
       <div class="blk">
         <h3>Mở file trên máy</h3>
-        <p class="hint">FBX, GLB, GLTF hoặc OBJ. Từ Navisworks: <i>Output → Export Scene → FBX</i>. Tên đối tượng trong Navisworks được giữ lại để tìm SP. Trên điện thoại: chép file vào ứng dụng Tệp (iPhone) hoặc Bộ nhớ máy (Android) rồi chọn ở đây.</p>
+        <p class="hint">FBX, GLB, GLTF hoặc OBJ. Từ Navisworks: <i>Output → Export Scene → FBX</i>, trong hộp tuỳ chọn chọn kiểu <b>Binary</b> và bật <b>Polygon Limiting</b> để file nhẹ hơn nhiều. Tên đối tượng trong Navisworks được giữ lại để tìm SP. Trên điện thoại: chép file vào ứng dụng Tệp (iPhone) hoặc Bộ nhớ máy (Android) rồi chọn ở đây.</p>
         <div class="qual" role="radiogroup" aria-label="Chất lượng hiển thị">
           <label><input type="radio" name="q" value="nhe"><span><b>Nhẹ</b><small>Điện thoại, file rất nặng</small></span></label>
           <label><input type="radio" name="q" value="vua"><span><b>Vừa</b><small>Cân bằng (mặc định)</small></span></label>
@@ -174,6 +175,7 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
 </svg>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>

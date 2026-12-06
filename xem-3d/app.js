@@ -95,6 +95,7 @@ async function useAps() {
 }
 
 function afterLoad(label) {
+  $('#tViews').classList.toggle('hidden', !(V.getViews && V.getViews().length));
   names = V.getNames().map(e => ({ ...e, n: norm(e.name) }));
   $('#curModel').textContent = label;
   clearCurrent();
@@ -361,8 +362,25 @@ function selectFloor(i) {
     if (!(c >= f.bottom && c < f.top)) clearCurrent();
   }
   renderFloors(); applyAllPlanes();
-  if (activeFloor === -1) V.home();
-  else V.viewFrom(topView ? 'top' : 'iso', floorBox(S.floors[activeFloor]));
+  if (activeFloor === -1) { V.home(); return; }
+  // có viewpoint Navisworks trùng tên sàn → dùng viewpoint đó
+  const vi = floorViewIndex(S.floors[activeFloor].code);
+  if (!topView && vi >= 0 && V.applyView(vi)) { setTimeout(applyAllPlanes, 50); return; }
+  V.viewFrom(topView ? 'top' : 'iso', floorBox(S.floors[activeFloor]));
+}
+function floorViewIndex(code) {
+  const views = V.getViews ? V.getViews() : [];
+  const c = norm(code); if (!c) return -1;
+  const v = views.find(x => norm(x.name) === c) || views.find(x => x.name.split(/[^a-z0-9]+/i).some(t => norm(t) === c));
+  return v ? v.i : -1;
+}
+function openViews() {
+  const views = V?.getViews ? V.getViews() : [];
+  if (!views.length) { toast('Mô hình này không có viewpoint lưu sẵn (chỉ có khi mở file .nwd qua Autodesk).'); return; }
+  $('#dsTitle').textContent = 'Viewpoint Navisworks';
+  $('#dsList').innerHTML = views.map(v => `<button class="d" data-view="${v.i}"><svg class="i"><use href="#i-cam"/></svg><span>${esc(v.name)}</span></button>`).join('');
+  $('#dsAdd').parentElement.classList.add('hidden');
+  $('#drawSheet').classList.remove('hidden');
 }
 let topView = false;
 
@@ -458,6 +476,7 @@ function openDrawSheet() {
   $('#dsTitle').textContent = current ? 'Bản vẽ · ' + current.name : 'Tất cả bản vẽ';
   $('#dsList').innerHTML = list.length ? list.map(p => `<button class="d" data-id="${p.id}"><svg class="i"><use href="#i-doc"/></svg><span>${esc(p.name)}</span></button>`).join('')
     : `<div class="empty">${current ? 'SP này chưa có bản vẽ.' : 'Chưa có bản vẽ. Chọn một SP rồi thêm PDF.'}</div>`;
+  $('#dsAdd').parentElement.classList.remove('hidden');
   $('#dsAddTx').textContent = current ? 'Thêm PDF cho ' + current.name : 'Thêm PDF';
   $('#drawSheet').classList.toggle('hidden');
 }
@@ -614,7 +633,12 @@ function bind() {
   });
   $('#drawBox').onclick = openDrawSheet;
   $('#dsClose').onclick = () => $('#drawSheet').classList.add('hidden');
-  $('#dsList').onclick = (e) => { const b = e.target.closest('.d'); if (b) openPdf(pdfs.find(p => p.id === b.dataset.id)); };
+  $('#dsList').onclick = (e) => {
+    const b = e.target.closest('.d'); if (!b) return;
+    if (b.dataset.view != null) { V.applyView(+b.dataset.view); $('#drawSheet').classList.add('hidden'); return; }
+    openPdf(pdfs.find(p => p.id === b.dataset.id));
+  };
+  $('#tViews').onclick = openViews;
   $('#dsAdd').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; await addPdfs(fs, current?.name || null); $('#drawSheet').classList.add('hidden'); };
   $('#pvClose').onclick = () => { $('#pdfView').classList.add('hidden'); pv.obs?.disconnect(); };
   $('#pvIn').onclick = () => zoomPdf(1.25); $('#pvOut').onclick = () => zoomPdf(0.8);

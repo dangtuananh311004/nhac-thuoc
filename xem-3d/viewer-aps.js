@@ -137,7 +137,10 @@ export class ApsViewer {
   loadUrn(urn) {
     return new Promise((res, rej) => {
       Autodesk.Viewing.Document.load('urn:' + urn, (doc) => {
+        this.doc = doc;
         const node = doc.getRoot().getDefaultGeometry();
+        // các viewpoint đã lưu trong Navisworks
+        try { this.views = doc.getRoot().search({ type: 'view', role: '3d' }).filter(v => v.name && v.name()); } catch (e) { this.views = []; }
         this.v.loadDocumentNode(doc, node).then(async (model) => {
           this.model = model;
           await new Promise(r => model.getObjectTree ? model.getObjectTree(r) : r());
@@ -164,6 +167,21 @@ export class ApsViewer {
   }
 
   getNames() { return this.names; }
+
+  getViews() { return (this.views || []).map((v, i) => ({ i, name: v.name() })); }
+
+  applyView(i) {
+    const v = this.views?.[i]; if (!v) return false;
+    try { this.v.setView(v, { skipTransition: false }); return true; }
+    catch (e) {
+      // dự phòng: tự đặt camera từ dữ liệu viewpoint
+      const c = v.data?.camera; if (!c || c.length < 9) return false;
+      const off = this.model.getData().globalOffset || { x: 0, y: 0, z: 0 };
+      const pos = new THREE.Vector3(c[0] - off.x, c[1] - off.y, c[2] - off.z), tgt = new THREE.Vector3(c[3] - off.x, c[4] - off.y, c[5] - off.z);
+      this.v.navigation.setRequestTransition(true, pos, tgt, this.v.navigation.getHorizontalFov(), true);
+      return true;
+    }
+  }
 
   bounds() {
     const b = this.model?.getBoundingBox();
