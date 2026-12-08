@@ -182,6 +182,13 @@ export class ApsViewer {
     this._bindPivot();
     try { this.v.navigation.setZoomTowardsPivot?.(false); this.v.prefs?.set?.('zoomTowardsPivot', false); } catch (e) {}
     this.v.setGhosting(true);
+    // chống nháy khi xoay: không hạ chất lượng/tắt bóng đổ trong lúc điều hướng, vẽ trọn khung hình
+    try {
+      this.v.setOptimizeNavigation(false);
+      this.v.setQualityLevel(false, true);   // tắt bóng môi trường (AO) – thứ hay bật/tắt khi xoay
+      this.v.setGroundShadow(false); this.v.setGroundReflection(false);
+      this.v.setProgressiveRendering(false);
+    } catch (e) { console.warn(e); }
     this.v.setBackgroundColor(233, 237, 241, 233, 237, 241);
     this.v.addEventListener(Autodesk.Viewing.SELECTION_CHANGED_EVENT, (e) => {
       if (this._selecting) return;

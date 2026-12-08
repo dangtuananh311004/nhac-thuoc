@@ -28,7 +28,7 @@ export class ThreeViewer {
     this.dirty = true;
 
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: (devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance' });
-    this.maxDpr = Math.min(devicePixelRatio || 1, 2);
+    this.maxDpr = Math.min(devicePixelRatio || 1, 1.75);
     r.setPixelRatio(this.maxDpr);
     r.setClearColor(0xe9edf1);
     container.appendChild(r.domElement);
@@ -77,32 +77,35 @@ export class ThreeViewer {
       if (this.nav === 'free' && this.tb) this.tb.update(); else this.controls.update();
       if (!this.dirty) { last = t; return; }
       this.dirty = false;
-      const t0 = performance.now();
+      this._fitClip();
       r.render(this.scene, this.camera);
-      const ms = performance.now() - t0;
       last = t;
-      // máy chậm: khi đang xoay thì ẩn vật nhỏ
-      if (this._moving && ms > 28 && !this._smallHidden) this._hideSmall(true);
-      this._lastMs = ms;
     };
     requestAnimationFrame(loop);
   }
 
   invalidate() { this.dirty = true; }
 
-  _moveStart() {
-    this._moving = true;
-    clearTimeout(this._idleT);
-    if (this.renderer.getPixelRatio() !== 1 && this.maxDpr > 1) this.renderer.setPixelRatio(1);
-  }
-  _moveEnd() {
-    clearTimeout(this._idleT);
-    this._idleT = setTimeout(() => {
-      this._moving = false;
-      if (this._smallHidden) this._hideSmall(false);
-      if (this.renderer.getPixelRatio() !== this.maxDpr) { this.renderer.setPixelRatio(this.maxDpr); this._resize(); }
-      this.invalidate();
-    }, 350);
+  _moveStart() { this._moving = true; clearTimeout(this._idleT); }
+  _moveEnd() { clearTimeout(this._idleT); this._idleT = setTimeout(() => { this._moving = false; }, 350); }
+
+  // Đặt mặt phẳng gần/xa vừa khít với mô hình để bộ đệm độ sâu đủ chính xác
+  // (near quá nhỏ làm các mặt sát nhau "giành nhau" → nháy khi xoay)
+  _fitClip() {
+    const b = this._wbox || this.bounds(); if (!b) return;
+    const cam = this.camera, p = cam.position;
+    let dmin = 0, dmax = 0;
+    for (let i = 0; i < 3; i++) {
+      const lo = b.min[i] - p.getComponent(i), hi = b.max[i] - p.getComponent(i);
+      if (lo > 0) dmin += lo * lo; else if (hi < 0) dmin += hi * hi;
+      dmax += Math.max(lo * lo, hi * hi);
+    }
+    dmin = Math.sqrt(dmin); dmax = Math.sqrt(dmax);
+    const diag = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+    const tgtD = p.distanceTo(this._tgt());
+    const near = Math.max(dmin * 0.9, tgtD * 0.02, diag * 2e-5);
+    const far = Math.max(dmax * 1.05, near * 10);
+    if (Math.abs(cam.near - near) / near > 0.05 || Math.abs(cam.far - far) / far > 0.05) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); }
   }
   _hideSmall(on) {
     if (!this.pack) return;
@@ -282,9 +285,6 @@ export class ThreeViewer {
     const pos = c.clone().add(d.multiplyScalar(dist));
     const all = this.bounds();
     const diag = all ? new THREE.Vector3(...all.max).distanceTo(new THREE.Vector3(...all.min)) : dist;
-    this.camera.near = Math.max(dist / 1000, diag / 1e5, 0.01);
-    this.camera.far = dist + diag * 3;
-    this.camera.updateProjectionMatrix();
     this.flyTo(pos, c, instant);
   }
 
@@ -317,7 +317,7 @@ export class ThreeViewer {
     const ghosting = this.ghost && this.sel;
     for (const bm of this.batches) {
       bm.material = ghosting && bm.userData.opaqueMat.transparent === false ? this._ghostMat : bm.userData.opaqueMat;
-      bm.sortObjects = bm.material.transparent;
+      bm.sortObjects = bm.material === bm.userData.opaqueMat && bm.material.transparent;
       for (const i of bm.userData.inst) {
         const k = this._loc[i][1];
         const isSel = !!(this.sel && this.sel.has(i));
@@ -466,7 +466,6 @@ export class ThreeViewer {
     this._tween = null;
     if (this.nav === 'free') this.setNavMode('orbit');
     this.camera.position.set(...pos); this._tgt().set(...target);
-    this.camera.near = 0.02; this.camera.updateProjectionMatrix();
     this.invalidate();
   }
   // tên trục ngang để đọc hướng đi (FBX Navisworks: X→x, Y→ -z)
@@ -516,7 +515,8 @@ export class ThreeViewer {
   _setupPick() {
     const el = this.renderer.domElement;
     let down = null, lastTap = null, pickT = null;
-    el.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; if (this.nav !== 'pan') this._showPivot(100000); });
+    el.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    el.addEventListener('pointermove', e => { if (down && this.nav !== 'pan' && !this._pm?.visible && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) this._showPivot(100000); });
     el.addEventListener('pointerup', () => { if (this._pm?.visible) this._showPivot(500); });
     el.addEventListener('pointerup', e => {
       if (!down || !this.pack) return;
