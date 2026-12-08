@@ -297,6 +297,52 @@ export class ApsViewer {
     if (m === 'orbit') { try { this.v.navigation.setWorldUpVector(new THREE.Vector3(0, 0, 1), true); } catch (e) {} }
   }
   armPivot() { this._armPivot = true; this._bindPivot(); }
+  armPoint(cb) { this._armPoint = cb; this._bindPivot(); }
+
+  // ---------- Chỉ đường (vẽ trong overlay của Autodesk Viewer) ----------
+  drawRoute(pts) {
+    this.clearRoute();
+    if (!pts || pts.length < 2) return;
+    const impl = this.v.impl;
+    if (!impl.overlayScenes?.x3dRoute) impl.createOverlayScene('x3dRoute');
+    const b = this.bounds();
+    const diag = b ? Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) : 50;
+    const r = Math.max(diag * 0.0022, 0.02);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x1e88e5, depthTest: false, transparent: true, opacity: .92 });
+    const end = new THREE.MeshBasicMaterial({ color: 0xff6a2b, depthTest: false });
+    const up = new THREE.Vector3(0, 1, 0);
+    const P = pts.map(a => new THREE.Vector3(a[0], a[1], a[2]));
+    this._routeObjs = [];
+    const add = (m) => { impl.addOverlay('x3dRoute', m); this._routeObjs.push(m); };
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], c = P[i], d = c.clone().sub(a), L = d.length();
+      if (L < 1e-6) continue;
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 10, 1), mat);
+      cyl.position.copy(a).add(d.clone().multiplyScalar(.5));
+      cyl.quaternion.setFromUnitVectors(up, d.clone().normalize()); add(cyl);
+      const j = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat); j.position.copy(c); add(j);
+    }
+    const st = new THREE.Mesh(new THREE.SphereGeometry(r * 4, 20, 14), mat); st.position.copy(P[0]); add(st);
+    const pin = new THREE.Mesh(new THREE.SphereGeometry(r * 4, 20, 14), end); pin.position.copy(P[P.length - 1]); add(pin);
+    impl.invalidate(false, false, true);
+  }
+  clearRoute() {
+    if (!this._routeObjs) return;
+    for (const m of this._routeObjs) this.v.impl.removeOverlay('x3dRoute', m);
+    this._routeObjs = null; this.v.impl.invalidate(false, false, true);
+  }
+  project(p) {
+    const c = this.v.worldToClient(new THREE.Vector3(p[0], p[1], p[2]));
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    const cam = this.v.navigation.getCamera();
+    const front = new THREE.Vector3(p[0], p[1], p[2]).sub(cam.position).dot(cam.getWorldDirection ? cam.getWorldDirection(new THREE.Vector3()) : this.v.navigation.getEyeVector()) > 0;
+    return { x: c.x, y: c.y, front, w, h };
+  }
+  setCamera(pos, target) {
+    this.v.navigation.setView(new THREE.Vector3(pos[0], pos[1], pos[2]), new THREE.Vector3(target[0], target[1], target[2]));
+    this.v.navigation.setCameraUpVector(new THREE.Vector3(0, 0, 1));
+  }
+  axisInfo(i) { return { name: ['X', 'Y', 'Z'][i], flip: 1 }; }
   setPivotAt(cx, cy) {
     const r = this.container.getBoundingClientRect();
     const h = this.v.impl.hitTest(cx - r.left, cy - r.top, false);
@@ -314,6 +360,13 @@ export class ApsViewer {
     let last = 0;
     el.addEventListener('pointerup', (e) => {
       const now = performance.now();
+      if (this._armPoint) {
+        const cb = this._armPoint; this._armPoint = null;
+        const r = this.container.getBoundingClientRect();
+        const h = this.v.impl.hitTest(e.clientX - r.left, e.clientY - r.top, false);
+        cb(h?.intersectPoint ? [h.intersectPoint.x, h.intersectPoint.y, h.intersectPoint.z] : null);
+        return;
+      }
       if (this._armPivot) { this._armPivot = false; if (!this.setPivotAt(e.clientX, e.clientY)) this.onPivot?.(false); return; }
       if (e.pointerType === 'touch' && now - last < 320) this.setPivotAt(e.clientX, e.clientY);
       last = now;

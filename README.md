@@ -23,6 +23,7 @@ Link: https://dangtuananh311004.github.io/nhac-thuoc/xem-3d/
 
 - Tìm SP: gõ mã hoặc bấm micro đọc mã (tiếng Việt, đọc kiểu "pê gạch một không một a" cũng được). Bấm Tìm là camera bay tới SP, tô cam, làm mờ phần còn lại. Gõ sai một vài ký tự thì app gợi ý gần đúng.
 - Giao diện gọn: chỉ có ô tìm ở trên và một hộp công cụ ở góc dưới; mở hộp để có SP đang chọn, bản vẽ, điều hướng, sàn, góc nhìn, mặt cắt, làm mờ.
+- Chỉ đường: chọn SP, bấm Chỉ đường rồi chạm vào chỗ đang đứng. App vẽ đường đi theo mặt sàn, qua cầu thang (tìm theo tên Stair/Ladder/Cầu thang trong mô hình), kèm hướng dẫn từng bước và nút Đi thử. Khi SP khuất, mũi tên ở mép màn hình chỉ về phía SP.
 - Điều hướng kiểu Navisworks: Orbit (xoay quanh tâm, giữ trục đứng), Xoay tự do, Kéo; chạm 2 lần vào vật (hoặc nút Đặt tâm xoay) để đặt tâm xoay, chấm xanh hiện tâm khi xoay; phóng to về phía con trỏ.
 - Sàn SCD / CD / WSP / MD: bấm tên sàn để cắt mặt và đưa góc nhìn đến sàn đó. Cao độ sàn tự dò theo tên nhóm trong mô hình, hoặc đặt trong ☰ › Sàn (có thể lấy từ tấm sàn đang chọn).
 - Mặt cắt tự do: cắt ngang theo cao độ và hai mặt cắt dọc.

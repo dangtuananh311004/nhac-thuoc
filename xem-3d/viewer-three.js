@@ -411,6 +411,66 @@ export class ThreeViewer {
   }
 
   armPivot() { this._armPivot = true; }
+  // chạm kế tiếp trên mô hình → cb([x,y,z]) (dùng cho chỉ đường)
+  armPoint(cb) { this._armPoint = cb; }
+
+  // ---------- Chỉ đường ----------
+  // pts: [[x,y,z]...] theo toạ độ thế giới; vẽ ống + mũi tên + điểm đầu/cuối, luôn nổi trên mô hình
+  drawRoute(pts) {
+    this.clearRoute();
+    if (!pts || pts.length < 2) return;
+    const b = this.bounds();
+    const diag = b ? Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) : 50;
+    const r = Math.max(diag * 0.0022, 0.02);
+    const g = new THREE.Group(); g.renderOrder = 30;
+    const mat = new THREE.MeshBasicMaterial({ color: 0x1e88e5, depthTest: false, transparent: true, opacity: .92 });
+    const arrowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
+    const up = new THREE.Vector3(0, 1, 0);
+    const P = pts.map(a => new THREE.Vector3(...a));
+    let total = 0; for (let i = 1; i < P.length; i++) total += P[i].distanceTo(P[i - 1]);
+    const step = Math.max(total / 14, r * 18);
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], c = P[i], d = c.clone().sub(a), L = d.length();
+      if (L < 1e-6) continue;
+      const dir = d.clone().normalize();
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 10, 1), mat);
+      cyl.position.copy(a).addScaledVector(d, .5);
+      cyl.quaternion.setFromUnitVectors(up, dir); cyl.renderOrder = 30; g.add(cyl);
+      const j = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat); j.position.copy(c); j.renderOrder = 30; g.add(j);
+      for (let t = step / 2; t < L; t += step) {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(r * 2.4, r * 5, 12), arrowMat);
+        cone.position.copy(a).addScaledVector(dir, t); cone.quaternion.setFromUnitVectors(up, dir); cone.renderOrder = 31; g.add(cone);
+      }
+    }
+    const st = new THREE.Mesh(new THREE.SphereGeometry(r * 4, 20, 14), new THREE.MeshBasicMaterial({ color: 0x1e88e5, depthTest: false }));
+    st.position.copy(P[0]); st.renderOrder = 32; g.add(st);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 6.5, r * 1.1, 8, 32), new THREE.MeshBasicMaterial({ color: 0x1e88e5, depthTest: false, transparent: true, opacity: .5 }));
+    ring.position.copy(P[0]); ring.rotation.x = Math.PI / 2; ring.renderOrder = 32; g.add(ring);
+    const pin = new THREE.Mesh(new THREE.ConeGeometry(r * 4, r * 10, 16), new THREE.MeshBasicMaterial({ color: 0xff6a2b, depthTest: false }));
+    pin.position.copy(P[P.length - 1]).add(new THREE.Vector3(0, r * 9, 0)); pin.rotation.x = Math.PI; pin.renderOrder = 32; g.add(pin);
+    this._route = g; this.scene.add(g); this.invalidate();
+  }
+  clearRoute() {
+    if (!this._route) return;
+    this.scene.remove(this._route);
+    this._route.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    this._route = null; this.invalidate();
+  }
+  // chiếu điểm 3D ra toạ độ màn hình (px trong khung xem)
+  project(p) {
+    const v = new THREE.Vector3(...p).project(this.camera);
+    const el = this.renderer.domElement, w = el.clientWidth, h = el.clientHeight;
+    return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, front: v.z < 1 && v.z > -1, w, h };
+  }
+  setCamera(pos, target) {
+    this._tween = null;
+    if (this.nav === 'free') this.setNavMode('orbit');
+    this.camera.position.set(...pos); this._tgt().set(...target);
+    this.camera.near = 0.02; this.camera.updateProjectionMatrix();
+    this.invalidate();
+  }
+  // tên trục ngang để đọc hướng đi (FBX Navisworks: X→x, Y→ -z)
+  axisInfo(i) { return i === 0 ? { name: 'X', flip: 1 } : i === 2 ? { name: 'Y', flip: -1 } : { name: 'Z', flip: 1 }; }
 
   _pivotMarker() {
     if (!this._pm) {
@@ -430,12 +490,12 @@ export class ThreeViewer {
     clearTimeout(this._pmT); this._pmT = setTimeout(() => { pm.visible = false; this.invalidate(); }, ms);
   }
 
-  _raycast(cx, cy) {
+  _raycast(cx, cy, all) {
     const el = this.renderer.domElement, rect = el.getBoundingClientRect();
     const ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
     const rc = new THREE.Raycaster();
     rc.setFromCamera(ndc, this.camera);
-    const ghosting = this.ghost && this.sel;
+    const ghosting = this.ghost && this.sel && !all;
     const targets = ghosting ? [] : [...this.batches];
     if (this._hiGroup) targets.push(this._hiGroup);
     return rc.intersectObjects(targets, true).filter(h => this._visibleByPlanes(h.point));
@@ -443,7 +503,7 @@ export class ThreeViewer {
 
   // Đặt tâm xoay tại điểm chạm, camera giữ nguyên (giống Navisworks)
   setPivotAt(cx, cy) {
-    const h = this._raycast(cx, cy)[0];
+    const h = this._raycast(cx, cy, true)[0];
     if (!h) return false;
     this._tween = null;
     this._tgt().copy(h.point);
@@ -466,6 +526,12 @@ export class ThreeViewer {
       if (moved > 6 || dt > 500) return;
       const now = performance.now();
       // chạm hai lần (hoặc đã bấm "Đặt tâm xoay") → đặt tâm xoay
+      if (this._armPoint) {
+        const cb = this._armPoint; this._armPoint = null; clearTimeout(pickT); lastTap = null;
+        const h = this._raycast(e.clientX, e.clientY, true)[0];
+        cb(h ? h.point.toArray() : null);
+        return;
+      }
       if (this._armPivot || (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30)) {
         clearTimeout(pickT); lastTap = null;
         const armed = this._armPivot; this._armPivot = false;
@@ -728,6 +794,13 @@ function buildDemo() {
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(.18, .18, 20, 10), new THREE.MeshStandardMaterial({ color: 0xd38b2c }));
     pipe.rotation.z = Math.PI / 2; pipe.position.set(0, y + 4.5, 0); pipe.name = `${code}-PIPE-200-HC`; lv.add(pipe);
     g.add(lv); k++;
+  }
+  // cầu thang nối các sàn (để thử chỉ đường)
+  const stairMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63 });
+  for (let i = 0; i < 3; i++) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(2, 7, 3), stairMat);
+    st.position.set(13 - i * 26 * (i % 2), 3.5 + i * 7, -8 + 16 * (i % 2)); st.position.x = i % 2 ? -13 : 13;
+    st.name = `Stair ${levels[i][0]}-${levels[i + 1][0]}`; g.add(st);
   }
   return g;
 }

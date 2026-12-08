@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261208c';
-import * as APS from './viewer-aps.js?v=20261208c';
+import { ThreeViewer } from './viewer-three.js?v=20261208d';
+import * as APS from './viewer-aps.js?v=20261208d';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -95,6 +95,7 @@ async function useAps() {
 }
 
 function afterLoad(label) {
+  stairCache = null; route = null; V.clearRoute?.(); renderRoute();
   $('#tViews').classList.toggle('hidden', !(V.getViews && V.getViews().length));
   names = V.getNames().map(e => ({ ...e, n: norm(e.name) }));
   $('#curModel').textContent = label;
@@ -301,6 +302,9 @@ function showCurrent() {
   $('#selPath').textContent = current ? (current.path || '—') : 'Tìm ở ô trên, hoặc chạm vào một vật trong 3D.';
   $('#btnSelFit').disabled = $('#btnSelClear').disabled = !current;
   $('#dock').classList.toggle('sel', !!current);
+  $('#btnRoute').disabled = !current;
+  curBox = current && V ? V.boxOf([current.id]) : null;
+  if (route) { if (current && route.start) buildRoute(route.start); else clearRoute(); }
   updateDrawBox();
 }
 function clearCurrent() { current = null; V?.clearSelection(); showCurrent(); $('#drawSheet').classList.add('hidden'); }
@@ -576,6 +580,192 @@ function refreshApsState() {
   $('#btnApsLogin').textContent = ok ? 'Đăng xuất' : 'Đăng nhập Autodesk';
 }
 
+// ================= Chỉ đường đến SP =================
+let route = null;   // { start, pts, steps, total, target }
+let curBox = null;
+let stairCache = null;
+
+function unitF() { const b = V?.bounds(); if (!b) return 1; const d = Math.hypot(...b.max.map((v, i) => v - b.min[i])); return d > 3000 ? 0.001 : 1; }
+const fmtM = (v) => { const m = v * unitF(); return (m < 10 ? m.toFixed(1) : Math.round(m).toString()).replace('.', ',') + ' m'; };
+const floorAt = (el) => { const f = S.floors.find(f => f.bottom != null && f.top != null && el >= f.bottom - 0.5 / unitF() && el < f.top); return f ? f.code : null; };
+
+function findStairs() {
+  if (stairCache) return stairCache;
+  const uf = unitF(), out = [];
+  const re = /(^|[^a-z])(stair|stairs|ladder|cau thang|thang day|thang leo|cau thang|escalier)([^a-z]|$)/;
+  for (const e of names) {
+    const t = e.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+    if (!re.test(' ' + t + ' ') || /rail|lan can|tay vin/.test(t)) continue;
+    const b = V.boxOf([e.id]); if (!b) continue;
+    if (b.max[V.up] - b.min[V.up] < 1.5 / uf) continue;
+    out.push({ id: e.id, name: e.name, b });
+    if (out.length > 400) break;
+  }
+  return (stairCache = out);
+}
+
+function buildRoute(start) {
+  if (!current || !V) return;
+  const b = V.boxOf([current.id]); if (!b) return;
+  const up = V.up, [a1, a2] = horizAxes(), uf = unitF();
+  const all = V.bounds(); const diag = Math.hypot(...all.max.map((v, i) => v - all.min[i]));
+  const lift = diag * 0.003;
+  const sE = start[up], tE = b.min[up];
+  const tc = [0, 1, 2].map(i => (b.min[i] + b.max[i]) / 2);
+  const at = (p, el) => { const q = [...p]; q[up] = el; return q; };
+  const clampTo = (p) => { const q = [...p]; for (const a of [a1, a2]) q[a] = Math.min(Math.max(q[a], b.min[a]), b.max[a]); return q; };
+  // đường chữ L theo hai trục ngang, đi trục dài trước
+  const L = (p, q, el) => {
+    const d1 = Math.abs(q[a1] - p[a1]), d2 = Math.abs(q[a2] - p[a2]);
+    const c = [...p]; if (d1 >= d2) c[a1] = q[a1]; else c[a2] = q[a2];
+    return [at(p, el), at(c, el), at(q, el)];
+  };
+  // điểm cuối: mép SP gần nhất theo hướng tới
+  const toTarget = (p, el) => {
+    const l = L(p, tc, el); l[2] = at(clampTo(l[1]), el);
+    // nếu góc rẽ đã nằm trong SP thì bỏ đoạn cuối
+    return l;
+  };
+  let pts = []; const stairs = [];
+  const same = Math.abs(tE - sE) < 1.2 / uf;
+  if (same) pts = toTarget(start, sE);
+  else {
+    // đi qua một hoặc nhiều cầu thang cho tới cao độ của SP
+    const tol = 1 / uf, hd = (p, q) => Math.hypot(p[a1] - q[a1], p[a2] - q[a2]);
+    let cur = start, el = sE; const used = [];
+    for (let hop = 0; hop < 8 && Math.abs(el - tE) > tol; hop++) {
+      const goUp = tE > el; let best = null;
+      for (const st of findStairs()) {
+        if (used.includes(st.id)) continue;
+        if (st.b.min[up] > el + tol || st.b.max[up] < el - tol) continue;
+        const reach = goUp ? Math.min(st.b.max[up], tE) : Math.max(st.b.min[up], tE);
+        const gain = goUp ? reach - el : el - reach;
+        if (gain < tol) continue;
+        const c = [0, 1, 2].map(i => (st.b.min[i] + st.b.max[i]) / 2);
+        const sc = -gain * 3 + hd(cur, c) + hd(c, tc);
+        if (!best || sc < best.sc) best = { ...st, c, sc, reach };
+      }
+      if (!best) break;
+      used.push(best.id); stairs.push(best);
+      pts.push(...L(cur, best.c, el), at(best.c, best.reach));
+      cur = best.c; el = best.reach;
+    }
+    if (Math.abs(el - tE) <= tol) pts.push(...toTarget(cur, tE));
+    else { const l = toTarget(cur, el); pts.push(...l, at(l[2], tE)); }
+  }
+  pts = pts.map(p => { const q = [...p]; q[up] += lift; return q; });
+  // bỏ điểm trùng
+  const P = [pts[0]];
+  for (const p of pts.slice(1)) { const l = P[P.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1], p[2] - l[2]) > 1e-3 * diag) P.push(p); }
+
+  // hướng dẫn từng bước
+  const steps = []; let total = 0, vert = 0, vi = 0;
+  for (let i = 1; i < P.length; i++) {
+    const d = P[i].map((v, k) => v - P[i - 1][k]);
+    const hl = Math.hypot(d[a1], d[a2]), vl = Math.abs(d[up]);
+    total += Math.hypot(hl, vl);
+    if (Math.hypot(hl, vl) < 0.5 / uf) continue;
+    if (vl > hl) {
+      vert += vl;
+      const f = floorAt(P[i][up] - lift);
+      const st = stairs[vi++];
+      steps.push(`${d[up] > 0 ? 'Lên' : 'Xuống'} ${fmtM(vl)}${st ? ' bằng ' + st.name : ''}${f ? ' tới sàn ' + f : ''}`);
+    } else {
+      const ax = Math.abs(d[a1]) >= Math.abs(d[a2]) ? a1 : a2;
+      const info = V.axisInfo(ax); const sg = Math.sign(d[ax]) * info.flip;
+      steps.push(`Đi theo hướng ${info.name}${sg > 0 ? '+' : '−'} ${fmtM(hl)}`);
+    }
+  }
+  steps.push(`Tới ${current.name}`);
+  const fs = floorAt(sE), ft = floorAt(tE);
+  route = { start, pts: P, steps, total, target: current.id, stair: stairs.length > 0, from: fs, to: ft, multi: !same };
+  if (!same && activeFloor !== -1) { activeFloor = -1; renderFloors(); applyAllPlanes(); }
+  V.drawRoute(P);
+  renderRoute();
+}
+
+function renderRoute() {
+  const box = $('#route');
+  if (!route) { box.classList.add('hidden'); return; }
+  $('#rTitle').textContent = 'Đến ' + current.name;
+  const floorTxt = route.multi ? ` · ${route.from || '?'} → ${route.to || '?'}` : (route.to ? ' · sàn ' + route.to : '');
+  $('#rSub').textContent = fmtM(route.total) + floorTxt + (route.multi && !route.stair ? ' · chưa thấy cầu thang trong mô hình' : '');
+  $('#rSteps').innerHTML = route.steps.map(t => `<li>${esc(t)}</li>`).join('');
+  box.classList.remove('hidden');
+}
+
+function clearRoute() { route = null; walk = null; V?.clearRoute?.(); renderRoute(); }
+
+function startRoute() {
+  if (!current) { toast('Chọn một SP trước.'); return; }
+  toggleDock(false);
+  toast('Chạm vào chỗ bạn đang đứng trên mô hình', 6000);
+  V.armPoint((p) => { if (!p) { toast('Không chạm trúng mô hình, bấm Chỉ đường và thử lại.'); return; } $('#toast').classList.add('hidden'); buildRoute(p); V.viewFrom('iso', routeBox()); });
+}
+function routeBox() {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const p of route.pts) for (let i = 0; i < 3; i++) { min[i] = Math.min(min[i], p[i]); max[i] = Math.max(max[i], p[i]); }
+  return { min, max };
+}
+
+// "Đi thử": camera đi dọc đường ở tầm mắt người
+let walk = null;
+function startWalk() {
+  if (!route) return;
+  const P = route.pts, up = V.up, uf = unitF();
+  const seg = []; let tot = 0;
+  for (let i = 1; i < P.length; i++) { const l = Math.hypot(...P[i].map((v, k) => v - P[i - 1][k])); seg.push(l); tot += l; }
+  const pointAt = (d) => {
+    d = Math.max(0, Math.min(d, tot));
+    for (let i = 0; i < seg.length; i++) { if (d <= seg[i] || i === seg.length - 1) { const t = seg[i] ? d / seg[i] : 0; return P[i].map((v, k) => v + (P[i + 1][k] - v) * Math.min(t, 1)); } d -= seg[i]; }
+    return P[P.length - 1];
+  };
+  const eye = 1.6 / uf, ahead = 4 / uf, speed = 4 / uf;
+  const dur = Math.min(Math.max(tot / speed, 4), 30) * 1000;
+  const t0 = performance.now();
+  walk = { stop: false };
+  const me = walk;
+  $('#rWalk').textContent = 'Dừng';
+  $('#rSteps').classList.add('hidden'); $('#rToggle').setAttribute('aria-expanded', 'false');
+  const step = (now) => {
+    if (me.stop || walk !== me) { $('#rWalk').textContent = 'Đi thử'; return; }
+    const k = Math.min(1, (now - t0) / dur), d = k * tot;
+    // camera bám theo phía sau, cao hơn đầu người một chút (nhìn rõ đường đi)
+    const here = pointAt(d), next = pointAt(Math.min(d + ahead, tot));
+    const dir = next.map((v, i) => v - here[i]); dir[up] = 0;
+    let dl = Math.hypot(...dir); if (dl < 1e-6) { dir.splice(0, 3, ...(walk.lastDir || [1, 0, 0])); dl = 1; } else walk.lastDir = dir.map(v => v / dl);
+    const back = 5 / uf, high = 3 / uf;
+    const pos = here.map((v, i) => v - (walk.lastDir || dir)[i] * back); pos[up] = here[up] + high;
+    const look = d + ahead >= tot && curBox ? curBox.min.map((v, i) => (v + curBox.max[i]) / 2) : [...next];
+    if (!(d + ahead >= tot && curBox)) look[up] = next[up] + eye * 0.3;
+    V.setCamera(pos, look);
+    if (k < 1) requestAnimationFrame(step); else { walk = null; $('#rWalk').textContent = 'Đi thử'; }
+  };
+  requestAnimationFrame(step);
+}
+function stopWalk() { if (walk) walk.stop = true; walk = null; $('#rWalk').textContent = 'Đi thử'; }
+
+// Mũi tên ở mép màn hình chỉ về SP khi SP nằm ngoài khung nhìn
+function edgeLoop() {
+  requestAnimationFrame(edgeLoop);
+  const el = $('#edgeArrow');
+  if (walk || !current || !curBox || !V?.project || $('#pdfView').classList.contains('hidden') === false) { el.classList.add('hidden'); return; }
+  const c = curBox.min.map((v, i) => (v + curBox.max[i]) / 2);
+  const pr = V.project(c);
+  const m = 46;
+  const inside = pr.front && pr.x > m && pr.x < pr.w - m && pr.y > m + 60 && pr.y < pr.h - m - 70;
+  if (inside) { el.classList.add('hidden'); return; }
+  let dx = pr.x - pr.w / 2, dy = pr.y - pr.h / 2;
+  if (!pr.front) { dx = -dx; dy = -dy; }
+  if (Math.abs(dx) < 1e-3 && Math.abs(dy) < 1e-3) dy = 1;
+  const hw = pr.w / 2 - m, hh = pr.h / 2 - m - 60;
+  const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
+  const x = pr.w / 2 + dx * k, y = pr.h / 2 + dy * k;
+  el.style.transform = `translate(${x - 26}px, ${y - 26}px)`;
+  el.querySelector('svg').style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+  el.classList.remove('hidden');
+}
+
 // ================= Hộp công cụ & điều hướng =================
 function toggleDock(open) {
   const d = $('#dock'); const o = open ?? !d.classList.contains('open');
@@ -626,6 +816,14 @@ function bind() {
   $('#tGhost').classList.toggle('on', S.ghost); $('#tGhost').setAttribute('aria-checked', String(S.ghost));
   $('#tGhost').onclick = () => { S.ghost = !S.ghost; save(); $('#tGhost').classList.toggle('on', S.ghost); $('#tGhost').setAttribute('aria-checked', String(S.ghost)); V?.setGhost(S.ghost); };
   $('#dockHead').onclick = () => toggleDock();
+  $('#btnRoute').onclick = startRoute;
+  $('#rWalk').onclick = () => walk ? stopWalk() : startWalk();
+  $('#rStart').onclick = startRoute;
+  $('#rClear').onclick = clearRoute;
+  $('#rToggle').onclick = () => { const o = $('#rSteps').classList.toggle('hidden'); $('#rToggle').setAttribute('aria-expanded', String(!o)); };
+  $('#edgeArrow').onclick = () => current && V.focus([current.id]);
+  $('#stage').addEventListener('pointerdown', () => { if (walk) stopWalk(); });
+  $('#apsStage').addEventListener('pointerdown', () => { if (walk) stopWalk(); });
   $('#navSeg').onclick = (e) => { const b = e.target.closest('button[data-nav]'); if (b) setNav(b.dataset.nav); };
   $('#tPivot').onclick = () => { if (!V?.armPivot) return; V.armPivot(); toggleDock(false); toast('Chạm vào điểm muốn làm tâm xoay', 2500); };
   for (const id of ['#cutH', '#cutA', '#cutB', '#cutHv', '#cutAv', '#cutBv']) $(id).addEventListener('input', () => {
@@ -705,7 +903,7 @@ function bind() {
 
 // ================= Khởi động =================
 async function start() {
-  bind(); renderFloors(); refreshApsState(); loadPdfs(); setNav(S.nav || 'orbit'); showCurrent();
+  bind(); renderFloors(); refreshApsState(); loadPdfs(); setNav(S.nav || 'orbit'); showCurrent(); edgeLoop();
   try {
     if (await APS.finishLoginIfNeeded()) {
       refreshApsState();
@@ -725,4 +923,4 @@ async function start() {
 start();
 
 // cho phép kiểm thử
-window.__x3d = { loadPack: (p, name) => { useThree(); V.loadPack(p); afterThreeLoad(name, p); closeSheet(); }, norm, spokenToCode, searchNames: (q) => searchNames(q), get V() { return V; }, S };
+window.__x3d = { buildRoute: (p) => buildRoute(p), get route() { return route; }, loadPack: (p, name) => { useThree(); V.loadPack(p); afterThreeLoad(name, p); closeSheet(); }, norm, spokenToCode, searchNames: (q) => searchNames(q), get V() { return V; }, S };

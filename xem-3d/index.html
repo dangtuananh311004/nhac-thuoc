@@ -11,7 +11,7 @@
 <title>Xem 3D · Tìm SP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261208c">
+<link rel="stylesheet" href="style.css?v=20261208d">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -36,6 +36,18 @@
   <div id="results" class="results hidden" role="listbox"></div>
 </header>
 
+<!-- Chỉ đường -->
+<div id="route" class="routecard hidden" role="region" aria-label="Chỉ đường">
+  <div class="rhead">
+    <span class="ric"><svg class="i"><use href="#i-route"/></svg></span>
+    <button class="rtx" id="rToggle" aria-expanded="false" aria-controls="rSteps"><b id="rTitle"></b><small id="rSub"></small></button>
+    <button class="ic sm" id="rClear" aria-label="Tắt chỉ đường"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <ol id="rSteps" class="rsteps hidden"></ol>
+  <div class="racts"><button class="chip blue" id="rWalk"><svg class="i"><use href="#i-walk"/></svg>Đi thử</button><button class="chip" id="rStart"><svg class="i"><use href="#i-pin"/></svg>Đổi chỗ đứng</button></div>
+</div>
+<button id="edgeArrow" class="edgearrow hidden" aria-label="SP nằm hướng này, chạm để bay tới"><svg class="i"><use href="#i-arrow"/></svg></button>
+
 <!-- Hộp công cụ: gom mọi tính năng, thu gọn khi không dùng -->
 <div id="dock" class="dock">
   <button id="dockHead" class="dhead" aria-expanded="false" aria-controls="dockBody">
@@ -50,6 +62,7 @@
       <div class="selacts">
         <button class="chip" id="btnSelFit" disabled><svg class="i"><use href="#i-target"/></svg>Bay tới</button>
         <button class="chip acc" id="drawBox"><svg class="i"><use href="#i-doc"/></svg><span id="drawBtnTx">Bản vẽ</span></button>
+        <button class="chip blue" id="btnRoute" disabled><svg class="i"><use href="#i-route"/></svg>Chỉ đường</button>
         <button class="chip" id="btnSelClear" disabled><svg class="i"><use href="#i-x"/></svg>Bỏ chọn</button>
       </div>
     </section>
@@ -216,9 +229,13 @@
   <symbol id="i-free" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.6" ry="8.5"/><path d="M3.5 12h17"/></symbol>
   <symbol id="i-pan" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></symbol>
   <symbol id="i-pivot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><path d="M5.6 5.6a9 9 0 0 1 3.1-2"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/><path d="m14 3 3 3-3 3"/></symbol>
+  <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="2"/><path d="m9 21 2.5-6.5L14 17v4M7.5 11.5 10 8l4 1.5 2 3.5M11.5 14.5 12.5 9"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
 </svg>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-<script type="module" src="app.js?v=20261208c"></script>
+<script type="module" src="app.js?v=20261208d"></script>
 </body>
 </html>
