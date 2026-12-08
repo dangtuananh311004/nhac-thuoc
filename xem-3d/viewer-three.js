@@ -27,7 +27,8 @@ export class ThreeViewer {
     this.batches = [];
     this.dirty = true;
 
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: (devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance' });
+    const rev = supportsClipControl();
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: (devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance', reversedDepthBuffer: rev, logarithmicDepthBuffer: !rev });
     this.maxDpr = Math.min(devicePixelRatio || 1, 1.75);
     r.setPixelRatio(this.maxDpr);
     r.setClearColor(0xe9edf1);
@@ -150,6 +151,7 @@ export class ThreeViewer {
   async loadDemo() { const g = buildDemo(); const p = await objectToPack(g, 'full'); disposeObject(g); this.loadPack(p); return p; }
 
   loadPack(pack) {
+    recenterPack(pack);
     this.clearSelection();
     for (const b of this.batches) { this.root.remove(b); b.dispose(); }
     this.batches = [];
@@ -557,6 +559,33 @@ export class ThreeViewer {
   }
 }
 
+// Toạ độ đỉnh của từng lưới được dời về quanh tâm của chính nó, phần dời cộng vào ma trận instance.
+// Tránh mất độ chính xác float32 trên GPU khi mô hình nằm ở toạ độ lớn (nguyên nhân hay gặp gây nháy).
+function recenterPack(P) {
+  if (P.centered) return;
+  const cs = P.geoms.map(g => {
+    const c = [(g.bmin[0] + g.bmax[0]) / 2, (g.bmin[1] + g.bmax[1]) / 2, (g.bmin[2] + g.bmax[2]) / 2];
+    const n = g.pos.length / 3;
+    for (let i = 0; i < n; i++) { g.pos[i * 3] -= c[0]; g.pos[i * 3 + 1] -= c[1]; g.pos[i * 3 + 2] -= c[2]; }
+    for (let k = 0; k < 3; k++) { g.bmin[k] -= c[k]; g.bmax[k] -= c[k]; }
+    return c;
+  });
+  const M = P.matrices;
+  for (let i = 0; i < P.instGeom.length; i++) {
+    const c = cs[P.instGeom[i]], o = i * 16;
+    // ma trận cột: t' = R·c + t
+    M[o + 12] += M[o] * c[0] + M[o + 4] * c[1] + M[o + 8] * c[2];
+    M[o + 13] += M[o + 1] * c[0] + M[o + 5] * c[1] + M[o + 9] * c[2];
+    M[o + 14] += M[o + 2] * c[0] + M[o + 6] * c[1] + M[o + 10] * c[2];
+  }
+  P.centered = true;
+}
+
+function supportsClipControl() {
+  try { const c = document.createElement('canvas'); const gl = c.getContext('webgl2'); const ok = !!gl?.getExtension('EXT_clip_control'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return ok; }
+  catch (e) { return false; }
+}
+
 // ================= Chuyển cảnh three.js → "pack" gọn =================
 export const QUALITY = {
   full: { flat: false, err: 0, label: 'Đầy đủ' },
@@ -617,6 +646,7 @@ async function objectToPack(root, qName = 'vua') {
 
   // Dời gốc toạ độ theo phương ngang về giữa mô hình (toạ độ Navisworks thường rất lớn → rung hình)
   const matrices = new Float64Array(mats);
+  recenterPack({ geoms, instGeom, matrices });   // làm trên số double trước khi đổi sang float32
   const b = new THREE.Box3(), t = new THREE.Box3(), m4 = new THREE.Matrix4();
   for (let i = 0; i < instGeom.length; i++) {
     const g = geoms[instGeom[i]];
@@ -639,7 +669,7 @@ async function objectToPack(root, qName = 'vua') {
   }
 
   return {
-    v: 2, flat: !!q.flat, quality: qName, names, parent: Int32Array.from(parent), geoms,
+    v: 2, centered: true, flat: !!q.flat, quality: qName, names, parent: Int32Array.from(parent), geoms,
     instGeom: Uint32Array.from(instGeom), instNode: Uint32Array.from(instNode),
     matrices: Float32Array.from(matrices), colors: Float32Array.from(cols), offset: off,
     small: Uint32Array.from(small),

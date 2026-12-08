@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261208e';
-import * as APS from './viewer-aps.js?v=20261208e';
+import { ThreeViewer } from './viewer-three.js?v=20261208f';
+import * as APS from './viewer-aps.js?v=20261208f';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -145,7 +145,7 @@ function afterThreeLoad(name, pack) {
   S.mode = 'three'; S.modelKey = name; save();
   afterLoad(name);
   const st = pack.stats || {};
-  const k = (x) => x >= 1e6 ? (x / 1e6).toFixed(1).replace('.', ',') + ' triệu' : Math.round(x / 1000).toLocaleString('vi-VN') + ' nghìn';
+  const k = (x) => x >= 1e6 ? (x / 1e6).toFixed(1).replace('.', ',') + ' triệu' : x >= 1000 ? Math.round(x / 1000).toLocaleString('vi-VN') + ' nghìn' : String(Math.round(x));
   const red = st.trisIn > st.tris * 1.05 ? ` · giảm ${k(st.trisIn)} → ${k(st.tris)} tam giác` : (st.tris >= 1000 ? ` · ${k(st.tris)} tam giác` : '');
   toast(`Đã mở ${name} · ${names.length.toLocaleString('vi-VN')} đối tượng${red}`, 5000);
   $('#curModel').textContent = name + (pack.quality ? ' (' + ({ full: 'đầy đủ', vua: 'vừa', nhe: 'nhẹ' }[pack.quality] || '') + ')' : '');
