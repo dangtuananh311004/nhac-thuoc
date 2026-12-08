@@ -111,7 +111,9 @@ export async function getToken() {
 
 async function api(path, opt = {}) {
   const t = await getToken();
-  const r = await fetch(API + path, { ...opt, headers: { Authorization: 'Bearer ' + t.access, ...(opt.headers || {}) } });
+  let r;
+  try { r = await fetch(API + path, { ...opt, headers: { Authorization: 'Bearer ' + t.access, ...(opt.headers || {}) } }); }
+  catch (e) { const x = new Error('Không gọi được Autodesk ở bước ' + path.split('?')[0].split('/').slice(1, 3).join('/') + ' (trình duyệt chặn hoặc mạng lỗi).'); x.detail = e.message; throw x; }
   if (!r.ok && !(opt.ok409 && r.status === 409)) {
     const txt = await r.text().catch(() => '');
     const e = new Error(r.status === 401 || r.status === 403
@@ -136,7 +138,9 @@ export async function uploadAndTranslate(file, onStep) {
   const size = Math.ceil(file.size / parts);
   for (let i = 0; i < parts; i++) {
     onStep(`Đang tải file lên (${i + 1}/${parts})…`, 5 + Math.round(40 * i / parts));
-    const r = await fetch(s.urls[i], { method: 'PUT', body: file.slice(i * size, (i + 1) * size) });
+    let r;
+    try { r = await fetch(s.urls[i], { method: 'PUT', body: file.slice(i * size, (i + 1) * size) }); }
+    catch (e) { const x = new Error('Tải file lên kho Autodesk bị chặn (bước S3 upload).'); x.detail = e.message; throw x; }
     if (!r.ok) throw new Error('Tải file lên bị lỗi ' + r.status);
   }
   const fin = await (await api(`/oss/v2/buckets/${bucket}/objects/${objectKey}/signeds3upload`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uploadKey: s.uploadKey }) })).json();

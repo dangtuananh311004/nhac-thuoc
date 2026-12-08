@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261208a';
-import * as APS from './viewer-aps.js?v=20261208a';
+import { ThreeViewer } from './viewer-three.js?v=20261208b';
+import * as APS from './viewer-aps.js?v=20261208b';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
