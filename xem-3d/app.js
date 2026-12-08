@@ -8,7 +8,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt
 // ================= Lưu trữ =================
 const SK = 'x3d.settings';
 const S = Object.assign({
-  mode: 'three', quality: 'vua', apsClient: '', apsUrn: '', ghost: true, flip: false,
+  mode: 'three', quality: 'vua', apsClient: '', apsSecret: '', apsUrn: '', ghost: true, flip: false,
   floors: [{ code: 'SCD' }, { code: 'CD' }, { code: 'WSP' }, { code: 'MD' }],
   modelKey: '',
 }, JSON.parse(localStorage.getItem(SK) || '{}'));
@@ -159,8 +159,30 @@ async function openDemo() {
   toast('Mô hình mẫu: thử tìm “WSP-T-104” hoặc bấm SCD, CD, WSP, MD');
 }
 
+// Lỗi Autodesk: hiện rõ trong bảng (không chỉ thông báo nháy)
+function apsError(e) {
+  console.error(e);
+  const box = $('#apsErr');
+  box.innerHTML = `<b>${esc(e.message)}</b>` + (e.detail ? `<small>Chi tiết: ${esc(e.detail)}</small>` : '');
+  box.classList.remove('hidden');
+  toast(e.message, 7000);
+}
+function apsErrClear() { $('#apsErr').classList.add('hidden'); }
+
+async function apsLogin() {
+  S.apsClient = $('#apsClient').value.trim(); S.apsSecret = $('#apsSecret').value.trim(); save();
+  if (!S.apsClient) { apsError(new Error('Nhập Client ID trước.')); return false; }
+  apsErrClear();
+  if (S.apsSecret) {
+    busy('Đang đăng nhập Autodesk…');
+    try { await APS.loginWithSecret(S.apsClient, S.apsSecret); busy(false); refreshApsState(); toast('Đã đăng nhập Autodesk.'); return true; }
+    catch (e) { busy(false); apsError(e); return false; }
+  }
+  await APS.startLogin(S.apsClient); // chuyển sang trang Autodesk
+  return false;
+}
+
 async function openUrn(urn) {
-  if (!S.apsClient) { toast('Nhập Client ID trước.'); return; }
   busy('Đang mở mô hình Autodesk…');
   try {
     await useAps();
@@ -169,19 +191,26 @@ async function openUrn(urn) {
     $('#apsUrn').value = urn;
     afterLoad('Autodesk: ' + (names[0]?.name || urn.slice(0, 16) + '…'));
     toast(`Đã mở mô hình · ${names.length.toLocaleString('vi-VN')} đối tượng`);
-  } catch (e) { toast(e.message, 7000); console.error(e); }
+  } catch (e) { busy(false); apsError(e); openSheet('model'); return; }
   busy(false);
 }
 
 async function uploadNwd(file) {
-  if (!S.apsClient) { toast('Nhập Client ID và đăng nhập Autodesk trước.'); openSheet('model'); return; }
-  if (!APS.isLoggedIn()) { toast('Hãy đăng nhập Autodesk trước.'); return; }
+  S.apsClient = $('#apsClient').value.trim() || S.apsClient; save();
+  if (!S.apsClient) { openSheet('model'); apsError(new Error('Nhập Client ID trước, rồi chọn lại file .nwd.')); return; }
+  if (!APS.isLoggedIn()) {
+    // giữ file lại, đăng nhập xong sẽ tự tải lên
+    await kvSet('pendingNwd', { name: file.name, blob: file }).catch(() => {});
+    toast('Cần đăng nhập Autodesk trước, đang chuyển…');
+    if (!(await apsLogin())) return;
+  }
   closeSheet();
   try {
     const urn = await APS.uploadAndTranslate(file, (t, p) => busy(t, p));
+    kvSet('pendingNwd', null).catch(() => {});
     busy(false);
     await openUrn(urn);
-  } catch (e) { busy(false); toast(e.message, 7000); console.error(e); }
+  } catch (e) { busy(false); openSheet('model'); apsError(e); }
 }
 
 // ================= Tìm SP =================
@@ -588,11 +617,11 @@ function bind() {
   $('#copyRedir').onclick = () => navigator.clipboard?.writeText(APS.redirectUri()).then(() => toast('Đã sao chép.'));
   $('#apsClient').value = S.apsClient; $('#apsUrn').value = S.apsUrn;
   $('#apsClient').onchange = () => { S.apsClient = $('#apsClient').value.trim(); save(); };
+  $('#apsSecret').value = S.apsSecret;
+  $('#apsSecret').onchange = () => { S.apsSecret = $('#apsSecret').value.trim(); save(); };
   $('#btnApsLogin').onclick = () => {
     if (APS.isLoggedIn()) { APS.logout(); refreshApsState(); return; }
-    S.apsClient = $('#apsClient').value.trim(); save();
-    if (!S.apsClient) { toast('Nhập Client ID trước.'); return; }
-    APS.startLogin(S.apsClient);
+    apsLogin();
   };
   $('#fileNwd').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadNwd(f); };
   $('#btnOpenUrn').onclick = () => { const u = $('#apsUrn').value.trim(); if (u) { closeSheet(); openUrn(u); } };
@@ -651,8 +680,13 @@ function bind() {
 async function start() {
   bind(); renderFloors(); refreshApsState(); loadPdfs();
   try {
-    if (await APS.finishLoginIfNeeded()) { refreshApsState(); toast('Đã đăng nhập Autodesk. Giờ chọn file .nwd để tải lên.'); openSheet('model'); }
-  } catch (e) { toast(e.message, 6000); }
+    if (await APS.finishLoginIfNeeded()) {
+      refreshApsState();
+      const p = await kvGet('pendingNwd').catch(() => null);
+      if (p?.blob) { toast('Đã đăng nhập Autodesk. Đang tải ' + p.name + ' lên…'); uploadNwd(new File([p.blob], p.name)); return; }
+      toast('Đã đăng nhập Autodesk. Giờ chọn file .nwd để tải lên.'); openSheet('model');
+    }
+  } catch (e) { refreshApsState(); openSheet('model'); apsError(e); }
   if (S.mode === 'aps' && S.apsUrn && APS.isLoggedIn()) { openUrn(S.apsUrn); return; }
   if (S.modelKey === 'demo') { openDemo(); return; }
   if (await openSavedPack()) return;

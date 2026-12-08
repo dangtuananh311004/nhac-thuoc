@@ -105,11 +105,14 @@
           <li>Ô Callback URL dán: <code id="redir"></code> <button class="lnk" id="copyRedir">Sao chép</button></li>
           <li>Bật API <b>Data Management</b> và <b>Model Derivative</b>, rồi dán Client ID vào dưới.</li>
         </ol>
-        <label class="fld">Client ID<input id="apsClient" placeholder="Client ID của app APS"></label>
+        <label class="fld">Client ID<input id="apsClient" placeholder="Client ID của app APS" autocomplete="off" spellcheck="false"></label>
+        <label class="fld">Client Secret <i>(chỉ khi app có Secret)</i><input id="apsSecret" type="password" placeholder="Để trống nếu app loại Single-Page" autocomplete="off" spellcheck="false"></label>
+        <p class="hint sm">Có Client Secret thì đăng nhập ngay, không cần Callback URL. Secret chỉ lưu trong trình duyệt của máy này.</p>
         <div class="row">
           <button class="btn" id="btnApsLogin">Đăng nhập Autodesk</button>
           <span id="apsState" class="st"></span>
         </div>
+        <div id="apsErr" class="err hidden" role="alert"></div>
         <label class="btn pri" id="lblNwd"><input type="file" id="fileNwd" hidden>Tải file .nwd lên và mở</label>
         <label class="fld">Hoặc mở URN đã có<input id="apsUrn" placeholder="URN mô hình"></label>
         <button class="btn" id="btnOpenUrn">Mở URN</button>

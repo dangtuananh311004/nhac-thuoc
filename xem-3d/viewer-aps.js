@@ -1,5 +1,5 @@
 // Trình xem Autodesk (APS Viewer): mở thẳng file Navisworks .nwd giống viewer.autodesk.com.
-// Đăng nhập bằng tài khoản Autodesk (OAuth PKCE, chỉ cần Client ID, không cần secret).
+// Đăng nhập bằng tài khoản Autodesk (PKCE chỉ cần Client ID) hoặc bằng Client ID + Client Secret.
 // Trục đứng (cao độ) của mô hình Navisworks là Z.
 
 const API = 'https://developer.api.autodesk.com';
@@ -11,41 +11,87 @@ const TK = 'x3d.aps.token';
 export const redirectUri = () => location.origin + location.pathname;
 
 // ---------- Đăng nhập ----------
+// Hai cách:
+//  1) App loại "Desktop, Mobile, Single-Page App": chỉ cần Client ID, đăng nhập qua trang Autodesk (PKCE).
+//  2) App loại "Traditional Web App" / "Server-to-Server": nhập thêm Client Secret, không cần chuyển trang.
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const rnd = (n) => { const c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'; const a = crypto.getRandomValues(new Uint8Array(n)); return [...a].map(x => c[x % c.length]).join(''); };
+const PK = 'x3d.pkce';
 
-export async function startLogin(clientId) {
-  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+export async function startLogin(clientId, secret) {
+  const verifier = rnd(64);
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  const state = b64url(crypto.getRandomValues(new Uint8Array(12)));
-  sessionStorage.setItem('x3d.pkce', JSON.stringify({ verifier, state, clientId }));
+  const state = rnd(16);
+  localStorage.setItem(PK, JSON.stringify({ verifier, state, clientId, secret: secret || '' }));
   const u = new URL(API + '/authentication/v2/authorize');
-  u.search = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri(), scope: SCOPES, code_challenge: challenge, code_challenge_method: 'S256', state }).toString();
+  u.search = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri(), scope: SCOPES, nonce: rnd(16), code_challenge: challenge, code_challenge_method: 'S256', state }).toString();
   location.href = u.toString();
 }
 
-// Gọi khi trang mở lại với ?code=... sau khi đăng nhập
+// Gọi khi trang mở lại sau trang đăng nhập Autodesk (?code=... hoặc ?error=...)
 export async function finishLoginIfNeeded() {
   const q = new URLSearchParams(location.search);
-  const code = q.get('code');
-  if (!code) return false;
-  const saved = JSON.parse(sessionStorage.getItem('x3d.pkce') || 'null');
+  const code = q.get('code'), err = q.get('error');
+  if (!code && !err) return false;
   history.replaceState(null, '', redirectUri());
-  if (!saved || saved.state !== q.get('state')) throw new Error('Phiên đăng nhập không khớp, hãy thử lại.');
-  sessionStorage.removeItem('x3d.pkce');
-  const tok = await tokenRequest({ grant_type: 'authorization_code', code, client_id: saved.clientId, code_verifier: saved.verifier, redirect_uri: redirectUri() });
-  saveToken(tok, saved.clientId);
+  const saved = JSON.parse(localStorage.getItem(PK) || 'null');
+  localStorage.removeItem(PK);
+  if (err) throw explain(err + ': ' + (q.get('error_description') || ''));
+  if (!saved || (q.get('state') && saved.state !== q.get('state'))) throw new Error('Phiên đăng nhập không khớp (có thể do mở ở tab khác). Bấm Đăng nhập Autodesk lần nữa.');
+  const tok = await tokenRequest({ grant_type: 'authorization_code', code, code_verifier: saved.verifier, redirect_uri: redirectUri() }, saved.clientId, saved.secret);
+  saveToken(tok, saved.clientId, saved.secret);
   return true;
 }
 
-async function tokenRequest(params) {
-  const r = await fetch(API + '/authentication/v2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams(params) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error('Đăng nhập Autodesk lỗi: ' + (j.error_description || j.developerMessage || r.status));
-  return j;
+// Đăng nhập không cần chuyển trang (cần Client Secret)
+export async function loginWithSecret(clientId, secret) {
+  const tok = await tokenRequest({ grant_type: 'client_credentials', scope: SCOPES }, clientId, secret);
+  saveToken(tok, clientId, secret, true);
 }
 
-function saveToken(t, clientId) {
-  localStorage.setItem(TK, JSON.stringify({ access: t.access_token, refresh: t.refresh_token, exp: Date.now() + (t.expires_in - 60) * 1000, clientId }));
+// Đổi lỗi kỹ thuật của Autodesk sang lời giải thích dễ hiểu
+function explain(raw) {
+  const t = String(raw || '').toLowerCase();
+  let hint = '';
+  if (t.includes('redirect') || t.includes('callback')) hint = 'Callback URL trong app APS chưa khớp. Hãy dán đúng: ' + redirectUri();
+  else if (t.includes('invalid_client') || t.includes('client authentication') || t.includes('unauthorized_client') || t.includes('client_secret')) hint = 'App APS của bạn là loại cần Client Secret. Hãy dán Client Secret vào ô bên dưới Client ID rồi thử lại.';
+  else if (t.includes('scope')) hint = 'App APS chưa bật đủ API. Bật Data Management và Model Derivative cho app.';
+  else if (t.includes('access_denied')) hint = 'Bạn đã bấm từ chối ở trang Autodesk. Thử lại và bấm Allow.';
+  else if (t.includes('failed to fetch') || t.includes('networkerror') || t.includes('load failed')) hint = 'Không kết nối được tới Autodesk (mạng chặn hoặc trình duyệt chặn). Thử mạng khác hoặc trình duyệt khác.';
+  else if (t.includes('pkce') || t.includes('code_verifier') || t.includes('code_challenge')) hint = 'App APS không phải loại Single-Page App. Tạo app loại "Desktop, Mobile, Single-Page App", hoặc dán Client Secret.';
+  const e = new Error(hint || 'Đăng nhập Autodesk lỗi.');
+  e.detail = String(raw || '').slice(0, 400);
+  return e;
+}
+
+async function tokenRequest(params, clientId, secret) {
+  const tries = [];
+  const body = new URLSearchParams(params);
+  if (secret) {
+    // cách 1: Basic auth; cách 2: gửi secret trong body
+    tries.push({ headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: 'Basic ' + btoa(clientId + ':' + secret) }, body: body.toString() });
+    const b2 = new URLSearchParams(params); b2.set('client_id', clientId); b2.set('client_secret', secret);
+    tries.push({ headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: b2.toString() });
+  } else {
+    body.set('client_id', clientId);
+    tries.push({ headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() });
+  }
+  let last;
+  for (const t of tries) {
+    try {
+      const r = await fetch(API + '/authentication/v2/token', { method: 'POST', ...t });
+      const txt = await r.text();
+      if (r.ok) return JSON.parse(txt);
+      let j = {}; try { j = JSON.parse(txt); } catch (e) {}
+      last = explain((j.error || r.status) + ': ' + (j.error_description || j.developerMessage || txt));
+    } catch (e) { last = explain(e.message); }
+  }
+  if (secret && /invalid_client|client authentication/i.test(last.detail || '')) last.message = 'Client ID hoặc Client Secret chưa đúng. Chép lại cả hai từ trang app APS (không thừa dấu cách).';
+  throw last;
+}
+
+function saveToken(t, clientId, secret, twoLegged) {
+  localStorage.setItem(TK, JSON.stringify({ access: t.access_token, refresh: t.refresh_token, exp: Date.now() + (t.expires_in - 60) * 1000, clientId, secret: secret || '', twoLegged: !!twoLegged }));
 }
 
 export function isLoggedIn() { return !!localStorage.getItem(TK); }
@@ -55,10 +101,10 @@ export async function getToken() {
   const t = JSON.parse(localStorage.getItem(TK) || 'null');
   if (!t) throw new Error('Chưa đăng nhập Autodesk.');
   if (Date.now() < t.exp) return t;
-  if (!t.refresh) { logout(); throw new Error('Phiên Autodesk đã hết hạn, hãy đăng nhập lại.'); }
   try {
-    const n = await tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: t.clientId, scope: SCOPES });
-    saveToken(n, t.clientId);
+    if (t.twoLegged) await loginWithSecret(t.clientId, t.secret);
+    else if (t.refresh) saveToken(await tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh, scope: SCOPES }, t.clientId, t.secret), t.clientId, t.secret);
+    else throw new Error();
     return JSON.parse(localStorage.getItem(TK));
   } catch (e) { logout(); throw new Error('Phiên Autodesk đã hết hạn, hãy đăng nhập lại.'); }
 }
@@ -68,7 +114,11 @@ async function api(path, opt = {}) {
   const r = await fetch(API + path, { ...opt, headers: { Authorization: 'Bearer ' + t.access, ...(opt.headers || {}) } });
   if (!r.ok && !(opt.ok409 && r.status === 409)) {
     const txt = await r.text().catch(() => '');
-    throw new Error(`Autodesk báo lỗi ${r.status}: ${txt.slice(0, 200)}`);
+    const e = new Error(r.status === 401 || r.status === 403
+      ? `Autodesk từ chối (${r.status}). Kiểm tra app APS đã bật Data Management và Model Derivative.`
+      : `Autodesk báo lỗi ${r.status}.`);
+    e.detail = path.split('?')[0] + ' → ' + txt.slice(0, 300);
+    throw e;
   }
   return r;
 }

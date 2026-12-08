@@ -173,3 +173,8 @@ code{font-size:12px;background:#eef1f4;padding:2px 5px;border-radius:5px;word-br
 .qual small{font-size:11.5px;color:var(--mut);line-height:1.25}
 .qual input:checked+span{border-color:var(--acc);background:var(--acc2);box-shadow:inset 0 0 0 1px var(--acc)}
 .qual input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+.err{margin-top:10px;background:#fdecea;border:1px solid #f5c2bc;color:#8a1c12;border-radius:10px;padding:10px 12px;font-size:13.5px;-webkit-user-select:text;user-select:text}
+.err b{display:block;font-weight:600}
+.err small{display:block;margin-top:4px;color:#a04a40;word-break:break-word;font-size:12px}
+.hint.sm{font-size:12.5px;margin:4px 0 0}
+.fld i{font-style:normal;color:var(--mut);font-size:12px}
