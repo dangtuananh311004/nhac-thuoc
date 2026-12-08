@@ -31,7 +31,7 @@ export class ThreeViewer {
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: (devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance', reversedDepthBuffer: rev, logarithmicDepthBuffer: !rev });
     this.maxDpr = Math.min(devicePixelRatio || 1, 1.75);
     r.setPixelRatio(this.maxDpr);
-    r.setClearColor(0xe9edf1);
+    r.setClearColor(0xe4e9ef);
     container.appendChild(r.domElement);
     r.domElement.style.display = 'block';
     r.domElement.style.touchAction = 'none';
@@ -49,9 +49,12 @@ export class ThreeViewer {
     this.controls.addEventListener('start', () => this._moveStart());
     this.controls.addEventListener('end', () => this._moveEnd());
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.4));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(1, 2, 1.5); this.scene.add(sun);
-    const sun2 = new THREE.DirectionalLight(0xffffff, 0.6); sun2.position.set(-1.5, 0.5, -1); this.scene.add(sun2);
+    // Ánh sáng cân đối: trời sáng dịu + 1 nắng chính chéo + 1 đèn phụ ngược, mặt trên/bên/dưới khác sắc rõ
+    r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0;
+    this.scene.add(new THREE.HemisphereLight(0xf4f7fb, 0x5d6672, 1.55));
+    const sun = new THREE.DirectionalLight(0xfff6ea, 2.1); sun.position.set(1.2, 2.2, 0.8); this.scene.add(sun);
+    const sun2 = new THREE.DirectionalLight(0xdfe8ff, 0.75); sun2.position.set(-1.4, 0.6, -1.1); this.scene.add(sun2);
+    this.colorMode = 'type'; this.colorBands = null;
 
     this.root = new THREE.Group();
     this.scene.add(this.root);
@@ -162,6 +165,7 @@ export class ThreeViewer {
     const P = pack;
     const nI = P.instGeom.length;
     this._loc = new Array(nI);
+    this._cols = computeColors(P, this.colorMode, this.colorBands, this.root);
 
     // dựng từng nhóm: đục và trong suốt
     const groups = [[], []];
@@ -181,7 +185,7 @@ export class ThreeViewer {
       for (const i of ids) {
         const k = bm.addInstance(used.get(P.instGeom[i]));
         m4.fromArray(P.matrices, i * 16); bm.setMatrixAt(k, m4);
-        c4.fromArray(P.colors, i * 4); bm.setColorAt(k, c4);
+        c4.fromArray(this._cols, i * 4); bm.setColorAt(k, c4);
         this._loc[i] = [bm, k];
       }
       bm.userData.inst = ids;
@@ -203,6 +207,16 @@ export class ThreeViewer {
     this.root.updateMatrixWorld(true);
     this._wbox = null;
     this.home(true);
+  }
+
+  // mode: 'type' (theo loại vật), 'floor' (theo sàn, bands=[{bottom,top}] theo trục up), 'orig' (màu gốc đã cân sáng)
+  setColorMode(mode, bands) {
+    this.colorMode = mode; this.colorBands = bands || null;
+    if (!this.pack) return;
+    this.root.updateMatrixWorld(true);
+    this._cols = computeColors(this.pack, mode, this.colorBands, this.root);
+    this._paint(); this.invalidate();
+    return this._cols.legend || [];
   }
 
   // ---------- tên / cây đối tượng ----------
@@ -325,7 +339,7 @@ export class ThreeViewer {
         const isSel = !!(this.sel && this.sel.has(i));
         // SP đang chọn được vẽ riêng bằng khối cam đục ở dưới, nên ẩn bản trong batch
         bm.setVisibleAt(k, !isSel && !(this._smallHidden && this._isSmall?.has(i)));
-        c.fromArray(P.colors, i * 4); if (ghosting) c.w = Math.min(c.w, GHOST_A);
+        c.fromArray(this._cols, i * 4); if (ghosting) c.w = Math.min(c.w, GHOST_A);
         bm.setColorAt(k, c);
       }
     }
@@ -675,6 +689,90 @@ async function objectToPack(root, qName = 'vua') {
     small: Uint32Array.from(small),
     stats: { instances: instGeom.length, geoms: geoms.length, tris: geoms.reduce((a, g) => a + g.idx.length / 3, 0), trisIn: S.trisIn, trisOut: S.trisOut, dropped: S.dropped },
   };
+}
+
+// ---------- tô màu ----------
+// Loại vật nhận theo tên (và tên các nhóm cha) — tiếng Anh lẫn tiếng Việt không dấu.
+const CATS = [
+  ['valve',  0xd2463c, /\b(valve|van|damper)\b/],
+  ['rail',   0xe8c547, /(handrail|hand rail|guardrail|guard rail|railing|lan can|tay vin|toe ?plate|kickplate)/],
+  ['stair',  0xc0783e, /(stair|cau thang|thang bo|thang day|thang leo|ladder|step|bac thang)/],
+  ['tray',   0xe49b2d, /(cable|tray|trunking|conduit|electric|\bcap\b|mang cap|thang cap|busbar|\bdien\b)/],
+  ['duct',   0x7fb2df, /(duct|hvac|ong gio|\bair\b|\bfan\b|louver)/],
+  ['pipe',   0x2f9c8b, /(pipe|piping|\bong\b|elbow|flange|\btee\b|reducer|nozzle|coupling|spool|\bline\b)/],
+  ['equip',  0x2c62b8, /(equip|thiet bi|machine|\bmay\b|pump|\bbom\b|motor|tank|\bbon\b|vessel|silo|hopper|conveyor|bang tai|mixer|filter|cyclone|boiler|compressor|skid|\bsp\b|panel|tu dien)/],
+  ['steel',  0x63809c, /(beam|column|\bcot\b|\bdam\b|brace|bracing|truss|girder|purlin|xa go|rafter|strut|frame|khung|angle|channel|\b(hea|heb|hem|ipe|ub|uc|upn|upe|chs|shs|rhs|pfc)\s?\d|\b[hlwci]\s?\d{2,3}\s?x)/],
+  ['grate',  0xb9b2a5, /(grating|grate|deck|floor|slab|\bsan\b|plate|checker|platform|walkway|san thao tac)/],
+  ['conc',   0xa7a39d, /(concrete|be tong|wall|tuong|foundation|\bmong\b|pedestal|footing|\bpile\b|plinth)/],
+  ['steel',  0x63809c, /(steel|thep|structur|ket cau|\bkc\b)/],
+];
+// bảng màu dịu cho nhóm không đoán được loại (khác nhau theo nhóm cha)
+const CAT_VI = { valve: 'Van', rail: 'Lan can', stair: 'Cầu thang', tray: 'Máng cáp/điện', duct: 'Ống gió', pipe: 'Ống', equip: 'Thiết bị', steel: 'Kết cấu thép', grate: 'Sàn/grating', conc: 'Bê tông/tường' };
+const SOFT = [0x8ea4b8, 0xa9b48f, 0xb79f8a, 0x9a93b8, 0x86aeab, 0xc1a37a, 0x9db0c9, 0xb39aa8, 0x92a88f, 0xa7a7b4];
+const FLOOR_COL = [0x5b86b4, 0xe0955a, 0x63a86b, 0xa586bf, 0xcfae4a, 0x55adb9];
+const plain = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[_\-./]+/g, ' ');
+const hashStr = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return h >>> 0; };
+
+export function computeColors(P, mode, bands, root) {
+  const n = P.instGeom.length, out = new Float32Array(n * 4), c = new THREE.Color();
+  // màu gốc đã cân: giữ sắc, kéo độ sáng về khoảng dễ nhìn (trắng loá / đen đặc đều khó nhìn)
+  const balanced = (i) => {
+    c.setRGB(P.colors[i * 4], P.colors[i * 4 + 1], P.colors[i * 4 + 2]);
+    const hsl = {}; c.getHSL(hsl);
+    c.setHSL(hsl.h, Math.min(hsl.s, 0.75), Math.min(0.72, Math.max(0.3, hsl.l)));
+  };
+  if (mode === 'floor' && bands && bands.length) {
+    const t = new THREE.Box3(), m = new THREE.Matrix4(), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const g = P.geoms[P.instGeom[i]];
+      t.min.fromArray(g.bmin); t.max.fromArray(g.bmax);
+      t.applyMatrix4(m.fromArray(P.matrices, i * 16).premultiply(root.matrixWorld)); t.getCenter(v);
+      const band = (y) => bands.findIndex(b => b && b.bottom != null && b.top != null && y >= b.bottom && y < b.top);
+      const lo = t.min.getComponent(UP), hi = t.max.getComponent(UP), e = (hi - lo) * 0.1;
+      const fi = band(v.getComponent(UP));
+      // vật xuyên nhiều sàn (cột, ống đứng) để xám trung tính cho khỏi lẫn
+      if (fi >= 0 && band(lo + e) !== band(hi - e)) c.setHex(0xa3aab3);
+      else if (fi >= 0) c.setHex(FLOOR_COL[fi % FLOOR_COL.length]); else c.setHex(0xa3aab3);
+      out.set([c.r, c.g, c.b, P.colors[i * 4 + 3]], i * 4);
+    }
+    out.legend = bands.map((b, i) => ({ label: b.code || ('Sàn ' + (i + 1)), hex: FLOOR_COL[i % FLOOR_COL.length] }));
+    return out;
+  }
+  if (mode !== 'type') { for (let i = 0; i < n; i++) { balanced(i); out.set([c.r, c.g, c.b, P.colors[i * 4 + 3]], i * 4); } return out; }
+  // theo loại: đi từ nút lên tối đa 5 cấp cha, nút gần nhất có tên khớp sẽ quyết định
+  const memo = new Map();
+  const catOf = (nd) => {
+    if (memo.has(nd)) return memo.get(nd);
+    let x = nd, depth = 0, res = null;
+    while (x >= 0 && depth < 6 && !res) {
+      const nm = P.names[x];
+      if (nm) { const t = ' ' + plain(nm) + ' '; for (const k of CATS) if (k[2].test(t)) { res = k; break; } }
+      x = P.parent[x]; depth++;
+    }
+    memo.set(nd, res);
+    return res;
+  };
+  const groupKey = (nd) => {   // nhóm cha cấp 2 dưới gốc — thường là layer / hệ thống trong Navisworks
+    const chain = []; let x = nd;
+    while (x >= 0) { chain.push(x); x = P.parent[x]; }
+    const pick = chain[Math.max(0, chain.length - 3)];
+    return P.names[pick] || '';
+  };
+  const used = new Map();
+  for (let i = 0; i < n; i++) {
+    const nd = P.instNode[i], k = catOf(nd);
+    if (k) used.set(k[0], (used.get(k[0]) || 0) + 1);
+    if (k) c.setHex(k[1]);
+    else {
+      // không đoán được: giữ màu gốc nếu có sắc rõ, còn xám/trắng thì tô dịu theo nhóm
+      balanced(i); const hsl = {}; c.getHSL(hsl);
+      if (hsl.s < 0.18) c.setHex(SOFT[hashStr(groupKey(nd)) % SOFT.length]);
+    }
+    out.set([c.r, c.g, c.b, P.colors[i * 4 + 3]], i * 4);
+  }
+  out.legend = [...used.entries()].sort((a, b) => b[1] - a[1])
+    .map(([k]) => ({ label: CAT_VI[k], hex: CATS.find(x => x[0] === k)[1] }));
+  return out;
 }
 
 // Lấy lưới của một mesh: gộp đỉnh trùng, (tuỳ chất lượng) bỏ normal và giản lược.

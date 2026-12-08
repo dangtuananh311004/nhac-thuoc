@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261208f';
-import * as APS from './viewer-aps.js?v=20261208f';
+import { ThreeViewer } from './viewer-three.js?v=20261208g';
+import * as APS from './viewer-aps.js?v=20261208g';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -8,7 +8,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt
 // ================= Lưu trữ =================
 const SK = 'x3d.settings';
 const S = Object.assign({
-  mode: 'three', quality: 'vua', apsClient: '', apsSecret: '', apsUrn: '', ghost: true, flip: false,
+  mode: 'three', quality: 'vua', apsClient: '', apsSecret: '', apsUrn: '', ghost: true, flip: false, color: 'type',
   floors: [{ code: 'SCD' }, { code: 'CD' }, { code: 'WSP' }, { code: 'MD' }],
   modelKey: '',
 }, JSON.parse(localStorage.getItem(SK) || '{}'));
@@ -106,6 +106,7 @@ function afterLoad(label) {
   setupSectionRanges();
   updateElRange();
   if (S.floors.some(f => f.bottom == null)) autoFloors(true);
+  applyColor();
 }
 
 async function openThreeFile(file) {
@@ -468,6 +469,7 @@ function renderFloorRows() {
       <div class="acts"><button class="btn" data-act="bot">Đáy = vật chọn</button><button class="btn" data-act="top">Đỉnh = vật chọn</button></div>
     </div>`).join('');
   renderFloors();
+  if (S.color === 'floor' && V?.pack) applyColor();
 }
 
 // ================= Bản vẽ PDF =================
@@ -774,6 +776,19 @@ function toggleDock(open) {
   $('#dockHead').setAttribute('aria-expanded', String(o));
 }
 const NAV_LABEL = { orbit: 'Orbit', free: 'Xoay tự do', pan: 'Kéo' };
+// Tô màu mô hình: theo loại vật / theo sàn / màu gốc (đã cân sáng)
+function applyColor(m) {
+  if (m) { S.color = m; save(); }
+  m = S.color || 'type';
+  $$('#colorSeg button').forEach(b => { b.classList.toggle('on', b.dataset.col === m); b.setAttribute('aria-checked', String(b.dataset.col === m)); });
+  const sec = $('#colorSec');
+  if (!V?.setColorMode) { sec.classList.add('hidden'); return; }
+  sec.classList.remove('hidden');
+  if (m === 'floor' && !S.floors.some(f => f.bottom != null && f.top != null)) toast('Chưa có cao độ sàn. Vào ☰ › Sàn để dò hoặc chia đều.');
+  const lg = V.setColorMode(m, S.floors) || [];
+  $('#legend').innerHTML = m === 'orig' ? '' : lg.slice(0, 10).map(x => `<span><i style="background:#${x.hex.toString(16).padStart(6, '0')}"></i>${esc(x.label)}</span>`).join('');
+}
+
 function setNav(m) {
   S.nav = m; save();
   $$('#navSeg button').forEach(b => { b.classList.toggle('on', b.dataset.nav === m); b.setAttribute('aria-checked', String(b.dataset.nav === m)); });
@@ -824,6 +839,7 @@ function bind() {
   $('#edgeArrow').onclick = () => current && V.focus([current.id]);
   $('#stage').addEventListener('pointerdown', () => { if (walk) stopWalk(); });
   $('#apsStage').addEventListener('pointerdown', () => { if (walk) stopWalk(); });
+  $('#colorSeg').onclick = (e) => { const b = e.target.closest('button[data-col]'); if (b) applyColor(b.dataset.col); };
   $('#navSeg').onclick = (e) => { const b = e.target.closest('button[data-nav]'); if (b) setNav(b.dataset.nav); };
   $('#tPivot').onclick = () => { if (!V?.armPivot) return; V.armPivot(); toggleDock(false); toast('Chạm vào điểm muốn làm tâm xoay', 2500); };
   for (const id of ['#cutH', '#cutA', '#cutB', '#cutHv', '#cutAv', '#cutBv']) $(id).addEventListener('input', () => {
@@ -861,6 +877,7 @@ function bind() {
     if (k === 'code') f.code = inp.value.trim() || f.code;
     else { const v = parseFloat(inp.value.replace(',', '.')); f[k] = isNaN(v) ? null : v; }
     save(); renderFloors(); applyAllPlanes();
+    if (S.color === 'floor') applyColor();
   });
   $('#floorRows').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]'); if (!b) return;
