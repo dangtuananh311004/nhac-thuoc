@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261208b';
-import * as APS from './viewer-aps.js?v=20261208b';
+import { ThreeViewer } from './viewer-three.js?v=20261208c';
+import * as APS from './viewer-aps.js?v=20261208c';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -83,14 +83,14 @@ let threeV = null;
 function useThree() {
   $('#stage').classList.remove('hidden'); $('#apsStage').classList.add('hidden');
   if (!threeV) { threeV = new ThreeViewer($('#stage')); threeV.onPick = onPick; }
-  V = threeV; V.ghost = S.ghost;
+  V = threeV; V.ghost = S.ghost; hookViewer();
   return V;
 }
 let apsV = null;
 async function useAps() {
   $('#stage').classList.add('hidden'); $('#apsStage').classList.remove('hidden');
   if (!apsV) { apsV = new APS.ApsViewer($('#apsStage')); await apsV.init(); apsV.onPick = onPick; }
-  V = apsV; V.ghost = S.ghost;
+  V = apsV; V.ghost = S.ghost; hookViewer();
   return V;
 }
 
@@ -297,8 +297,10 @@ function onPick(id) {
 }
 
 function showCurrent() {
-  $('#selInfo').classList.toggle('hidden', !current);
-  if (current) { $('#selName').textContent = current.name; $('#selPath').textContent = current.path || ''; }
+  $('#selName').textContent = current ? current.name : 'Chưa chọn SP';
+  $('#selPath').textContent = current ? (current.path || '—') : 'Tìm ở ô trên, hoặc chạm vào một vật trong 3D.';
+  $('#btnSelFit').disabled = $('#btnSelClear').disabled = !current;
+  $('#dock').classList.toggle('sel', !!current);
   updateDrawBox();
 }
 function clearCurrent() { current = null; V?.clearSelection(); showCurrent(); $('#drawSheet').classList.add('hidden'); }
@@ -494,10 +496,12 @@ function renderPdfList() {
 }
 function updateDrawBox() {
   const list = current ? pdfsFor(current.name) : [];
-  $('#drawSub').textContent = current ? current.name : (pdfs.length ? pdfs.length + ' bản vẽ đã lưu' : 'Chưa chọn SP');
+  $('#dockTitle').textContent = current ? current.name : 'Công cụ';
+  $('#drawSub').textContent = current ? (list.length ? list.length + ' bản vẽ · chạm để xem' : 'Chưa có bản vẽ') : 'Sàn, góc nhìn, mặt cắt, bản vẽ';
   $('#drawCount').textContent = list.length;
   $('#drawCount').classList.toggle('hidden', !list.length);
   $('#drawBox').classList.toggle('has', list.length > 0);
+  $('#drawBtnTx').textContent = list.length ? `Bản vẽ (${list.length})` : (current ? 'Thêm bản vẽ' : 'Bản vẽ');
 }
 function openDrawSheet() {
   const list = current ? pdfsFor(current.name) : pdfs;
@@ -572,6 +576,26 @@ function refreshApsState() {
   $('#btnApsLogin').textContent = ok ? 'Đăng xuất' : 'Đăng nhập Autodesk';
 }
 
+// ================= Hộp công cụ & điều hướng =================
+function toggleDock(open) {
+  const d = $('#dock'); const o = open ?? !d.classList.contains('open');
+  d.classList.toggle('open', o);
+  $('#dockBody').classList.toggle('hidden', !o);
+  $('#dockHead').setAttribute('aria-expanded', String(o));
+}
+const NAV_LABEL = { orbit: 'Orbit', free: 'Xoay tự do', pan: 'Kéo' };
+function setNav(m) {
+  S.nav = m; save();
+  $$('#navSeg button').forEach(b => { b.classList.toggle('on', b.dataset.nav === m); b.setAttribute('aria-checked', String(b.dataset.nav === m)); });
+  $('#navChip').textContent = NAV_LABEL[m];
+  V?.setNavMode?.(m);
+}
+function hookViewer() {
+  if (!V) return;
+  V.onPivot = (ok) => toast(ok === false ? 'Không chạm trúng vật nào, thử lại.' : 'Đã đặt tâm xoay', 1500);
+  V.setNavMode?.(S.nav || 'orbit');
+}
+
 // ================= Gắn sự kiện =================
 function bind() {
   $('#btnMenu').onclick = () => openSheet();
@@ -598,9 +622,12 @@ function bind() {
   $('#tHome').onclick = () => { activeFloor = -1; renderFloors(); resetCuts(); V?.home(); };
   $('#tTop').onclick = () => { topView = true; $('#tTop').classList.add('on'); $('#tIso').classList.remove('on'); V?.viewFrom('top', activeFloor >= 0 ? floorBox(S.floors[activeFloor]) : null); };
   $('#tIso').onclick = () => { topView = false; $('#tIso').classList.add('on'); $('#tTop').classList.remove('on'); V?.viewFrom('iso', activeFloor >= 0 ? floorBox(S.floors[activeFloor]) : null); };
-  $('#tSection').onclick = () => { $('#sectionPanel').classList.toggle('hidden'); $('#tSection').classList.toggle('on'); };
-  $('#tGhost').classList.toggle('on', S.ghost);
-  $('#tGhost').onclick = () => { S.ghost = !S.ghost; save(); $('#tGhost').classList.toggle('on', S.ghost); V?.setGhost(S.ghost); toast(S.ghost ? 'Khi tìm: làm mờ phần còn lại' : 'Khi tìm: giữ nguyên màu phần còn lại', 2000); };
+  $('#tSection').onclick = () => { const o = $('#sectionPanel').classList.toggle('hidden'); $('#tSection').setAttribute('aria-expanded', String(!o)); };
+  $('#tGhost').classList.toggle('on', S.ghost); $('#tGhost').setAttribute('aria-checked', String(S.ghost));
+  $('#tGhost').onclick = () => { S.ghost = !S.ghost; save(); $('#tGhost').classList.toggle('on', S.ghost); $('#tGhost').setAttribute('aria-checked', String(S.ghost)); V?.setGhost(S.ghost); };
+  $('#dockHead').onclick = () => toggleDock();
+  $('#navSeg').onclick = (e) => { const b = e.target.closest('button[data-nav]'); if (b) setNav(b.dataset.nav); };
+  $('#tPivot').onclick = () => { if (!V?.armPivot) return; V.armPivot(); toggleDock(false); toast('Chạm vào điểm muốn làm tâm xoay', 2500); };
   for (const id of ['#cutH', '#cutA', '#cutB', '#cutHv', '#cutAv', '#cutBv']) $(id).addEventListener('input', () => {
     if (id.endsWith('v')) $(id.slice(0, -1)).checked = true;
     applyAllPlanes();
@@ -660,7 +687,7 @@ function bind() {
     const p = pdfs.find(x => x.id === i.closest('.pi').dataset.id);
     p.links = i.value.split(',').map(s => s.trim()).filter(Boolean); await pdfPut(p); updateDrawBox();
   });
-  $('#drawBox').onclick = openDrawSheet;
+  $('#drawBox').onclick = () => { if (current && !pdfsFor(current.name).length) { $('#dsAdd').click(); return; } openDrawSheet(); };
   $('#dsClose').onclick = () => $('#drawSheet').classList.add('hidden');
   $('#dsList').onclick = (e) => {
     const b = e.target.closest('.d'); if (!b) return;
@@ -678,7 +705,7 @@ function bind() {
 
 // ================= Khởi động =================
 async function start() {
-  bind(); renderFloors(); refreshApsState(); loadPdfs();
+  bind(); renderFloors(); refreshApsState(); loadPdfs(); setNav(S.nav || 'orbit'); showCurrent();
   try {
     if (await APS.finishLoginIfNeeded()) {
       refreshApsState();

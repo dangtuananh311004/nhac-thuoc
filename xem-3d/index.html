@@ -11,7 +11,7 @@
 <title>Xem 3D · Tìm SP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261208b">
+<link rel="stylesheet" href="style.css?v=20261208c">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -36,37 +36,68 @@
   <div id="results" class="results hidden" role="listbox"></div>
 </header>
 
-<!-- Thông tin SP đang chọn -->
-<div id="selInfo" class="selinfo hidden">
-  <div class="t"><b id="selName"></b><span id="selPath"></span></div>
-  <button class="ic sm" id="btnSelFit" aria-label="Bay tới SP"><svg class="i"><use href="#i-target"/></svg></button>
-  <button class="ic sm" id="btnSelClear" aria-label="Bỏ chọn"><svg class="i"><use href="#i-x"/></svg></button>
+<!-- Hộp công cụ: gom mọi tính năng, thu gọn khi không dùng -->
+<div id="dock" class="dock">
+  <button id="dockHead" class="dhead" aria-expanded="false" aria-controls="dockBody">
+    <span class="dic"><svg class="i"><use href="#i-cube"/></svg><em id="drawCount" class="hidden">0</em></span>
+    <span class="dtx"><b id="dockTitle">Công cụ</b><small id="drawSub">Chưa chọn SP</small></span>
+    <span class="navchip" id="navChip">Orbit</span>
+    <svg class="i chev"><use href="#i-up"/></svg>
+  </button>
+  <div id="dockBody" class="dbody hidden">
+    <section class="ds selbox" id="selInfo">
+      <div class="seltxt"><b id="selName">Chưa chọn SP</b><span id="selPath">Tìm ở ô trên, hoặc chạm vào một vật trong 3D.</span></div>
+      <div class="selacts">
+        <button class="chip" id="btnSelFit" disabled><svg class="i"><use href="#i-target"/></svg>Bay tới</button>
+        <button class="chip acc" id="drawBox"><svg class="i"><use href="#i-doc"/></svg><span id="drawBtnTx">Bản vẽ</span></button>
+        <button class="chip" id="btnSelClear" disabled><svg class="i"><use href="#i-x"/></svg>Bỏ chọn</button>
+      </div>
+    </section>
+
+    <section class="ds">
+      <h4>Điều hướng</h4>
+      <div class="seg" id="navSeg" role="radiogroup" aria-label="Kiểu điều hướng">
+        <button data-nav="orbit" class="on" role="radio"><svg class="i"><use href="#i-orbit"/></svg>Orbit</button>
+        <button data-nav="free" role="radio"><svg class="i"><use href="#i-free"/></svg>Xoay tự do</button>
+        <button data-nav="pan" role="radio"><svg class="i"><use href="#i-pan"/></svg>Kéo</button>
+      </div>
+      <div class="row2">
+        <button class="chip" id="tPivot"><svg class="i"><use href="#i-pivot"/></svg>Đặt tâm xoay</button>
+        <small class="mut">hoặc chạm 2 lần vào vật</small>
+      </div>
+    </section>
+
+    <section class="ds">
+      <h4>Sàn</h4>
+      <div class="floors" id="floors"></div>
+    </section>
+
+    <section class="ds">
+      <h4>Góc nhìn</h4>
+      <div class="vgrid">
+        <button class="vbtn" id="tHome"><svg class="i"><use href="#i-home"/></svg>Toàn cảnh</button>
+        <button class="vbtn" id="tTop"><svg class="i"><use href="#i-plan"/></svg>Từ trên</button>
+        <button class="vbtn on" id="tIso"><svg class="i"><use href="#i-cube"/></svg>3D</button>
+        <button class="vbtn hidden" id="tViews"><svg class="i"><use href="#i-cam"/></svg>Viewpoint</button>
+      </div>
+    </section>
+
+    <section class="ds">
+      <button class="h4btn" id="tSection" aria-expanded="false"><h4>Mặt cắt</h4><svg class="i chev"><use href="#i-up"/></svg></button>
+      <div id="sectionPanel" class="secpanel hidden">
+        <div class="srow"><label><input type="checkbox" id="cutH"> Ngang</label><input type="range" id="cutHv" min="0" max="1000" value="600" aria-label="Cao độ cắt ngang"><output id="cutHo"></output></div>
+        <div class="srow"><label><input type="checkbox" id="cutA"> Dọc 1</label><input type="range" id="cutAv" min="0" max="1000" value="500" aria-label="Vị trí cắt dọc 1"><output id="cutAo"></output></div>
+        <div class="srow"><label><input type="checkbox" id="cutB"> Dọc 2</label><input type="range" id="cutBv" min="0" max="1000" value="500" aria-label="Vị trí cắt dọc 2"><output id="cutBo"></output></div>
+        <div class="srow end"><button class="lnk" id="cutFlip">Đảo phía</button><button class="lnk" id="cutReset">Tắt hết</button></div>
+      </div>
+    </section>
+
+    <section class="ds swrow">
+      <span><b>Làm mờ phần còn lại</b><small class="mut">khi tìm hoặc chọn SP</small></span>
+      <button class="switch" id="tGhost" role="switch" aria-label="Làm mờ phần còn lại"><i></i></button>
+    </section>
+  </div>
 </div>
-
-<!-- Ô bản vẽ (luôn hiện) -->
-<button id="drawBox" class="drawbox" aria-label="Bản vẽ chi tiết">
-  <span class="dic"><svg class="i"><use href="#i-doc"/></svg><em id="drawCount" class="hidden">0</em></span>
-  <span class="dtx"><b>Bản vẽ</b><small id="drawSub">Chưa chọn SP</small></span>
-</button>
-
-<!-- Thanh công cụ dưới -->
-<footer id="bottom">
-  <div class="floors" id="floors"></div>
-  <div class="tools">
-    <button class="tool" id="tHome"><svg class="i"><use href="#i-home"/></svg><span>Toàn cảnh</span></button>
-    <button class="tool" id="tTop"><svg class="i"><use href="#i-plan"/></svg><span>Từ trên</span></button>
-    <button class="tool" id="tIso"><svg class="i"><use href="#i-cube"/></svg><span>3D</span></button>
-    <button class="tool" id="tSection"><svg class="i"><use href="#i-cut"/></svg><span>Mặt cắt</span></button>
-    <button class="tool hidden" id="tViews"><svg class="i"><use href="#i-cam"/></svg><span>Viewpoint</span></button>
-    <button class="tool" id="tGhost"><svg class="i"><use href="#i-ghost"/></svg><span>Làm mờ</span></button>
-  </div>
-  <div id="sectionPanel" class="secpanel hidden">
-    <div class="srow"><label><input type="checkbox" id="cutH"> Cắt ngang</label><input type="range" id="cutHv" min="0" max="1000" value="600"><output id="cutHo"></output></div>
-    <div class="srow"><label><input type="checkbox" id="cutA"> Cắt dọc 1</label><input type="range" id="cutAv" min="0" max="1000" value="500"><output id="cutAo"></output></div>
-    <div class="srow"><label><input type="checkbox" id="cutB"> Cắt dọc 2</label><input type="range" id="cutBv" min="0" max="1000" value="500"><output id="cutBo"></output></div>
-    <div class="srow end"><button class="lnk" id="cutFlip">Đảo phía cắt</button><button class="lnk" id="cutReset">Tắt hết mặt cắt</button></div>
-  </div>
-</footer>
 
 <div id="busy" class="busy hidden"><div class="card"><div class="spin"></div><p id="busyText">Đang mở…</p><div class="bar"><i id="busyBar"></i></div></div></div>
 <div id="toast" class="toast hidden"></div>
@@ -180,9 +211,14 @@
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
   <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="i-orbit" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4"/><circle cx="12" cy="12" r="2.2"/><path d="m18.5 5.5 1.8 2.6-3 .6"/></symbol>
+  <symbol id="i-free" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.6" ry="8.5"/><path d="M3.5 12h17"/></symbol>
+  <symbol id="i-pan" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></symbol>
+  <symbol id="i-pivot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><path d="M5.6 5.6a9 9 0 0 1 3.1-2"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
 </svg>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-<script type="module" src="app.js?v=20261208b"></script>
+<script type="module" src="app.js?v=20261208c"></script>
 </body>
 </html>

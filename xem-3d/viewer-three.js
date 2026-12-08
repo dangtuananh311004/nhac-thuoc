@@ -7,6 +7,7 @@
 // Trục đứng (cao độ) của trình xem này là Y.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 
 const UP = 1;
 const HI = new THREE.Vector4(1, 0.42, 0.17, 1);
@@ -41,6 +42,8 @@ export class ThreeViewer {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.14;
     this.controls.screenSpacePanning = true;
+    this.controls.zoomToCursor = true;      // phóng to về phía con trỏ, giống Navisworks
+    this.nav = 'orbit';
     this.controls.addEventListener('change', () => this.invalidate());
     this.controls.addEventListener('start', () => this._moveStart());
     this.controls.addEventListener('end', () => this._moveEnd());
@@ -58,6 +61,7 @@ export class ThreeViewer {
       r.setSize(w, h, false);
       r.domElement.style.width = w + 'px'; r.domElement.style.height = h + 'px';
       this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+      this.tb?.handleResize();
       this.invalidate();
     };
     new ResizeObserver(this._resize).observe(container);
@@ -70,7 +74,7 @@ export class ThreeViewer {
     const loop = (t) => {
       requestAnimationFrame(loop);
       if (this._tween) this._stepTween(t);
-      this.controls.update();
+      if (this.nav === 'free' && this.tb) this.tb.update(); else this.controls.update();
       if (!this.dirty) { last = t; return; }
       this.dirty = false;
       const t0 = performance.now();
@@ -272,7 +276,7 @@ export class ThreeViewer {
     const fov = this.camera.fov * Math.PI / 180;
     const fit = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect));
     const dist = radius / Math.sin(fit / 2) * 1.05;
-    let d = dir ? dir.clone() : this.camera.position.clone().sub(this.controls.target);
+    let d = dir ? dir.clone() : this.camera.position.clone().sub(this._tgt());
     if (d.lengthSq() < 1e-9) d.set(1, 1, 1);
     d.normalize();
     const pos = c.clone().add(d.multiplyScalar(dist));
@@ -285,9 +289,9 @@ export class ThreeViewer {
   }
 
   flyTo(pos, target, instant) {
-    if (instant) { this.camera.position.copy(pos); this.controls.target.copy(target); this.invalidate(); return; }
+    if (instant) { this.camera.position.copy(pos); this._tgt().copy(target); this.invalidate(); return; }
     this._moveStart();
-    this._tween = { t0: performance.now(), p0: this.camera.position.clone(), q0: this.controls.target.clone(), p1: pos, q1: target, dur: 700 };
+    this._tween = { t0: performance.now(), p0: this.camera.position.clone(), q0: this._tgt().clone(), p1: pos, q1: target, dur: 700 };
   }
 
   _stepTween(now) {
@@ -295,7 +299,8 @@ export class ThreeViewer {
     const k = Math.min(1, (now - tw.t0) / tw.dur);
     const e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
     this.camera.position.lerpVectors(tw.p0, tw.p1, e);
-    this.controls.target.lerpVectors(tw.q0, tw.q1, e);
+    this._tgt().lerpVectors(tw.q0, tw.q1, e);
+    if (this.nav === 'free') this.camera.lookAt(this._tgt());
     this.invalidate();
     if (k >= 1) { this._tween = null; this._moveEnd(); }
   }
@@ -370,32 +375,119 @@ export class ThreeViewer {
     this.invalidate();
   }
 
+  // ---------- Điều hướng kiểu Navisworks ----------
+  _tgt() { return this.nav === 'free' && this.tb ? this.tb.target : this.controls.target; }
+
+  // 'orbit': xoay quanh tâm, giữ trục đứng (Orbit của Navisworks)
+  // 'free' : xoay tự do mọi hướng (Free Orbit)
+  // 'pan'  : một ngón/chuột trái để kéo mô hình
+  setNavMode(m) {
+    const prevT = this._tgt().clone();
+    this.nav = m;
+    if (m === 'free') {
+      if (!this.tb) {
+        this.tb = new TrackballControls(this.camera, this.renderer.domElement);
+        this.tb.rotateSpeed = 2.6; this.tb.zoomSpeed = 1.1; this.tb.panSpeed = 0.9;
+        this.tb.staticMoving = false; this.tb.dynamicDampingFactor = 0.18;
+        this.tb.addEventListener('change', () => this.invalidate());
+        this.tb.addEventListener('start', () => this._moveStart());
+        this.tb.addEventListener('end', () => this._moveEnd());
+      }
+      this.tb.target.copy(prevT); this.tb.handleResize();
+      this.controls.enabled = false; this.tb.enabled = true;
+    } else {
+      if (this.tb) this.tb.enabled = false;
+      // trở lại Orbit: dựng thẳng camera như Navisworks
+      this.camera.up.set(0, 1, 0);
+      this.controls.target.copy(prevT);
+      this.controls.enabled = true;
+      const pan = m === 'pan';
+      this.controls.mouseButtons.LEFT = pan ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+      this.controls.mouseButtons.RIGHT = pan ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+      this.controls.touches.ONE = pan ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+      this.camera.lookAt(this.controls.target);
+    }
+    this.invalidate();
+  }
+
+  armPivot() { this._armPivot = true; }
+
+  _pivotMarker() {
+    if (!this._pm) {
+      const g = new THREE.SphereGeometry(1, 16, 12);
+      this._pm = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x1fb85a, depthTest: false, transparent: true, opacity: .9 }));
+      this._pm.renderOrder = 20; this._pm.visible = false;
+      this.scene.add(this._pm);
+    }
+    return this._pm;
+  }
+  _showPivot(ms = 900) {
+    const pm = this._pivotMarker();
+    const t = this._tgt();
+    pm.position.copy(t);
+    pm.scale.setScalar(this.camera.position.distanceTo(t) * 0.012);
+    pm.visible = true; this.invalidate();
+    clearTimeout(this._pmT); this._pmT = setTimeout(() => { pm.visible = false; this.invalidate(); }, ms);
+  }
+
+  _raycast(cx, cy) {
+    const el = this.renderer.domElement, rect = el.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(ndc, this.camera);
+    const ghosting = this.ghost && this.sel;
+    const targets = ghosting ? [] : [...this.batches];
+    if (this._hiGroup) targets.push(this._hiGroup);
+    return rc.intersectObjects(targets, true).filter(h => this._visibleByPlanes(h.point));
+  }
+
+  // Đặt tâm xoay tại điểm chạm, camera giữ nguyên (giống Navisworks)
+  setPivotAt(cx, cy) {
+    const h = this._raycast(cx, cy)[0];
+    if (!h) return false;
+    this._tween = null;
+    this._tgt().copy(h.point);
+    if (this.nav === 'free') this.camera.lookAt(h.point);
+    this._showPivot(1400);
+    this.onPivot?.();
+    return true;
+  }
+
   _setupPick() {
     const el = this.renderer.domElement;
-    let down = null;
-    el.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    let down = null, lastTap = null, pickT = null;
+    el.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; if (this.nav !== 'pan') this._showPivot(100000); });
+    el.addEventListener('pointerup', () => { if (this._pm?.visible) this._showPivot(500); });
     el.addEventListener('pointerup', e => {
       if (!down || !this.pack) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       const dt = performance.now() - down.t;
       down = null;
       if (moved > 6 || dt > 500) return;
-      const rect = el.getBoundingClientRect();
-      const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
-      const rc = new THREE.Raycaster();
-      rc.setFromCamera(ndc, this.camera);
-      const ghosting = this.ghost && this.sel;
-      const targets = ghosting ? [] : [...this.batches];
-      if (this._hiGroup) targets.push(this._hiGroup);
-      const hits = rc.intersectObjects(targets, true).filter(h => this._visibleByPlanes(h.point));
-      if (!hits.length) { this.onPick(null); return; }
-      if (!hits[0].object.isBatchedMesh) return; // chạm lại SP đang chọn: giữ nguyên
-      const inst = hits[0].object.userData.inst[hits[0].batchId];
-      // chọn nút có tên gần nhất (thường là đối tượng trong Navisworks)
-      let nd = this.pack.instNode[inst];
-      while (nd >= 0 && !this.pack.names[nd]) nd = this.pack.parent[nd];
-      this.onPick(nd > 0 ? String(nd) : null);
+      const now = performance.now();
+      // chạm hai lần (hoặc đã bấm "Đặt tâm xoay") → đặt tâm xoay
+      if (this._armPivot || (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30)) {
+        clearTimeout(pickT); lastTap = null;
+        const armed = this._armPivot; this._armPivot = false;
+        if (!this.setPivotAt(e.clientX, e.clientY) && armed) this.onPivot?.(false);
+        return;
+      }
+      lastTap = { t: now, x: e.clientX, y: e.clientY };
+      const cx = e.clientX, cy = e.clientY;
+      clearTimeout(pickT);
+      pickT = setTimeout(() => this._pick(cx, cy), 300);
     });
+  }
+
+  _pick(cx, cy) {
+    const hits = this._raycast(cx, cy);
+    if (!hits.length) { this.onPick(null); return; }
+    if (!hits[0].object.isBatchedMesh) return; // chạm lại SP đang chọn: giữ nguyên
+    const inst = hits[0].object.userData.inst[hits[0].batchId];
+    // chọn nút có tên gần nhất (thường là đối tượng trong Navisworks)
+    let nd = this.pack.instNode[inst];
+    while (nd >= 0 && !this.pack.names[nd]) nd = this.pack.parent[nd];
+    this.onPick(nd > 0 ? String(nd) : null);
   }
 }
 

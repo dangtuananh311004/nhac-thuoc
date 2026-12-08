@@ -179,6 +179,8 @@ export class ApsViewer {
     }, res));
     this.v = new Autodesk.Viewing.Viewer3D(this.container, { theme: 'light-theme' });
     this.v.start();
+    this._bindPivot();
+    try { this.v.navigation.setZoomTowardsPivot?.(false); this.v.prefs?.set?.('zoomTowardsPivot', false); } catch (e) {}
     this.v.setGhosting(true);
     this.v.setBackgroundColor(233, 237, 241, 233, 237, 241);
     this.v.addEventListener(Autodesk.Viewing.SELECTION_CHANGED_EVENT, (e) => {
@@ -286,6 +288,37 @@ export class ApsViewer {
   }
 
   setGhost(on) { this.ghost = on; const s = this.v.getSelection(); this.v.isolate(on && s.length ? s : []); }
+
+  // ---------- Điều hướng kiểu Navisworks ----------
+  setNavMode(m) {
+    this.nav = m;
+    const tool = { orbit: 'orbit', free: 'freeorbit', pan: 'pan' }[m] || 'orbit';
+    try { this.v.setActiveNavigationTool(tool); } catch (e) { console.warn('Không đổi được công cụ', e); }
+    if (m === 'orbit') { try { this.v.navigation.setWorldUpVector(new THREE.Vector3(0, 0, 1), true); } catch (e) {} }
+  }
+  armPivot() { this._armPivot = true; this._bindPivot(); }
+  setPivotAt(cx, cy) {
+    const r = this.container.getBoundingClientRect();
+    const h = this.v.impl.hitTest(cx - r.left, cy - r.top, false);
+    if (!h || !h.intersectPoint) return false;
+    const nav = this.v.navigation;
+    nav.setPivotPoint(h.intersectPoint); nav.setPivotSetFlag(true);
+    try { this.v.utilities.pivotActive(true, true); } catch (e) {}
+    this.onPivot?.();
+    return true;
+  }
+  _bindPivot() {
+    if (this._pivBound) return; this._pivBound = true;
+    const el = this.container;
+    el.addEventListener('dblclick', (e) => { e.stopPropagation(); this.setPivotAt(e.clientX, e.clientY); }, true);
+    let last = 0;
+    el.addEventListener('pointerup', (e) => {
+      const now = performance.now();
+      if (this._armPivot) { this._armPivot = false; if (!this.setPivotAt(e.clientX, e.clientY)) this.onPivot?.(false); return; }
+      if (e.pointerType === 'touch' && now - last < 320) this.setPivotAt(e.clientX, e.clientY);
+      last = now;
+    }, true);
+  }
 
   clearSelection() { this._selecting = true; this.v.clearSelection(); this._selecting = false; this.v.isolate([]); }
 }
