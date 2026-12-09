@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261209j';
-import * as APS from './viewer-aps.js?v=20261209j';
+import { ThreeViewer } from './viewer-three.js?v=20261209k';
+import * as APS from './viewer-aps.js?v=20261209k';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -313,9 +313,7 @@ function showCurrent() {
   $('#selPath').textContent = current ? (current.path || '—') : 'Tìm ở ô trên, hoặc chạm vào một vật trong 3D.';
   $('#btnSelFit').disabled = $('#btnSelClear').disabled = !current;
   $('#dock').classList.toggle('sel', !!current);
-  $('#fabRoute').classList.toggle('hidden', !current);
-  $('#fadeWrap').classList.toggle('hidden', !current);
-  if (!current) { $('#fadePop').classList.add('hidden'); $('#fabFade').setAttribute('aria-expanded', 'false'); }
+  $('#fabFade').classList.toggle('hidden', !current);
   curBox = current && V ? V.boxOf([current.id]) : null;
   if (route && (!current || route.target !== current.id)) clearRoute();
   updateDrawBox();
@@ -848,7 +846,7 @@ function edgeLoop() {
   const hw = pr.w / 2 - m, hh = pr.h / 2 - m - 60;
   const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
   const x = pr.w / 2 + dx * k, y = pr.h / 2 + dy * k;
-  el.style.transform = `translate(${x - 26}px, ${y - 26}px)`;
+  el.style.transform = `translate(${x - 18}px, ${y - 18}px)`;
   el.querySelector('svg').style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
   el.classList.remove('hidden');
 }
@@ -932,13 +930,11 @@ function bind() {
   $('#tGhost').classList.toggle('on', S.ghost); $('#tGhost').setAttribute('aria-checked', String(S.ghost));
   $('#tGhost').onclick = () => { S.ghost = !S.ghost; save(); $('#tGhost').classList.toggle('on', S.ghost); $('#tGhost').setAttribute('aria-checked', String(S.ghost)); V?.setGhost(S.ghost); };
   $('#dockHead').onclick = () => toggleDock();
-  $('#fabRoute').onclick = startRoute;
-  // làm mờ vật khác 0–100%
-  const showFade = () => { const v = S.fade || 0; $('#fadeRange').value = v; $('#fadeOut').textContent = v + '%'; $('#fabFade').classList.toggle('on', v > 0); };
+  // làm mờ vật khác: bấm để xoay vòng 0 → 50 → 100%
+  const showFade = () => { const v = S.fade || 0; $('#fadeBadge').textContent = v + '%'; $('#fadeBadge').classList.toggle('hidden', !v); $('#fabFade').classList.toggle('on', v > 0); $('#fabFade').setAttribute('aria-label', 'Làm mờ vật khác: ' + v + '%'); };
+  if (![0, 50, 100].includes(S.fade)) S.fade = 0;
   showFade();
-  $('#fabFade').onclick = () => { const o = $('#fadePop').classList.toggle('hidden'); $('#fabFade').setAttribute('aria-expanded', String(!o)); };
-  $('#fadeRange').oninput = () => { S.fade = +$('#fadeRange').value; showFade(); V?.setFade?.(S.fade / 100); };
-  $('#fadeRange').onchange = () => save();
+  $('#fabFade').onclick = () => { S.fade = S.fade === 0 ? 50 : S.fade === 50 ? 100 : 0; save(); showFade(); V?.setFade?.(S.fade / 100); toast(S.fade ? `Làm mờ vật khác ${S.fade}%` : 'Hiện bình thường', 1200); };
   $('#rClear').onclick = clearRoute;
   $('#rToggle').onclick = () => { const o = $('#rSteps').classList.toggle('hidden'); $('#rToggle').setAttribute('aria-expanded', String(!o)); };
   $('#edgeArrow').onclick = () => current && V.focus([current.id]);

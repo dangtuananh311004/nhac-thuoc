@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
-import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209j';
+import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209k';
 
 const UP = 1;
 const HI = new THREE.Vector4(1, 0.42, 0.17, 1);
@@ -46,6 +46,7 @@ export class ThreeViewer {
     this.controls.dampingFactor = 0.14;
     this.controls.screenSpacePanning = true;
     this.controls.zoomToCursor = true;      // phóng to về phía con trỏ, giống Navisworks
+    this.controls.rotateSpeed = matchMedia('(pointer: coarse)').matches ? 0.45 : 0.55;   // xoay chậm, dễ chỉnh
     this.nav = 'orbit';
     this.controls.addEventListener('change', () => this.invalidate());
     this.controls.addEventListener('start', () => this._moveStart());
@@ -81,6 +82,10 @@ export class ThreeViewer {
       requestAnimationFrame(loop);
       if (this._tween) this._stepTween(t);
       if (this.nav === 'free' && this.tb) this.tb.update(); else this.controls.update();
+      // camera đứng yên ~180 ms sau khi di chuyển → dò vật che SP đang chọn
+      const me = this.camera.matrixWorld.elements;
+      if (!this._lastCam || me.some((v, i) => v !== this._lastCam[i])) { this._lastCam = me.slice(); this._camAt = t; }
+      else if (this._camAt && t - this._camAt > 180) { this._camAt = 0; if (this.sel) this._updateOccluders(); }
       if (!this.dirty) { last = t; return; }
       this.dirty = false;
       this._fitClip();
@@ -366,13 +371,29 @@ export class ThreeViewer {
         const k = this._loc[i][1];
         const isSel = !!(this.sel && this.sel.has(i));
         // SP đang chọn được vẽ riêng bằng khối cam đục ở dưới, nên ẩn bản trong batch
-        bm.setVisibleAt(k, !isSel && !hideAll && !(this._smallHidden && this._isSmall?.has(i)));
+        const isOcc = !!(this._occl && this._occl.has(i));
+        bm.setVisibleAt(k, !isSel && !isOcc && !hideAll && !(this._smallHidden && this._isSmall?.has(i)));
         c.fromArray(this._cols, i * 4); if (ghosting) c.w = Math.min(c.w, A);
         bm.setColorAt(k, c);
       }
     }
     // khối làm nổi
     if (this._hiGroup) { this.root.remove(this._hiGroup); this._hiGroup = null; }
+    // vật che: vẽ lại trong suốt, giữ nguyên màu
+    if (this._occGroup) { this.root.remove(this._occGroup); this._occGroup.traverse(o => { if (o.material && o.material !== this._hiMat) o.material.dispose(); }); this._occGroup = null; }
+    if (this.sel && this._occl?.size && !hideAll) {
+      if (!this._hiGeo) this._hiGeo = new Map();
+      const og = new THREE.Group(), cc = new THREE.Vector4();
+      for (const i of this._occl) {
+        const gi = P.instGeom[i];
+        if (!this._hiGeo.has(gi)) this._hiGeo.set(gi, toBufferGeometry(P.geoms[gi], P.flat));
+        cc.fromArray(this._cols, i * 4);
+        const m = new THREE.Mesh(this._hiGeo.get(gi), new THREE.MeshLambertMaterial({ color: new THREE.Color(cc.x, cc.y, cc.z), transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, flatShading: !!P.flat }));
+        m.matrixAutoUpdate = false; m.matrix.fromArray(P.matrices, i * 16); m.renderOrder = 4;
+        og.add(m);
+      }
+      this._occGroup = og; this.root.add(og);
+    }
     if (this.sel) {
       if (!this._hiMat) this._hiMat = new THREE.MeshLambertMaterial({ color: 0xff6a2b, emissive: 0x6a1a00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, transparent: true, opacity: 1, flatShading: !!P.flat });
       if (!this._hiGeo) this._hiGeo = new Map();
@@ -395,7 +416,7 @@ export class ThreeViewer {
     const inst = new Set();
     for (const id of ids) for (const i of this._instancesOf(id)) inst.add(i);
     if (!inst.size) { this._paint(); return; }
-    this.sel = inst; this.selNodes = ids;
+    this.sel = inst; this.selNodes = ids; this._occl = null;
     this._paint();
     const b = this.boxOf(ids);
     if (b) {
@@ -410,11 +431,38 @@ export class ThreeViewer {
   }
 
   setGhost(on) { this.ghost = on; if (this.sel) this._paint(); }
+  // Vật nằm giữa camera và SP đang chọn: bắn tia từ camera tới các điểm trên hộp SP
+  _updateOccluders() {
+    const P = this.pack; if (!P || !this.sel || this.fade >= 0.995) { this._setOccl(new Set()); return; }
+    this.root.updateMatrixWorld(true);
+    const b = new THREE.Box3(), t = new THREE.Box3();
+    let n = 0; for (const i of this.sel) { b.union(this._instBox(i, t)); if (++n > 3000) break; }
+    if (b.isEmpty()) return;
+    const cam = this.camera.position, rc = new THREE.Raycaster(), occ = new Set(), pt = new THREE.Vector3(), dir = new THREE.Vector3();
+    const targets = this.batches.filter(x => x.visible);
+    for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) for (let d = 0; d < 3; d++) {
+      pt.set(b.min.x + (b.max.x - b.min.x) * (0.1 + 0.4 * a), b.min.y + (b.max.y - b.min.y) * (0.1 + 0.4 * c), b.min.z + (b.max.z - b.min.z) * (0.1 + 0.4 * d));
+      const dist = dir.subVectors(pt, cam).length(); if (dist < 1e-6) continue;
+      rc.set(cam, dir.normalize()); rc.far = dist * 0.995;
+      for (const h of rc.intersectObjects(targets, false)) {
+        const inst = h.object.userData.inst?.[h.batchId];
+        if (inst == null || this.sel.has(inst) || !this._visibleByPlanes(h.point)) continue;
+        occ.add(inst); if (occ.size > 300) break;
+      }
+    }
+    this._setOccl(occ);
+  }
+  _setOccl(occ) {
+    const old = this._occl || new Set();
+    if (old.size === occ.size && [...occ].every(i => old.has(i))) return;
+    this._occl = occ; this._paint(); this.invalidate();
+  }
+
   setFade(f) { this.fade = Math.min(1, Math.max(0, f)); if (this.sel) { this._paint(); this.invalidate(); } }
 
   clearSelection(noPaint) {
     const had = !!this.sel;
-    this.sel = null; this.selNodes = [];
+    this.sel = null; this.selNodes = []; this._occl = null;
     if (this.boxHelper) { this.scene.remove(this.boxHelper); this.boxHelper.dispose?.(); this.boxHelper = null; }
     if (had && !noPaint) this._paint();
     this.invalidate();

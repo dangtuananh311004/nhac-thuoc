@@ -11,7 +11,7 @@
 <title>Xem 3D · Tìm SP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261209j">
+<link rel="stylesheet" href="style.css?v=20261209k">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -55,15 +55,8 @@
 <!-- Nút nổi: đổi kiểu xoay, chỉ đường -->
 <div id="fabs" class="fabs">
   <button class="fab" id="fabNav" aria-label="Orbit (bấm để đổi sang Kéo)" title="Orbit / Kéo"><svg class="i"><use href="#i-orbit"/></svg><span id="fabNavTx" class="sr">Orbit</span></button>
-  <div class="fadewrap hidden" id="fadeWrap">
-    <div class="fadepop hidden" id="fadePop" role="group" aria-label="Làm mờ vật khác">
-      <span class="fl">Làm mờ vật khác</span>
-      <input type="range" id="fadeRange" min="0" max="100" step="1" value="0" aria-label="Độ mờ vật khác (%)">
-      <output id="fadeOut">0%</output>
-    </div>
-    <button class="fab" id="fabFade" aria-label="Làm mờ vật khác" aria-expanded="false" title="Làm mờ vật khác"><svg class="i"><use href="#i-ghost"/></svg></button>
-  </div>
-  <button class="fab blue hidden" id="fabRoute" aria-label="Chỉ đường đến SP đang chọn" title="Chỉ đường"><svg class="i"><use href="#i-route"/></svg></button>
+  <button class="fab hidden" id="fabFade" aria-label="Làm mờ vật khác: 0%" title="Làm mờ vật khác (0 / 50 / 100%)"><svg class="i"><use href="#i-ghost"/></svg><em id="fadeBadge" class="badge hidden"></em></button>
+  <button class="fab blue hidden" id="fabRoute" data-off="1" aria-label="Chỉ đường đến SP đang chọn" title="Chỉ đường"><svg class="i"><use href="#i-route"/></svg></button>
 </div>
 
 <!-- Hộp công cụ: gom mọi tính năng, thu gọn khi không dùng -->
@@ -240,6 +233,6 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
 </svg>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-<script type="module" src="app.js?v=20261209j"></script>
+<script type="module" src="app.js?v=20261209k"></script>
 </body>
 </html>

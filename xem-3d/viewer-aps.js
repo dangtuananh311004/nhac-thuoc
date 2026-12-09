@@ -1,4 +1,4 @@
-import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209j';
+import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209k';
 // Trình xem Autodesk (APS Viewer): mở thẳng file Navisworks .nwd giống viewer.autodesk.com.
 // Đăng nhập bằng tài khoản Autodesk (PKCE chỉ cần Client ID) hoặc bằng Client ID + Client Secret.
 // Trục đứng (cao độ) của mô hình Navisworks là Z.
@@ -191,6 +191,11 @@ export class ApsViewer {
       this.v.setProgressiveRendering(true);   // vẽ dần như viewer.autodesk.com: mượt với mô hình lớn
     } catch (e) { console.warn(e); }
     this.v.setBackgroundColor(233, 237, 241, 233, 237, 241);
+    // camera dừng → dò vật che SP
+    this.v.addEventListener(Autodesk.Viewing.CAMERA_CHANGE_EVENT, () => {
+      clearTimeout(this._occT); this._occT = setTimeout(() => { try { this._updateOccluders(); } catch (e) { console.warn(e); } }, 200);
+    });
+    try { this._installOrbitTool(); } catch (e) { console.warn('orbit tool', e); }
     this.v.addEventListener(Autodesk.Viewing.SELECTION_CHANGED_EVENT, (e) => {
       if (this._selecting) return;
       const id = e.dbIdArray?.[0];
@@ -376,20 +381,113 @@ export class ApsViewer {
     this.v.fitToView(n);
   }
 
-  // Làm mờ các vật khác: 0 = bình thường, 1 = ẩn hẳn. Dùng chế độ "ghosting" của Autodesk và chỉnh độ đục
-  // của vật liệu mờ; chỉ bật khi người dùng kéo thanh (vẽ cả mô hình ở dạng mờ khá nặng).
+  // Làm mờ các vật khác: 0 = bình thường, 0.5 = mờ một nửa (giữ màu gốc), 1 = chỉ còn SP.
   setFade(f) { this.fade = Math.min(1, Math.max(0, f)); this._applyFade(); }
   _applyFade() {
     const f = this.fade || 0, sel = this._sel || [];
-    if (!sel.length || f < 0.001) { this.v.isolate([]); return; }
-    const ghost = f < 0.995;
-    this.v.setGhosting(ghost);
-    try {
-      const fm = this.v.impl.fadeMaterial;
-      if (fm) { fm.opacity = Math.max(0.02, (1 - f) * 0.9); fm.transparent = true; fm.needsUpdate = true; }
-    } catch (e) {}
-    this.v.isolate(sel);
+    this._setMatOpacity(sel.length && f > 0.001 && f < 0.995 ? Math.max(0.12, 1 - f * 1.1) : 1);
+    if (sel.length && f >= 0.995) { this._showOccl(); this.v.setGhosting(false); this.v.isolate(sel); }
+    else { this.v.setGhosting(true); this.v.isolate([]); this._updateOccluders(); }
+    try { const fm = this.v.impl.fadeMaterial; if (fm) { fm.opacity = 0.12; fm.needsUpdate = true; } } catch (e) {}
     this.v.impl.invalidate(true, true, true);
+  }
+  // độ đục cho mọi vật liệu của mô hình (giữ màu gốc); SP vẫn nổi nhờ lớp tô sáng của vùng chọn
+  _setMatOpacity(op) {
+    if (this._matOp === op) return; this._matOp = op;
+    let mats = [];
+    try {
+      const mm = this.v.impl.matman(), r = mm.getModelMaterials ? mm.getModelMaterials(this.model, true) : null;
+      const src = (r && (r.mats || r)) || mm._materials || {};
+      mats = Object.values(src).filter(m => m && typeof m === 'object' && 'opacity' in m);
+    } catch (e) { return; }
+    this._matOrig = this._matOrig || new WeakMap();
+    for (const m of mats) {
+      if (!this._matOrig.has(m)) this._matOrig.set(m, { t: m.transparent, o: m.opacity, d: m.depthWrite });
+      const o = this._matOrig.get(m);
+      if (op >= 1) { m.transparent = o.t; m.opacity = o.o; m.depthWrite = o.d; }
+      else { m.transparent = true; m.opacity = Math.min(o.o, op); m.depthWrite = false; }
+      m.needsUpdate = true;
+    }
+  }
+
+  // Vật che giữa camera và SP: dò bằng hitTest tại các điểm của hộp SP chiếu lên màn hình, rồi cho mờ đi
+  _showOccl() { if (this._occ?.length) { try { this.v.show(this._occ); } catch (e) {} } this._occ = []; }
+  _updateOccluders() {
+    const sel = this._sel || [];
+    this._showOccl();
+    if (!sel.length || (this.fade || 0) >= 0.995 || !this.model) { this.v.impl.invalidate(true, true, true); return; }
+    const b = this.boxOf(sel.map(String)); if (!b) return;
+    const set = new Set(sel), occ = new Set();
+    const cam = this.v.navigation.getPosition();
+    const r = this.container.getBoundingClientRect();
+    for (let round = 0; round < 3; round++) {
+      let found = 0;
+      for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) for (let d = 0; d < 3; d++) {
+        const p = new THREE.Vector3(b.min[0] + (b.max[0] - b.min[0]) * (0.1 + 0.4 * a), b.min[1] + (b.max[1] - b.min[1]) * (0.1 + 0.4 * c), b.min[2] + (b.max[2] - b.min[2]) * (0.1 + 0.4 * d));
+        const sc = this.v.worldToClient(p);
+        if (sc.x < 0 || sc.y < 0 || sc.x > r.width || sc.y > r.height) continue;
+        const h = this.v.impl.hitTest(sc.x, sc.y, true);
+        if (!h || h.dbId == null || set.has(h.dbId) || occ.has(h.dbId)) continue;
+        if (h.intersectPoint && h.intersectPoint.distanceTo(cam) >= p.distanceTo(cam) * 0.995) continue;
+        occ.add(h.dbId); found++;
+      }
+      if (!found || occ.size > 200) break;
+      try { this.v.hide([...occ]); } catch (e) { break; }
+    }
+    this._occ = [...occ];
+    if (this._occ.length) try { this.v.hide(this._occ); } catch (e) {}
+    this.v.impl.invalidate(true, true, true);
+  }
+
+  // Orbit chậm hơn mặc định của Autodesk: tự xử lý kéo 1 ngón / chuột trái khi ở chế độ Orbit
+  _installOrbitTool() {
+    const self = this, tc = this.v.toolController; if (!tc?.registerTool) return;
+    const pt = (e) => {
+      if (e.center && e.center.x != null) return { x: e.center.x, y: e.center.y };
+      if (e.clientX != null) return { x: e.clientX, y: e.clientY };
+      if (e.pointers?.[0]) return { x: e.pointers[0].clientX, y: e.pointers[0].clientY };
+      return null;
+    };
+    const start = (e) => { const q = pt(e); if (!q) return false; self._drag = q; return true; };
+    const move = (e) => { if (!self._drag) return false; const q = pt(e); if (!q) return false; self._orbitBy(q.x - self._drag.x, q.y - self._drag.y); self._drag = q; return true; };
+    const end = () => { if (!self._drag) return false; self._drag = null; return true; };
+    const no = () => false;
+    const tool = {
+      getNames: () => ['x3dOrbit'], getName: () => 'x3dOrbit', getPriority: () => 60,
+      register() {}, deregister() {}, activate() {}, deactivate() {}, isActive: () => true, update: () => false, getCursor: () => null,
+      handleButtonDown: (e, btn) => (self.nav === 'orbit' && btn === 0 && !self._armPoint && !self._armPivot) ? start(e) : false,
+      handleMouseMove: (e) => move(e),
+      handleButtonUp: () => end(),
+      handleGesture: (e) => {
+        if (self.nav !== 'orbit') return false;
+        if (e.type === 'dragstart') return (e.pointers?.length || 1) === 1 ? start(e) : false;
+        if (e.type === 'dragmove') return move(e);
+        if (e.type === 'dragend') return end();
+        if (/^(pinch|rotate)/.test(e.type)) self._drag = null;
+        return false;
+      },
+      handleSingleClick: no, handleDoubleClick: no, handleSingleTap: no, handleDoubleTap: no,
+      handleKeyDown: no, handleKeyUp: no, handleWheelInput: no, handleBlur: () => { self._drag = null; return false; }, handleResize: () => {},
+    };
+    tc.registerTool(tool); tc.activateTool('x3dOrbit');
+  }
+  _orbitBy(dx, dy) {
+    const nav = this.v.navigation, Z = new THREE.Vector3(0, 0, 1);
+    const k = Math.PI / Math.max(500, this.container.clientWidth) * 0.85;   // kéo hết bề ngang ≈ 150°
+    const pivot = (nav.getPivotPoint && nav.getPivotPoint()) || nav.getTarget();
+    const pos = nav.getPosition().clone(), tgt = nav.getTarget().clone();
+    const rot = (v, axis, ang) => v.sub(pivot).applyAxisAngle(axis, ang).add(pivot);
+    rot(pos, Z, -dx * k); rot(tgt, Z, -dx * k);
+    const dir = tgt.clone().sub(pos).normalize();
+    const right = dir.clone().cross(Z); if (right.lengthSq() > 1e-8) {
+      right.normalize();
+      const p2 = rot(pos.clone(), right, -dy * k), t2 = rot(tgt.clone(), right, -dy * k);
+      const d2 = t2.clone().sub(p2).normalize();
+      if (Math.abs(d2.dot(Z)) < 0.995) { pos.copy(p2); tgt.copy(t2); }
+    }
+    nav.setView(pos, tgt);
+    const d3 = tgt.clone().sub(pos).normalize();
+    nav.setCameraUpVector(Z.clone().sub(d3.multiplyScalar(Z.dot(d3))).normalize());
   }
 
   setGhost(on) { this.ghost = on; const s = this.v.getSelection(); this.v.isolate(on && s.length ? s : []); }
@@ -400,6 +498,10 @@ export class ApsViewer {
     const tool = { orbit: 'orbit', free: 'freeorbit', pan: 'pan' }[m] || 'orbit';
     try { this.v.setActiveNavigationTool(tool); } catch (e) { console.warn('Không đổi được công cụ', e); }
     if (m === 'orbit') { try { this.v.navigation.setWorldUpVector(new THREE.Vector3(0, 0, 1), true); } catch (e) {} }
+    try {
+      this.v.setNavigationLockSettings({ orbit: m !== 'pan', pan: true, zoom: true, roll: false, fov: false, gotoview: true, walk: false });
+      this.v.setNavigationLock(true);
+    } catch (e) {}
   }
   armPivot() { this._armPivot = true; this._bindPivot(); }
   armPoint(cb) { this._armPoint = cb; this._bindPivot(); }
@@ -478,5 +580,5 @@ export class ApsViewer {
     }, true);
   }
 
-  clearSelection() { this._sel = []; this._selecting = true; this.v.clearSelection(); this._selecting = false; this.v.isolate([]); }
+  clearSelection() { this._showOccl?.(); this._setMatOpacity?.(1); this._sel = []; this._selecting = true; this.v.clearSelection(); this._selecting = false; this.v.isolate([]); }
 }
