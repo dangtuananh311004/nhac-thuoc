@@ -28,7 +28,13 @@ export function robustBounds(n, boxAt) {
     for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], Math.max(b[k], lo[k])); max[k] = Math.max(max[k], Math.min(b[k + 3], hi[k])); }
   }
   if (!(max[0] >= min[0])) return null;
-  return { min, max };
+  // isOut(box6): vật lạc xa hoặc khổng lồ — để trình xem tắt hẳn đi
+  const isOut = (b) => {
+    const c = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2];
+    for (let k = 0; k < 3; k++) if (c[k] < lo[k] || c[k] > hi[k] || b[k + 3] - b[k] > hi[k] - lo[k]) return true;
+    return false;
+  };
+  return { min, max, isOut };
 }
 
 // Khoảng cách camera để hộp b vừa khung (chiếm ~fill phần màn hình), nhìn theo hướng dir (từ tâm ra camera).

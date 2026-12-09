@@ -1,4 +1,4 @@
-import { robustBounds, fitDistance } from './fit.js?v=20261209b';
+import { robustBounds, fitDistance } from './fit.js?v=20261209f';
 // Trình xem Autodesk (APS Viewer): mở thẳng file Navisworks .nwd giống viewer.autodesk.com.
 // Đăng nhập bằng tài khoản Autodesk (PKCE chỉ cần Client ID) hoặc bằng Client ID + Client Secret.
 // Trục đứng (cao độ) của mô hình Navisworks là Z.
@@ -210,10 +210,32 @@ export class ApsViewer {
           await new Promise(r => model.getObjectTree ? model.getObjectTree(r) : r());
           this.v.waitForLoadDone ? await this.v.waitForLoadDone() : null;
           this._buildIndex();
+          try { this._hideOutliers(); } catch (e) { console.warn('hideOutliers', e); }
           res();
         }, rej);
       }, (code, msg) => rej(new Error('Không mở được mô hình Autodesk (' + code + '): ' + (msg || ''))));
     });
+  }
+
+  // Tắt hẳn các vật lạc xa / khổng lồ (điểm mốc, mặt biển…). Chúng làm hộp bao phình to nên Autodesk đặt
+  // mặt phẳng gần camera quá sát → bộ đệm độ sâu trên điện thoại không đủ chính xác, mặt sàn bị sọc màu khi xoay.
+  _hideOutliers() {
+    const cb = this.coreBounds(); if (!cb || !cb.isOut) return;
+    const fl = this.model.getFragmentList(), tmp = new THREE.Box3(), o = new Float64Array(6);
+    const n = fl.getCount ? fl.getCount() : (fl.fragments?.length || 0);
+    const f2d = fl.fragments?.fragId2dbId; if (!f2d) return;
+    const tot = new Map(), out = new Map();
+    for (let i = 0; i < n; i++) {
+      const db = f2d[i]; tot.set(db, (tot.get(db) || 0) + 1);
+      fl.getWorldBounds(i, tmp); o[0] = tmp.min.x; o[1] = tmp.min.y; o[2] = tmp.min.z; o[3] = tmp.max.x; o[4] = tmp.max.y; o[5] = tmp.max.z;
+      if (cb.isOut(o)) out.set(db, (out.get(db) || 0) + 1);
+    }
+    const ids = [...out.entries()].filter(([db, k]) => k === tot.get(db)).map(([db]) => db);
+    if (!ids.length || ids.length > n * 0.05) return;     // quá nhiều thì không đụng tới cho an toàn
+    const vm = this.v.impl.visibilityManager;
+    for (const db of ids) { try { vm.setNodeOff(db, true, this.model); } catch (e) { try { vm.setNodeOff(db, true); } catch (e2) {} } }
+    this.hiddenOutliers = ids.length;
+    this.v.impl.invalidate(true, true, true);
   }
 
   _buildIndex() {

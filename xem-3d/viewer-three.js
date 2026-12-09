@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
-import { robustBounds, fitDistance } from './fit.js?v=20261209b';
+import { robustBounds, fitDistance } from './fit.js?v=20261209f';
 
 const UP = 1;
 const HI = new THREE.Vector4(1, 0.42, 0.17, 1);
