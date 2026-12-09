@@ -270,3 +270,32 @@ details.blk>summary{padding:0}
 .rtx small::after{content:' · xem các bước ▾';color:#1565c0;font-weight:600}
 .rtx[aria-expanded=true] small::after{content:' · ẩn bước ▴'}
 .blk.swrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+
+/* ================= Kính mờ kiểu iOS (liquid glass) ================= */
+:root{--glass:rgba(255,255,255,.58);--glass-b:rgba(255,255,255,.75);
+  --glass-sh:0 10px 30px -8px rgba(20,32,43,.28),0 2px 6px rgba(20,32,43,.08),inset 0 1px 0 rgba(255,255,255,.85),inset 0 -1px 0 rgba(255,255,255,.25)}
+.ic,.ic.lt,.search,.fab,.dock,.routecard,.results,#drawSheet{
+  background:var(--glass)!important;color:var(--ink);
+  -webkit-backdrop-filter:blur(22px) saturate(185%);backdrop-filter:blur(22px) saturate(185%);
+  border:1px solid var(--glass-b);box-shadow:var(--glass-sh)}
+.ic{border-radius:16px}
+.ic.sm{background:transparent!important;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.search{border-radius:16px}
+.routecard{border-left:1px solid var(--glass-b);border-radius:20px}
+.routecard .ric{background:#1e88e5}
+.dock{border-radius:22px}
+.dock .ds{background:transparent}
+.dock .seg,.dock .floors button,.dock .vbtn,.dock .chip{background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.7)}
+.dock .floors button.on,.dock .vbtn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.dock .seg button.on{background:rgba(255,255,255,.95)}
+.results button.r{border-top-color:rgba(20,32,43,.07)}
+/* nút nổi: chỉ có hình, gom thành một cột kính bên phải */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.fabs{left:auto;right:12px;bottom:calc(92px + var(--safe-b));gap:10px;align-items:center}
+.fab{width:54px;height:54px;padding:0;border-radius:50%;justify-content:center}
+.fab svg{width:25px;height:25px}
+.fab.blue{background:rgba(30,136,229,.82)!important;color:#fff;border-color:rgba(255,255,255,.55)}
+.fab.blue.on{background:rgba(13,71,161,.9)!important}
+.fab:active,.ic:active{transform:scale(.93)}
+@media (max-width:600px){ .fabs{bottom:calc(96px + var(--safe-b))} }
+@media (min-width:601px){ .fabs{right:calc(min(380px,100vw - 24px) + 24px);bottom:calc(14px + var(--safe-b))} }

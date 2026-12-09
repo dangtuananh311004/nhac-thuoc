@@ -11,7 +11,7 @@
 <title>Xem 3D · Tìm SP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261209d">
+<link rel="stylesheet" href="style.css?v=20261209e">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -54,8 +54,8 @@
 
 <!-- Nút nổi: đổi kiểu xoay, chỉ đường -->
 <div id="fabs" class="fabs">
-  <button class="fab" id="fabNav" aria-label="Đổi kiểu điều hướng"><svg class="i"><use href="#i-orbit"/></svg><span id="fabNavTx">Orbit</span></button>
-  <button class="fab blue hidden" id="fabRoute" aria-label="Chỉ đường đến SP đang chọn"><svg class="i"><use href="#i-route"/></svg><span>Chỉ đường</span></button>
+  <button class="fab" id="fabNav" aria-label="Orbit (bấm để đổi sang Kéo)" title="Orbit / Kéo"><svg class="i"><use href="#i-orbit"/></svg><span id="fabNavTx" class="sr">Orbit</span></button>
+  <button class="fab blue hidden" id="fabRoute" aria-label="Chỉ đường đến SP đang chọn" title="Chỉ đường"><svg class="i"><use href="#i-route"/></svg></button>
 </div>
 
 <!-- Hộp công cụ: gom mọi tính năng, thu gọn khi không dùng -->
@@ -157,11 +157,8 @@
           <button class="btn sm hidden" id="btnOpenUrn">Mở URN</button>
         </details>
       </div>
-      <div class="blk swrow">
-        <span><b>Làm mờ phần còn lại</b><small class="mut">khi tìm hoặc chọn SP</small></span>
-        <button class="switch" id="tGhost" role="switch" aria-label="Làm mờ phần còn lại"><i></i></button>
-      </div>
       <div class="hidden">
+        <button class="switch" id="tGhost" role="switch" aria-label="Làm mờ phần còn lại"><i></i></button>
         <input type="radio" name="q" value="nhe"><input type="radio" name="q" value="vua"><input type="radio" name="q" value="full">
         <input type="file" id="fileModel"><button id="btnDemo"></button><button id="btnFlip"></button>
       </div>
@@ -235,6 +232,6 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
 </svg>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-<script type="module" src="app.js?v=20261209d"></script>
+<script type="module" src="app.js?v=20261209e"></script>
 </body>
 </html>

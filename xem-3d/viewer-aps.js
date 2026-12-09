@@ -296,13 +296,15 @@ export class ApsViewer {
     const fov = (nav.getVerticalFov ? nav.getVerticalFov() : 45) * Math.PI / 360;
     const asp = (this.container.clientWidth || 1) / (this.container.clientHeight || 1);
     const dist = Math.max(h / 2 / Math.tan(fov), w / 2 / (Math.tan(fov) * asp)) * 1.12 + e.z / 2;
-    // Không đặt mắt đúng thẳng đứng: hướng nhìn trùng trục Z làm camera Autodesk bị suy biến
-    // (trên điện thoại giàn bị vỡ hình / lật). Nghiêng rất nhẹ về phía −U.
-    const eye = new THREE.Vector3(c.x - U[0] * dist * 2e-3, c.y - U[1] * dist * 2e-3, c.z + dist);
-    if (this.v.getActiveNavigationTool?.() !== 'orbit' && this.nav !== 'pan') { try { this.v.setActiveNavigationTool('orbit'); } catch (err) {} }
+    // Nhìn từ trên xuống, nghiêng 8° về phía −U để hướng lên của camera luôn xác định rõ
+    // (nhìn thẳng đứng tuyệt đối làm camera Autodesk suy biến, trên iPhone bị lật ngang.)
+    const tilt = 8 * Math.PI / 180;
+    const eye = new THREE.Vector3(c.x - U[0] * dist * Math.sin(tilt), c.y - U[1] * dist * Math.sin(tilt), c.z + dist * Math.cos(tilt));
     nav.setView(eye, c);
-    try { nav.setCameraUpVector(new THREE.Vector3(...U)); } catch (err) {}
-    try { nav.setWorldUpVector(new THREE.Vector3(0, 0, 1), false); } catch (err) {}
+    // hướng lên của camera = trục Z chiếu vuông góc với hướng nhìn (≈ +U trên màn hình)
+    const dv = c.clone().sub(eye).normalize(), zu = new THREE.Vector3(0, 0, 1);
+    const camUp = zu.clone().sub(dv.clone().multiplyScalar(zu.dot(dv))).normalize();
+    try { nav.setCameraUpVector(camUp); } catch (err) {}
     try { nav.setPivotPoint(c); } catch (err) {}
     this.v.impl.invalidate(true, true, true);
   }

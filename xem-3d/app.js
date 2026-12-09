@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261209d';
-import * as APS from './viewer-aps.js?v=20261209d';
+import { ThreeViewer } from './viewer-three.js?v=20261209e';
+import * as APS from './viewer-aps.js?v=20261209e';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -876,6 +876,7 @@ function setNav(m) {
   S.nav = m; save();
   $('#fabNavTx').textContent = NAV_LABEL[m];
   $('#fabNav use').setAttribute('href', m === 'pan' ? '#i-pan' : '#i-orbit');
+  $('#fabNav').setAttribute('aria-label', m === 'pan' ? 'Kéo (bấm để đổi sang Orbit)' : 'Orbit (bấm để đổi sang Kéo)');
   V?.setNavMode?.(m);
 }
 function hookViewer() {
