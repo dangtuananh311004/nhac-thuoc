@@ -247,3 +247,25 @@ details.more>*:not(summary){margin-top:8px}
 details.blk>summary{padding:0}
 .blk .row .btn{margin-top:0}
 .blk .row{margin-top:2px}
+
+/* ---- đường đi trên màn hình ---- */
+.routesvg{position:fixed;inset:0;width:100vw;height:100dvh;z-index:15;pointer-events:none;overflow:visible}
+.routesvg .cas{fill:none;stroke:#fff;stroke-width:6;stroke-linejoin:round;stroke-linecap:round;opacity:.95}
+.routesvg .ln{fill:none;stroke:#1565c0;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.routesvg .ar{fill:#1565c0;stroke:#fff;stroke-width:1}
+.routesvg .pill rect{fill:#fff;stroke:#1565c0;stroke-width:1.2}
+.routesvg .pill text{font:700 12px "Be Vietnam Pro",sans-serif;fill:#0d3c78}
+.routesvg .pill .no{fill:#1565c0}
+.routesvg .pill .not{fill:#fff;font-size:11px}
+.routesvg .tag rect{stroke:#fff;stroke-width:2}
+.routesvg .tag text{font:800 13px "Be Vietnam Pro",sans-serif;fill:#fff}
+.routesvg .st circle{fill:#16a34a;stroke:#fff;stroke-width:3}
+.routesvg .st rect{fill:#16a34a}
+.routesvg .en circle{fill:#ff6a2b;stroke:#fff;stroke-width:3}
+.routesvg .en rect{fill:#ea580c}
+.routesvg .pulse{fill:none;stroke:#ff6a2b;stroke-width:2;opacity:.6}
+.rsteps li b{color:#1565c0;margin-right:2px}
+.rsteps li.s0{color:#15803d;font-weight:600}
+.rsteps{list-style:none;padding-left:4px}
+.rtx small::after{content:' · xem các bước ▾';color:#1565c0;font-weight:600}
+.rtx[aria-expanded=true] small::after{content:' · ẩn bước ▴'}

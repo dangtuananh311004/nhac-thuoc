@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261209b';
-import * as APS from './viewer-aps.js?v=20261209b';
+import { ThreeViewer } from './viewer-three.js?v=20261209c';
+import * as APS from './viewer-aps.js?v=20261209c';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -694,10 +694,17 @@ function buildRoute(start) {
     }
   }
   steps.push(`Tới ${current.name}`);
+  // các chặng dài ≥ 0,5 m, đánh số khớp với danh sách bước
+  const legs = []; let li = 0;
+  for (let i = 1; i < P.length; i++) {
+    const d = P[i].map((v, k) => v - P[i - 1][k]); const hl = Math.hypot(d[a1], d[a2]), vl = Math.abs(d[up]);
+    if (Math.hypot(hl, vl) < 0.5 / uf) continue;
+    legs.push({ a: P[i - 1], b: P[i], n: ++li, txt: vl > hl ? (d[up] > 0 ? '↑ ' : '↓ ') + fmtM(vl) : fmtM(hl) });
+  }
   const fs = floorAt(sE), ft = floorAt(tE);
-  route = { start, pts: P, steps, total, target: current.id, stair: stairs.length > 0, from: fs, to: ft, multi: !same };
+  route = { start, pts: P, legs, steps, total, target: current.id, stair: stairs.length > 0, from: fs, to: ft, multi: !same };
   if (!same && activeFloor !== -1) { activeFloor = -1; renderFloors(); applyAllPlanes(); }
-  V.drawRoute(P);
+  V.clearRoute?.(); routeKey = '';
   renderRoute();
 }
 
@@ -707,12 +714,14 @@ function renderRoute() {
   $('#rTitle').textContent = 'Đến ' + current.name;
   const floorTxt = route.multi ? ` · ${route.from || '?'} → ${route.to || '?'}` : (route.to ? ' · sàn ' + route.to : '');
   $('#rSub').textContent = fmtM(route.total) + floorTxt + (route.multi && !route.stair ? ' · chưa thấy cầu thang trong mô hình' : '');
-  $('#rSteps').innerHTML = route.steps.map(t => `<li>${esc(t)}</li>`).join('');
+  $('#rSteps').innerHTML = `<li class="s0">Bắt đầu ở điểm xanh (góc giàn)</li>` +
+    route.steps.map((t, i) => i < route.steps.length - 1 ? `<li><b>${i + 1}.</b> ${esc(t)}</li>` : `<li>${esc(t)}</li>`).join('');
   box.classList.remove('hidden');
 }
 
 function clearRoute() {
   const had = route; route = null; walk = null; V?.clearRoute?.(); renderRoute();
+  $('#routeSvg').classList.add('hidden'); $('#routeSvg').innerHTML = ''; routeKey = '';
   $('#fabRoute').classList.remove('on');
   if (had && routeTop != null) { routeTop = null; applyAllPlanes(); }
 }
@@ -742,7 +751,18 @@ function startRoute() {
   start[up] = sb.min[up];
   buildRoute(start);
   $('#fabRoute').classList.add('on');
-  V.viewFrom('top', box, R, U);
+  // khung mặt bằng ôm trọn điểm đầu, đường đi và SP, chừa lề để thấy xung quanh
+  const fb = { min: [...route.pts[0]], max: [...route.pts[0]] };
+  for (const p of [...route.pts, sb.min, sb.max]) for (let k = 0; k < 3; k++) { fb.min[k] = Math.min(fb.min[k], p[k]); fb.max[k] = Math.max(fb.max[k], p[k]); }
+  const hs = Math.max(...horizAxes().map(k => fb.max[k] - fb.min[k]), 6 / uf);
+  // chừa thêm lề phía trên màn hình (thẻ chỉ đường nằm ở trên) để không che điểm đến
+  for (const k of horizAxes()) {
+    if (U[k] > 0) { fb.max[k] += hs * 0.42; fb.min[k] -= hs * 0.16; }
+    else if (U[k] < 0) { fb.min[k] -= hs * 0.42; fb.max[k] += hs * 0.16; }
+    else { fb.min[k] -= hs * 0.16; fb.max[k] += hs * 0.16; }
+  }
+  fb.min[up] = box.min[up]; fb.max[up] = box.max[up];
+  V.viewFrom('top', fb, R, U);
 }
 function routeBox() {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -753,8 +773,60 @@ function routeBox() {
 let walk = null;
 
 // Mũi tên ở mép màn hình chỉ về SP khi SP nằm ngoài khung nhìn
+let routeKey = '';
+function drawRouteSvg() {
+  const svg = $('#routeSvg');
+  if (!route || !V?.project || !$('#pdfView').classList.contains('hidden')) { if (!svg.classList.contains('hidden')) svg.classList.add('hidden'); return; }
+  const pr = (p) => V.project(p);
+  const pts = route.pts.map(pr);
+  if (pts.some(q => !q.front)) { svg.classList.add('hidden'); return; }
+  const key = pts.map(q => (q.x | 0) + ',' + (q.y | 0)).join(' ') + '|' + pts[0].w + 'x' + pts[0].h;
+  svg.classList.remove('hidden');
+  if (key === routeKey) return;
+  routeKey = key;
+  const r = (V.container || $('#stage')).getBoundingClientRect();
+  const X = (q) => (q.x + r.left).toFixed(1), Y = (q) => (q.y + r.top).toFixed(1);
+  const line = pts.map(q => X(q) + ',' + Y(q)).join(' ');
+  let h = `<polyline class="cas" points="${line}"/><polyline class="ln" points="${line}"/>`;
+  // mũi tên nhỏ + số chặng và độ dài ở giữa mỗi chặng
+  for (const L of route.legs) {
+    const a = pr(L.a), b = pr(L.b), dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+    const mx = (a.x + b.x) / 2 + r.left, my = (a.y + b.y) / 2 + r.top;
+    if (len < 18) continue;
+    const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    if (len < 70) { h += `<path class="ar" d="M5 0 L-4 -4.5 L-4 4.5 Z" transform="translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(1)})"/>`; continue; }
+    // nhãn đặt lệch sang một bên đường để không che nét
+    const nx = -dy / len, ny = dx / len, off = 16;
+    const tw = 26 + L.txt.length * 7.2;
+    // tránh đè lên nhãn tên SP / điểm đầu
+    const e1 = pts[pts.length - 1], s1 = pts[0];
+    const nm = current ? current.name : 'SP', ew = 16 + Math.min(nm.length, 28) * 7.6;
+    const eB = !(e1.y < s1.y);   // nhãn SP nằm dưới điểm nếu SP ở dưới điểm đầu (giống phần vẽ nhãn bên dưới)
+    const tags = [[e1.x, e1.y + (eB ? 28 : -28), ew], [s1.x, s1.y + (eB ? -28 : 28), 90], [e1.x, e1.y, 40], [s1.x, s1.y, 30]];
+    const bad = (cx, cy) => tags.some(([x, y, w]) => Math.abs(cx - r.left - x) < (w + tw) / 2 + 4 && Math.abs(cy - r.top - y) < 27);
+    let sg = 1; if (bad(mx + nx * off, my + ny * off)) sg = bad(mx - nx * off, my - ny * off) ? 0 : -1;
+    if (!sg) { h += `<path class="ar" d="M5 0 L-4 -4.5 L-4 4.5 Z" transform="translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(1)})"/>`; continue; }
+    const lx = mx + nx * off * sg, ly = my + ny * off * sg;
+    h += `<path class="ar" d="M5 0 L-4 -4.5 L-4 4.5 Z" transform="translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(1)})"/>`;
+    h += `<g class="pill" transform="translate(${(lx - tw / 2).toFixed(1)} ${(ly - 11).toFixed(1)})"><rect width="${tw.toFixed(0)}" height="22" rx="11"/><circle class="no" cx="11" cy="11" r="8"/><text class="not" x="11" y="15" text-anchor="middle">${L.n}</text><text x="23" y="15.5">${esc(L.txt)}</text></g>`;
+  }
+  // điểm đầu (xanh lá) và SP (cam), có nhãn chữ
+  const s0 = pts[0], e0 = pts[pts.length - 1];
+  const tag = (q, cls, label, below) => {
+    const w = 16 + label.length * 7.6, x = q.x + r.left - w / 2, y = q.y + r.top + (below ? 16 : -40);
+    return `<g class="tag ${cls}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(0)}" height="24" rx="7"/><text x="${(q.x + r.left).toFixed(1)}" y="${(y + 16.5).toFixed(1)}" text-anchor="middle">${esc(label)}</text></g>`;
+  };
+  const name = current ? current.name : 'SP';
+  const short = name.length > 28 ? name.slice(0, 27) + '…' : name;
+  const endBelow = e0.y < s0.y ? false : true;
+  h += `<g class="st"><circle cx="${X(s0)}" cy="${Y(s0)}" r="9"/></g>` + tag(s0, 'st', 'Điểm đầu', !endBelow);
+  h += `<g class="en"><circle class="pulse" cx="${X(e0)}" cy="${Y(e0)}" r="17"/><circle cx="${X(e0)}" cy="${Y(e0)}" r="9"/></g>` + tag(e0, 'en', short, endBelow);
+  svg.innerHTML = h;
+}
+
 function edgeLoop() {
   requestAnimationFrame(edgeLoop);
+  drawRouteSvg();
   const el = $('#edgeArrow');
   if (walk || !current || !curBox || !V?.project || $('#pdfView').classList.contains('hidden') === false) { el.classList.add('hidden'); return; }
   const c = curBox.min.map((v, i) => (v + curBox.max[i]) / 2);
