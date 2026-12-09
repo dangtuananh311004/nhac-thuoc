@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261209f';
-import * as APS from './viewer-aps.js?v=20261209f';
+import { ThreeViewer } from './viewer-three.js?v=20261209g';
+import * as APS from './viewer-aps.js?v=20261209g';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -201,7 +201,8 @@ async function openUrn(urn) {
     $('#apsUrn').value = urn;
     afterLoad('Autodesk: ' + (names[0]?.name || urn.slice(0, 16) + '…'));
     setTimeout(() => V.home(), 300);
-    toast(`Đã mở mô hình · ${names.length.toLocaleString('vi-VN')} đối tượng`);
+    const fx = V.fixStats;
+    toast(`Đã mở mô hình · ${names.length.toLocaleString('vi-VN')} đối tượng` + (fx?.moved ? ` · đã tách ${fx.moved.toLocaleString('vi-VN')} mặt trùng` : ''), 5000);
   } catch (e) { busy(false); apsError(e); openSheet('model'); return; }
   busy(false);
 }

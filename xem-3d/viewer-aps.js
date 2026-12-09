@@ -1,4 +1,4 @@
-import { robustBounds, fitDistance } from './fit.js?v=20261209f';
+import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209g';
 // Trình xem Autodesk (APS Viewer): mở thẳng file Navisworks .nwd giống viewer.autodesk.com.
 // Đăng nhập bằng tài khoản Autodesk (PKCE chỉ cần Client ID) hoặc bằng Client ID + Client Secret.
 // Trục đứng (cao độ) của mô hình Navisworks là Z.
@@ -211,6 +211,7 @@ export class ApsViewer {
           this.v.waitForLoadDone ? await this.v.waitForLoadDone() : null;
           this._buildIndex();
           try { this._hideOutliers(); } catch (e) { console.warn('hideOutliers', e); }
+          try { this._fixCoplanar(); } catch (e) { console.warn('fixCoplanar', e); }
           res();
         }, rej);
       }, (code, msg) => rej(new Error('Không mở được mô hình Autodesk (' + code + '): ' + (msg || ''))));
@@ -235,6 +236,30 @@ export class ApsViewer {
     const vm = this.v.impl.visibilityManager;
     for (const db of ids) { try { vm.setNodeOff(db, true, this.model); } catch (e) { try { vm.setNodeOff(db, true); } catch (e2) {} } }
     this.hiddenOutliers = ids.length;
+    this.v.impl.invalidate(true, true, true);
+  }
+
+  // Tách nhẹ các mặt trùng nhau (nguyên nhân sọc hồng/xanh khi xoay): dời mảnh nhỏ hơn vài mm bằng
+  // "anim transform" của Autodesk Viewer — không đổi file gốc, áp dụng cho mọi file mở sau này.
+  _fixCoplanar() {
+    const fl = this.model.getFragmentList(), tmp = new THREE.Box3();
+    const n = fl.getCount ? fl.getCount() : (fl.fragments?.length || 0); if (!n) return;
+    const cb = this.coreBounds();
+    let unit = 1; try { unit = this.model.getUnitScale?.() || 1; } catch (e) {}
+    const r = coplanarFix(n, (i, o) => {
+      fl.getWorldBounds(i, tmp); o[0] = tmp.min.x; o[1] = tmp.min.y; o[2] = tmp.min.z; o[3] = tmp.max.x; o[4] = tmp.max.y; o[5] = tmp.max.z;
+    }, { unit, up: 2, skip: cb?.isOut ? (i) => { fl.getWorldBounds(i, tmp); return cb.isOut([tmp.min.x, tmp.min.y, tmp.min.z, tmp.max.x, tmp.max.y, tmp.max.z]); } : null });
+    this.fixStats = { moved: r.moved, pairs: r.pairs, dups: r.dups };
+    if (!r.moved) return;
+    for (let i = 0; i < n; i++) {
+      const dx = r.off[i * 3], dy = r.off[i * 3 + 1], dz = r.off[i * 3 + 2];
+      if (!dx && !dy && !dz) continue;
+      const fp = this.v.impl.getFragmentProxy(this.model, i);
+      fp.getAnimTransform();
+      fp.position.x += dx; fp.position.y += dy; fp.position.z += dz;
+      fp.updateAnimTransform();
+    }
+    try { this.v.impl.sceneUpdated(true); } catch (e) {}
     this.v.impl.invalidate(true, true, true);
   }
 

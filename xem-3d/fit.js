@@ -55,3 +55,96 @@ export function fitDistance(b, dir, up, vfovRad, aspect, fill = 0.82) {
   }
   return Math.max(D, 0.5);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Chống "sọc màu" (z-fighting): hai vật có mặt nằm cùng (hoặc gần như cùng) một mặt phẳng và chồng lên
+// nhau — ví dụ tấm sàn hồng và tấm panel xanh cùng cao độ mặt trên — thì card đồ hoạ không biết mặt nào ở
+// trước, mỗi điểm ảnh chọn một kiểu → sọc nhấp nháy khi xoay (rõ nhất trên điện thoại).
+// Cách xử lý giống "polygon offset" nhưng làm trên vật: dò mọi cặp mặt song song trùng nhau theo 3 trục,
+// dời vật NHỎ HƠN ra ngoài vài mm (mắt thường không thấy) để mặt của nó luôn nằm trước.
+// Vật trùng hệt nhau (bản sao) thì dời chéo theo cả 3 trục.
+//   n: số vật; boxAt(i, out6) → [minx,miny,minz,maxx,maxy,maxz]
+//   opt.unit: số mét của 1 đơn vị mô hình; opt.up: trục đứng (0/1/2); opt.delta: khoảng dời (đơn vị mô hình)
+// Trả về { off: Float64Array(n*3), moved, pairs, dups }
+export function coplanarFix(n, boxAt, opt = {}) {
+  const unit = opt.unit || 1, up = opt.up ?? 2;
+  const eps = 0.002 / unit;                       // coi là cùng mặt phẳng nếu lệch ≤ 2 mm
+  const delta = opt.delta || 0.008 / unit;        // dời 8 mm
+  const minA = Math.pow(0.02 / unit, 2);          // bỏ qua mặt quá nhỏ (bu lông…)
+  const B = new Float64Array(n * 6), ok = new Uint8Array(n), o = new Float64Array(6);
+  for (let i = 0; i < n; i++) {
+    boxAt(i, o);
+    if (isFinite(o[0]) && isFinite(o[3]) && o[3] >= o[0] && o[4] >= o[1] && o[5] >= o[2] && !opt.skip?.(i)) { B.set(o, i * 6); ok[i] = 1; }
+  }
+  const off = new Float64Array(n * 3);
+  let pairs = 0, dups = 0;
+  // 1) bản sao: hộp trùng nhau cả 6 mặt
+  const isDup = new Uint8Array(n), dupOf = new Int32Array(n).fill(-1);
+  {
+    const q = (v) => Math.round(v / (eps * 2));
+    const seen = new Map();
+    for (let i = 0; i < n; i++) {
+      if (!ok[i]) continue;
+      const b = i * 6, key = q(B[b]) + ',' + q(B[b + 1]) + ',' + q(B[b + 2]) + ',' + q(B[b + 3]) + ',' + q(B[b + 4]) + ',' + q(B[b + 5]);
+      const c = seen.get(key);
+      if (c == null) seen.set(key, [i, 1]);
+      else { isDup[i] = 1; dupOf[i] = c[0]; c[1]++; const r = Math.min(c[1] - 1, 6); off[i * 3] += delta * r; off[i * 3 + 1] += delta * r; off[i * 3 + 2] += delta * r; dups++; }
+    }
+  }
+  // 2) mặt trùng nhau giữa các vật khác nhau, theo từng trục, mặt trên (max) trước rồi mặt dưới (min)
+  const done = new Set();
+  const order = [up, ...[0, 1, 2].filter(k => k !== up)];
+  const idx = new Uint32Array(n);
+  for (const k of order) {
+    const a1 = (k + 1) % 3, a2 = (k + 2) % 3;
+    for (const side of [1, 0]) {
+      let m = 0;
+      for (let i = 0; i < n; i++) {
+        if (!ok[i] || isDup[i]) continue;
+        const b = i * 6;
+        if ((B[b + a1 + 3] - B[b + a1]) * (B[b + a2 + 3] - B[b + a2]) < minA) continue;
+        idx[m++] = i;
+      }
+      const v = (i) => B[i * 6 + k + (side ? 3 : 0)];
+      const list = Array.from(idx.subarray(0, m)).sort((x, y) => v(x) - v(y));
+      const rank = new Map();
+      for (let s = 0; s < list.length;) {
+        let e = s + 1;
+        while (e < list.length && v(list[e]) - v(list[s]) <= eps) e++;
+        if (e - s > 1) {
+          // trong nhóm cùng mặt phẳng: quét theo trục a1 để tìm cặp chồng lên nhau
+          const g = list.slice(s, e).sort((x, y) => B[x * 6 + a1] - B[y * 6 + a1]);
+          const act = [];
+          for (const i of g) {
+            const bi = i * 6;
+            for (let t = act.length - 1; t >= 0; t--) if (B[act[t] * 6 + a1 + 3] <= B[bi + a1]) act.splice(t, 1);
+            if (pairs > 400000) break;
+            for (const j of act) {
+              const bj = j * 6;
+              const w1 = Math.min(B[bi + a1 + 3], B[bj + a1 + 3]) - Math.max(B[bi + a1], B[bj + a1]);
+              const w2 = Math.min(B[bi + a2 + 3], B[bj + a2 + 3]) - Math.max(B[bi + a2], B[bj + a2]);
+              if (w1 <= 0 || w2 <= 0) continue;
+              const ai = (B[bi + a1 + 3] - B[bi + a1]) * (B[bi + a2 + 3] - B[bi + a2]);
+              const aj = (B[bj + a1 + 3] - B[bj + a1]) * (B[bj + a2 + 3] - B[bj + a2]);
+              if (w1 * w2 < 0.15 * Math.min(ai, aj) || w1 * w2 < minA) continue;
+              const key = (i < j ? i + ':' + j : j + ':' + i) + ':' + k;
+              if (done.has(key)) continue;
+              done.add(key); pairs++;
+              const small = ai < aj || (ai === aj && i > j) ? i : j;
+              rank.set(small, (rank.get(small) || 0) + 1);
+            }
+            act.push(i);
+          }
+        }
+        s = e;
+      }
+      const sg = side ? 1 : -1;
+      for (const [i, r] of rank) off[i * 3 + k] += sg * delta * Math.min(r, 6);
+    }
+  }
+  // bản sao đi theo vật gốc rồi dời chéo thêm
+  for (let i = 0; i < n; i++) if (dupOf[i] >= 0) for (let k = 0; k < 3; k++) off[i * 3 + k] += off[dupOf[i] * 3 + k];
+  let moved = 0;
+  for (let i = 0; i < n; i++) if (off[i * 3] || off[i * 3 + 1] || off[i * 3 + 2]) moved++;
+  return { off, moved, pairs, dups };
+}

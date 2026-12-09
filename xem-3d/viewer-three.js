@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
-import { robustBounds, fitDistance } from './fit.js?v=20261209f';
+import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209g';
 
 const UP = 1;
 const HI = new THREE.Vector4(1, 0.42, 0.17, 1);
@@ -28,8 +28,8 @@ export class ThreeViewer {
     this.batches = [];
     this.dirty = true;
 
-    const rev = supportsClipControl();
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: (devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance', reversedDepthBuffer: rev, logarithmicDepthBuffer: !rev });
+    const rev = !globalThis.__x3dPlainDepth && supportsClipControl();
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: (devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance', reversedDepthBuffer: rev, logarithmicDepthBuffer: !rev && !globalThis.__x3dPlainDepth });
     this.maxDpr = Math.min(devicePixelRatio || 1, 1.75);
     r.setPixelRatio(this.maxDpr);
     r.setClearColor(0xe4e9ef);
@@ -156,6 +156,8 @@ export class ThreeViewer {
 
   loadPack(pack) {
     recenterPack(pack);
+    pack = withCoplanarFix(pack);   // tách nhẹ các mặt trùng nhau → hết sọc màu (không sửa bản pack đã lưu)
+    this.fixStats = pack.fix;
     this.clearSelection();
     for (const b of this.batches) { this.root.remove(b); b.dispose(); }
     this.batches = [];
@@ -598,6 +600,26 @@ export class ThreeViewer {
 
 // Toạ độ đỉnh của từng lưới được dời về quanh tâm của chính nó, phần dời cộng vào ma trận instance.
 // Tránh mất độ chính xác float32 trên GPU khi mô hình nằm ở toạ độ lớn (nguyên nhân hay gặp gây nháy).
+// Dò mặt trùng giữa các vật và dời vật nhỏ hơn vài mm (xem coplanarFix trong fit.js)
+function withCoplanarFix(P) {
+  const n = P.instGeom.length; if (!n || globalThis.__x3dNoFix) return P;
+  const m = new THREE.Matrix4(), t = new THREE.Box3();
+  const boxAt = (i, o) => {
+    const g = P.geoms[P.instGeom[i]];
+    t.min.fromArray(g.bmin); t.max.fromArray(g.bmax); t.applyMatrix4(m.fromArray(P.matrices, i * 16));
+    o[0] = t.min.x; o[1] = t.min.y; o[2] = t.min.z; o[3] = t.max.x; o[4] = t.max.y; o[5] = t.max.z;
+  };
+  // đơn vị: mô hình rất lớn thường là mm
+  const all = new THREE.Box3(); const o = new Float64Array(6);
+  for (let i = 0; i < n; i += Math.max(1, (n / 5000) | 0)) { boxAt(i, o); all.expandByPoint(new THREE.Vector3(o[0], o[1], o[2])); all.expandByPoint(new THREE.Vector3(o[3], o[4], o[5])); }
+  const unit = all.max.distanceTo(all.min) > 3000 ? 0.001 : 1;
+  const r = coplanarFix(n, boxAt, { unit, up: UP });
+  if (!r.moved) return { ...P, fix: r };
+  const M = Float32Array.from(P.matrices);
+  for (let i = 0; i < n; i++) { M[i * 16 + 12] += r.off[i * 3]; M[i * 16 + 13] += r.off[i * 3 + 1]; M[i * 16 + 14] += r.off[i * 3 + 2]; }
+  return { ...P, matrices: M, fix: { moved: r.moved, pairs: r.pairs, dups: r.dups } };
+}
+
 function recenterPack(P) {
   if (P.centered) return;
   const cs = P.geoms.map(g => {
