@@ -277,9 +277,24 @@ export class ApsViewer {
     cam.setCameraUpVector?.(new THREE.Vector3(0, 0, 1));
   }
 
-  viewFrom(kind, box) {
+  planView(b, R, U) {
+    const min = new THREE.Vector3(...b.min), max = new THREE.Vector3(...b.max);
+    const c = min.clone().add(max).multiplyScalar(0.5), e = max.clone().sub(min);
+    const w = Math.abs(e.x * R[0] + e.y * R[1] + e.z * R[2]), h = Math.abs(e.x * U[0] + e.y * U[1] + e.z * U[2]);
+    const nav = this.v.navigation;
+    const fov = (nav.getVerticalFov ? nav.getVerticalFov() : 45) * Math.PI / 360;
+    const asp = (this.container.clientWidth || 1) / (this.container.clientHeight || 1);
+    const dist = Math.max(h / 2 / Math.tan(fov), w / 2 / (Math.tan(fov) * asp)) * 1.12 + e.z / 2;
+    nav.setView(new THREE.Vector3(c.x, c.y, c.z + dist), c);
+    nav.setCameraUpVector(new THREE.Vector3(...U));
+    try { nav.setPivotPoint(c); } catch (err) {}
+    this.v.impl.invalidate(true, true, true);
+  }
+
+  viewFrom(kind, box, R, U) {
     const b = box || this.bounds();
     if (!b) return;
+    if (kind === 'top' && R) return this.planView(b, R, U);
     const dirs = { top: [0.0001, 0.0001, 1], iso: [1, -1, 0.75], front: [0, -1, 0.15], side: [1, 0, 0.15] };
     this.flyToBox(b, new THREE.Vector3(...(dirs[kind] || dirs.iso)));
   }

@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261208g';
-import * as APS from './viewer-aps.js?v=20261208g';
+import { ThreeViewer } from './viewer-three.js?v=20261209a';
+import * as APS from './viewer-aps.js?v=20261209a';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -64,6 +64,7 @@ function lev(a, b) {
 }
 
 // ================= Trạng thái =================
+let openSearch = () => {};
 let V = null;        // trình xem hiện tại
 let names = [];      // [{id,name,path,n}]
 let current = null;  // {id,name,path}
@@ -264,7 +265,7 @@ function doSearch(q, autoFocus = true) {
   const { list, fuzzy, total } = searchNames(q);
   if (!list.length) { box.innerHTML = `<div class="none">Không thấy SP nào khớp “${esc(q)}”.</div>`; box.classList.remove('hidden'); return; }
   if (autoFocus && !fuzzy) focusEntry(list[0]);
-  if (list.length === 1 && !fuzzy) { box.classList.add('hidden'); return; }
+  if (list.length === 1 && !fuzzy) { box.classList.add('hidden'); openSearch(false); return; }
   box.innerHTML = `<div class="hd"><span>${fuzzy ? 'Có phải bạn tìm' : 'Kết quả'}</span><span>${fuzzy ? '' : (total > list.length ? list.length + '/' + total : list.length)}</span></div>` +
     list.map((e, i) => `<button class="r${autoFocus && !fuzzy && i === 0 ? ' cur' : ''}" data-id="${esc(e.id)}"><b>${hl(e.name, q)}</b><small>${esc(e.path || '—')}</small></button>`).join('');
   box.classList.remove('hidden');
@@ -303,9 +304,9 @@ function showCurrent() {
   $('#selPath').textContent = current ? (current.path || '—') : 'Tìm ở ô trên, hoặc chạm vào một vật trong 3D.';
   $('#btnSelFit').disabled = $('#btnSelClear').disabled = !current;
   $('#dock').classList.toggle('sel', !!current);
-  $('#btnRoute').disabled = !current;
+  $('#fabRoute').classList.toggle('hidden', !current);
   curBox = current && V ? V.boxOf([current.id]) : null;
-  if (route) { if (current && route.start) buildRoute(route.start); else clearRoute(); }
+  if (route && (!current || route.target !== current.id)) clearRoute();
   updateDrawBox();
 }
 function clearCurrent() { current = null; V?.clearSelection(); showCurrent(); $('#drawSheet').classList.add('hidden'); }
@@ -342,7 +343,17 @@ function startVoice() {
 const axisVec = (i, s = 1) => [0, 1, 2].map(k => (k === i ? s : 0));
 const horizAxes = () => [0, 1, 2].filter(i => i !== V.up);
 
+// Hướng mặt bằng: cạnh dài của giàn nằm ngang màn hình. R = sang phải, U = lên trên (đều trong mặt ngang)
+function planAxes() {
+  const b = V.bounds(); const [a1, a2] = horizAxes();
+  const ax = (b.max[a1] - b.min[a1]) >= (b.max[a2] - b.min[a2]) ? a1 : a2;
+  const R = axisVec(ax, V.axisInfo(ax).flip), W = axisVec(V.up, 1);
+  const U = [W[1] * R[2] - W[2] * R[1], W[2] * R[0] - W[0] * R[2], W[0] * R[1] - W[1] * R[0]];
+  return { R, U };
+}
+let routeTop = null;   // mặt cắt tạm khi chỉ đường mà chưa có sàn
 function floorPlanes() {
+  if (activeFloor === -1 && routeTop != null) return [{ n: axisVec(V.up, -1), d: routeTop }];
   const f = S.floors[activeFloor];
   if (!f || f.bottom == null || f.top == null) return [];
   return [{ n: axisVec(V.up, 1), d: -(+f.bottom) + 1e-4 }, { n: axisVec(V.up, -1), d: +f.top - 1e-3 }];
@@ -402,7 +413,8 @@ function selectFloor(i) {
   // có viewpoint Navisworks trùng tên sàn → dùng viewpoint đó
   const vi = floorViewIndex(S.floors[activeFloor].code);
   if (!topView && vi >= 0 && V.applyView(vi)) { setTimeout(applyAllPlanes, 50); return; }
-  V.viewFrom(topView ? 'top' : 'iso', floorBox(S.floors[activeFloor]));
+  const { R, U } = planAxes();
+  V.viewFrom(topView ? 'top' : 'iso', floorBox(S.floors[activeFloor]), R, U);
 }
 function floorViewIndex(code) {
   const views = V.getViews ? V.getViews() : [];
@@ -577,6 +589,7 @@ function switchTab(t) {
 }
 function refreshApsState() {
   const ok = APS.isLoggedIn();
+  if (!S.apsClient) $('#apsCfg').open = true;
   $('#apsState').textContent = ok ? 'Đã đăng nhập' : 'Chưa đăng nhập';
   $('#apsState').classList.toggle('ok', ok);
   $('#btnApsLogin').textContent = ok ? 'Đăng xuất' : 'Đăng nhập Autodesk';
@@ -696,13 +709,38 @@ function renderRoute() {
   box.classList.remove('hidden');
 }
 
-function clearRoute() { route = null; walk = null; V?.clearRoute?.(); renderRoute(); }
+function clearRoute() {
+  const had = route; route = null; walk = null; V?.clearRoute?.(); renderRoute();
+  $('#fabRoute').classList.remove('on');
+  if (had && routeTop != null) { routeTop = null; applyAllPlanes(); }
+}
 
 function startRoute() {
-  if (!current) { toast('Chọn một SP trước.'); return; }
+  if (!current || !V) { toast('Chọn một SP trước.'); return; }
+  if (route) { clearRoute(); return; }       // bấm lần nữa để tắt
+  const sb = V.boxOf([current.id]); if (!sb) return;
   toggleDock(false);
-  toast('Chạm vào chỗ bạn đang đứng trên mô hình', 6000);
-  V.armPoint((p) => { if (!p) { toast('Không chạm trúng mô hình, bấm Chỉ đường và thử lại.'); return; } $('#toast').classList.add('hidden'); buildRoute(p); V.viewFrom('iso', routeBox()); });
+  const up = V.up, uf = unitF();
+  const ce = (sb.min[up] + sb.max[up]) / 2;
+  // sàn chứa SP: cắt bỏ phần phía trên để thấy mặt sàn
+  let fi = S.floors.findIndex(f => f.bottom != null && f.top != null && ce >= f.bottom && ce < f.top);
+  if (fi < 0 && S.floors.some(f => f.bottom == null)) { autoFloors(true); fi = S.floors.findIndex(f => f.bottom != null && f.top != null && ce >= f.bottom && ce < f.top); }
+  let box;
+  if (fi >= 0) { activeFloor = fi; routeTop = null; box = floorBox(S.floors[fi]); }
+  else { activeFloor = -1; routeTop = sb.max[up] + 2.5 / uf; box = V.bounds(); box = { min: [...box.min], max: [...box.max] }; box.max[up] = routeTop; }
+  renderFloors(); applyAllPlanes();
+  const { R, U } = planAxes();
+  // điểm đầu: mép phải dưới của giàn (theo hướng nhìn mặt bằng), ở cao độ của SP
+  const all = V.bounds(), start = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    const span = all.max[k] - all.min[k], ins = span * 0.015;
+    if (R[k]) start[k] = R[k] > 0 ? all.max[k] - ins : all.min[k] + ins;
+    else if (U[k]) start[k] = U[k] > 0 ? all.min[k] + ins : all.max[k] - ins;
+  }
+  start[up] = sb.min[up];
+  buildRoute(start);
+  $('#fabRoute').classList.add('on');
+  V.viewFrom('top', box, R, U);
 }
 function routeBox() {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -710,42 +748,7 @@ function routeBox() {
   return { min, max };
 }
 
-// "Đi thử": camera đi dọc đường ở tầm mắt người
 let walk = null;
-function startWalk() {
-  if (!route) return;
-  const P = route.pts, up = V.up, uf = unitF();
-  const seg = []; let tot = 0;
-  for (let i = 1; i < P.length; i++) { const l = Math.hypot(...P[i].map((v, k) => v - P[i - 1][k])); seg.push(l); tot += l; }
-  const pointAt = (d) => {
-    d = Math.max(0, Math.min(d, tot));
-    for (let i = 0; i < seg.length; i++) { if (d <= seg[i] || i === seg.length - 1) { const t = seg[i] ? d / seg[i] : 0; return P[i].map((v, k) => v + (P[i + 1][k] - v) * Math.min(t, 1)); } d -= seg[i]; }
-    return P[P.length - 1];
-  };
-  const eye = 1.6 / uf, ahead = 4 / uf, speed = 4 / uf;
-  const dur = Math.min(Math.max(tot / speed, 4), 30) * 1000;
-  const t0 = performance.now();
-  walk = { stop: false };
-  const me = walk;
-  $('#rWalk').textContent = 'Dừng';
-  $('#rSteps').classList.add('hidden'); $('#rToggle').setAttribute('aria-expanded', 'false');
-  const step = (now) => {
-    if (me.stop || walk !== me) { $('#rWalk').textContent = 'Đi thử'; return; }
-    const k = Math.min(1, (now - t0) / dur), d = k * tot;
-    // camera bám theo phía sau, cao hơn đầu người một chút (nhìn rõ đường đi)
-    const here = pointAt(d), next = pointAt(Math.min(d + ahead, tot));
-    const dir = next.map((v, i) => v - here[i]); dir[up] = 0;
-    let dl = Math.hypot(...dir); if (dl < 1e-6) { dir.splice(0, 3, ...(walk.lastDir || [1, 0, 0])); dl = 1; } else walk.lastDir = dir.map(v => v / dl);
-    const back = 5 / uf, high = 3 / uf;
-    const pos = here.map((v, i) => v - (walk.lastDir || dir)[i] * back); pos[up] = here[up] + high;
-    const look = d + ahead >= tot && curBox ? curBox.min.map((v, i) => (v + curBox.max[i]) / 2) : [...next];
-    if (!(d + ahead >= tot && curBox)) look[up] = next[up] + eye * 0.3;
-    V.setCamera(pos, look);
-    if (k < 1) requestAnimationFrame(step); else { walk = null; $('#rWalk').textContent = 'Đi thử'; }
-  };
-  requestAnimationFrame(step);
-}
-function stopWalk() { if (walk) walk.stop = true; walk = null; $('#rWalk').textContent = 'Đi thử'; }
 
 // Mũi tên ở mép màn hình chỉ về SP khi SP nằm ngoài khung nhìn
 function edgeLoop() {
@@ -775,7 +778,7 @@ function toggleDock(open) {
   $('#dockBody').classList.toggle('hidden', !o);
   $('#dockHead').setAttribute('aria-expanded', String(o));
 }
-const NAV_LABEL = { orbit: 'Orbit', free: 'Xoay tự do', pan: 'Kéo' };
+const NAV_LABEL = { orbit: 'Orbit', pan: 'Kéo' };
 // Tô màu mô hình: theo loại vật / theo sàn / màu gốc (đã cân sáng)
 function applyColor(m) {
   if (m) { S.color = m; save(); }
@@ -790,15 +793,16 @@ function applyColor(m) {
 }
 
 function setNav(m) {
+  if (!NAV_LABEL[m]) m = 'orbit';
   S.nav = m; save();
-  $$('#navSeg button').forEach(b => { b.classList.toggle('on', b.dataset.nav === m); b.setAttribute('aria-checked', String(b.dataset.nav === m)); });
-  $('#navChip').textContent = NAV_LABEL[m];
+  $('#fabNavTx').textContent = NAV_LABEL[m];
+  $('#fabNav use').setAttribute('href', m === 'pan' ? '#i-pan' : '#i-orbit');
   V?.setNavMode?.(m);
 }
 function hookViewer() {
   if (!V) return;
   V.onPivot = (ok) => toast(ok === false ? 'Không chạm trúng vật nào, thử lại.' : 'Đã đặt tâm xoay', 1500);
-  V.setNavMode?.(S.nav || 'orbit');
+  V.setNavMode?.(NAV_LABEL[S.nav] ? S.nav : 'orbit');
 }
 
 // ================= Gắn sự kiện =================
@@ -807,6 +811,13 @@ function bind() {
   $('#sheetClose').onclick = closeSheet; $('#sheetBg').onclick = closeSheet;
   $$('.tabs button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 
+  openSearch = (o) => {
+    $('#top').classList.toggle('open', o); $('#searchForm').classList.toggle('hidden', !o);
+    $('#btnSearch').setAttribute('aria-expanded', String(o));
+    if (o) setTimeout(() => $('#q').focus(), 30); else { $('#results').classList.add('hidden'); $('#q').blur(); }
+  };
+  $('#btnSearch').onclick = () => openSearch(true);
+  $('#btnSearchClose').onclick = () => { $('#q').value = ''; openSearch(false); };
   $('#searchForm').onsubmit = (e) => { e.preventDefault(); $('#q').blur(); doSearch($('#q').value); };
   let tmr; $('#q').oninput = () => { clearTimeout(tmr); const v = $('#q').value; if (!v.trim()) { $('#results').classList.add('hidden'); return; } tmr = setTimeout(() => doSearch(v, false), 220); };
   $('#q').onfocus = () => { if ($('#q').value.trim() && names.length) doSearch($('#q').value, false); };
@@ -815,7 +826,7 @@ function bind() {
     const en = names.find(x => x.id === b.dataset.id); if (!en) return;
     $$('#results .r').forEach(x => x.classList.toggle('cur', x === b));
     focusEntry(en);
-    if (matchMedia('(max-width: 700px)').matches) $('#results').classList.add('hidden');
+    $('#results').classList.add('hidden'); openSearch(false);
   };
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#top')) $('#results').classList.add('hidden'); });
   $('#btnMic').onclick = startVoice; $('#listenStop').onclick = () => rec?.stop();
@@ -825,22 +836,18 @@ function bind() {
 
   $('#floors').onclick = (e) => { const b = e.target.closest('button'); if (b) selectFloor(+b.dataset.f); };
   $('#tHome').onclick = () => { activeFloor = -1; renderFloors(); resetCuts(); V?.home(); };
-  $('#tTop').onclick = () => { topView = true; $('#tTop').classList.add('on'); $('#tIso').classList.remove('on'); V?.viewFrom('top', activeFloor >= 0 ? floorBox(S.floors[activeFloor]) : null); };
+  $('#tTop').onclick = () => { topView = true; $('#tTop').classList.add('on'); $('#tIso').classList.remove('on'); if (V) { const { R, U } = planAxes(); V.viewFrom('top', activeFloor >= 0 ? floorBox(S.floors[activeFloor]) : null, R, U); } };
   $('#tIso').onclick = () => { topView = false; $('#tIso').classList.add('on'); $('#tTop').classList.remove('on'); V?.viewFrom('iso', activeFloor >= 0 ? floorBox(S.floors[activeFloor]) : null); };
   $('#tSection').onclick = () => { const o = $('#sectionPanel').classList.toggle('hidden'); $('#tSection').setAttribute('aria-expanded', String(!o)); };
   $('#tGhost').classList.toggle('on', S.ghost); $('#tGhost').setAttribute('aria-checked', String(S.ghost));
   $('#tGhost').onclick = () => { S.ghost = !S.ghost; save(); $('#tGhost').classList.toggle('on', S.ghost); $('#tGhost').setAttribute('aria-checked', String(S.ghost)); V?.setGhost(S.ghost); };
   $('#dockHead').onclick = () => toggleDock();
-  $('#btnRoute').onclick = startRoute;
-  $('#rWalk').onclick = () => walk ? stopWalk() : startWalk();
-  $('#rStart').onclick = startRoute;
+  $('#fabRoute').onclick = startRoute;
   $('#rClear').onclick = clearRoute;
   $('#rToggle').onclick = () => { const o = $('#rSteps').classList.toggle('hidden'); $('#rToggle').setAttribute('aria-expanded', String(!o)); };
   $('#edgeArrow').onclick = () => current && V.focus([current.id]);
-  $('#stage').addEventListener('pointerdown', () => { if (walk) stopWalk(); });
-  $('#apsStage').addEventListener('pointerdown', () => { if (walk) stopWalk(); });
   $('#colorSeg').onclick = (e) => { const b = e.target.closest('button[data-col]'); if (b) applyColor(b.dataset.col); };
-  $('#navSeg').onclick = (e) => { const b = e.target.closest('button[data-nav]'); if (b) setNav(b.dataset.nav); };
+  $('#fabNav').onclick = () => { const m = S.nav === 'pan' ? 'orbit' : 'pan'; setNav(m); toast(m === 'pan' ? 'Kéo: rê để dời khung nhìn' : 'Orbit: rê để xoay quanh tâm', 1500); };
   $('#tPivot').onclick = () => { if (!V?.armPivot) return; V.armPivot(); toggleDock(false); toast('Chạm vào điểm muốn làm tâm xoay', 2500); };
   for (const id of ['#cutH', '#cutA', '#cutB', '#cutHv', '#cutAv', '#cutBv']) $(id).addEventListener('input', () => {
     if (id.endsWith('v')) $(id.slice(0, -1)).checked = true;

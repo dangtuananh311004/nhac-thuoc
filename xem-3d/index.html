@@ -11,7 +11,7 @@
 <title>Xem 3D · Tìm SP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261208g">
+<link rel="stylesheet" href="style.css?v=20261209a">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -27,11 +27,13 @@
 <!-- Thanh tìm kiếm -->
 <header id="top">
   <button class="ic" id="btnMenu" aria-label="Mô hình và cài đặt"><svg class="i"><use href="#i-menu"/></svg></button>
-  <form id="searchForm" class="search" autocomplete="off">
+  <button class="ic lt" id="btnSearch" aria-label="Tìm SP" aria-expanded="false"><svg class="i"><use href="#i-search"/></svg></button>
+  <form id="searchForm" class="search hidden" autocomplete="off">
     <svg class="i s"><use href="#i-search"/></svg>
     <input id="q" type="search" placeholder="Tìm SP: gõ mã hoặc bấm micro để nói" enterkeyhint="search" aria-label="Tìm sản phẩm">
     <button type="button" class="mic" id="btnMic" aria-label="Nói để tìm"><svg class="i"><use href="#i-mic"/></svg></button>
     <button type="submit" class="go">Tìm</button>
+    <button type="button" class="mic" id="btnSearchClose" aria-label="Đóng ô tìm"><svg class="i"><use href="#i-x"/></svg></button>
   </form>
   <div id="results" class="results hidden" role="listbox"></div>
 </header>
@@ -44,36 +46,34 @@
     <button class="ic sm" id="rClear" aria-label="Tắt chỉ đường"><svg class="i"><use href="#i-x"/></svg></button>
   </div>
   <ol id="rSteps" class="rsteps hidden"></ol>
-  <div class="racts"><button class="chip blue" id="rWalk"><svg class="i"><use href="#i-walk"/></svg>Đi thử</button><button class="chip" id="rStart"><svg class="i"><use href="#i-pin"/></svg>Đổi chỗ đứng</button></div>
 </div>
 <button id="edgeArrow" class="edgearrow hidden" aria-label="SP nằm hướng này, chạm để bay tới"><svg class="i"><use href="#i-arrow"/></svg></button>
+
+<!-- Nút nổi: đổi kiểu xoay, chỉ đường -->
+<div id="fabs" class="fabs">
+  <button class="fab" id="fabNav" aria-label="Đổi kiểu điều hướng"><svg class="i"><use href="#i-orbit"/></svg><span id="fabNavTx">Orbit</span></button>
+  <button class="fab blue hidden" id="fabRoute" aria-label="Chỉ đường đến SP đang chọn"><svg class="i"><use href="#i-route"/></svg><span>Chỉ đường</span></button>
+</div>
 
 <!-- Hộp công cụ: gom mọi tính năng, thu gọn khi không dùng -->
 <div id="dock" class="dock">
   <button id="dockHead" class="dhead" aria-expanded="false" aria-controls="dockBody">
     <span class="dic"><svg class="i"><use href="#i-cube"/></svg><em id="drawCount" class="hidden">0</em></span>
     <span class="dtx"><b id="dockTitle">Công cụ</b><small id="drawSub">Chưa chọn SP</small></span>
-    <span class="navchip" id="navChip">Orbit</span>
     <svg class="i chev"><use href="#i-up"/></svg>
   </button>
   <div id="dockBody" class="dbody hidden">
     <section class="ds selbox" id="selInfo">
       <div class="seltxt"><b id="selName">Chưa chọn SP</b><span id="selPath">Tìm ở ô trên, hoặc chạm vào một vật trong 3D.</span></div>
       <div class="selacts">
-        <button class="chip" id="btnSelFit" disabled><svg class="i"><use href="#i-target"/></svg>Bay tới</button>
+        <button class="chip" id="btnSelFit" disabled><svg class="i"><use href="#i-target"/></svg>Focus</button>
         <button class="chip acc" id="drawBox"><svg class="i"><use href="#i-doc"/></svg><span id="drawBtnTx">Bản vẽ</span></button>
-        <button class="chip blue" id="btnRoute" disabled><svg class="i"><use href="#i-route"/></svg>Chỉ đường</button>
         <button class="chip" id="btnSelClear" disabled><svg class="i"><use href="#i-x"/></svg>Bỏ chọn</button>
       </div>
     </section>
 
     <section class="ds">
-      <h4>Điều hướng</h4>
-      <div class="seg" id="navSeg" role="radiogroup" aria-label="Kiểu điều hướng">
-        <button data-nav="orbit" class="on" role="radio"><svg class="i"><use href="#i-orbit"/></svg>Orbit</button>
-        <button data-nav="free" role="radio"><svg class="i"><use href="#i-free"/></svg>Xoay tự do</button>
-        <button data-nav="pan" role="radio"><svg class="i"><use href="#i-pan"/></svg>Kéo</button>
-      </div>
+      <h4>Tâm xoay</h4>
       <div class="row2">
         <button class="chip" id="tPivot"><svg class="i"><use href="#i-pivot"/></svg>Đặt tâm xoay</button>
         <small class="mut">hoặc chạm 2 lần vào vật</small>
@@ -115,10 +115,6 @@
       </div>
     </section>
 
-    <section class="ds swrow">
-      <span><b>Làm mờ phần còn lại</b><small class="mut">khi tìm hoặc chọn SP</small></span>
-      <button class="switch" id="tGhost" role="switch" aria-label="Làm mờ phần còn lại"><i></i></button>
-    </section>
   </div>
 </div>
 
@@ -142,40 +138,38 @@
     <section data-pane="model">
       <p class="cur">Đang mở: <b id="curModel">chưa có mô hình</b></p>
       <div class="blk">
-        <h3>Mở file trên máy</h3>
-        <p class="hint">FBX, GLB, GLTF hoặc OBJ. Từ Navisworks: <i>Output → Export Scene → FBX</i>, trong hộp tuỳ chọn chọn kiểu <b>Binary</b> và bật <b>Polygon Limiting</b> để file nhẹ hơn nhiều. Tên đối tượng trong Navisworks được giữ lại để tìm SP. Trên điện thoại: chép file vào ứng dụng Tệp (iPhone) hoặc Bộ nhớ máy (Android) rồi chọn ở đây.</p>
-        <div class="qual" role="radiogroup" aria-label="Chất lượng hiển thị">
-          <label><input type="radio" name="q" value="nhe"><span><b>Nhẹ</b><small>Điện thoại, file rất nặng</small></span></label>
-          <label><input type="radio" name="q" value="vua"><span><b>Vừa</b><small>Cân bằng (mặc định)</small></span></label>
-          <label><input type="radio" name="q" value="full"><span><b>Đầy đủ</b><small>Giữ nguyên lưới</small></span></label>
-        </div>
-        <label class="btn pri"><input type="file" id="fileModel" hidden>Chọn file mô hình</label>
-        <button class="btn" id="btnDemo">Xem mô hình mẫu (4 sàn)</button>
-      </div>
-      <div class="blk">
-        <h3>Mở thẳng file .nwd qua Autodesk</h3>
-        <p class="hint">Giống link viewer.autodesk.com: Autodesk chuyển file .nwd, app hiển thị và tìm SP trên đó. Cần một ứng dụng APS miễn phí (làm một lần):</p>
-        <ol class="hint">
-          <li>Vào <a href="https://aps.autodesk.com/myapps" target="_blank" rel="noopener">aps.autodesk.com/myapps</a>, tạo app loại <b>Desktop, Mobile, Single-Page App</b>.</li>
-          <li>Ô Callback URL dán: <code id="redir"></code> <button class="lnk" id="copyRedir">Sao chép</button></li>
-          <li>Bật API <b>Data Management</b> và <b>Model Derivative</b>, rồi dán Client ID vào dưới.</li>
-        </ol>
-        <label class="fld">Client ID<input id="apsClient" placeholder="Client ID của app APS" autocomplete="off" spellcheck="false"></label>
-        <label class="fld">Client Secret <i>(chỉ khi app có Secret)</i><input id="apsSecret" type="password" placeholder="Để trống nếu app loại Single-Page" autocomplete="off" spellcheck="false"></label>
-        <p class="hint sm">Có Client Secret thì đăng nhập ngay, không cần Callback URL. Secret chỉ lưu trong trình duyệt của máy này.</p>
+        <h3>Autodesk</h3>
         <div class="row">
-          <button class="btn" id="btnApsLogin">Đăng nhập Autodesk</button>
           <span id="apsState" class="st"></span>
+          <button class="btn sm" id="btnApsLogin">Đăng nhập Autodesk</button>
         </div>
         <div id="apsErr" class="err hidden" role="alert"></div>
-        <label class="btn pri" id="lblNwd"><input type="file" id="fileNwd" hidden>Tải file .nwd lên và mở</label>
-        <label class="fld">Hoặc mở URN đã có<input id="apsUrn" placeholder="URN mô hình"></label>
-        <button class="btn" id="btnOpenUrn">Mở URN</button>
+        <label class="btn pri big" id="lblNwd"><input type="file" id="fileNwd" hidden>Chọn file Navisworks (.nwd) để mở</label>
+        <details id="apsCfg" class="more">
+          <summary>Thông tin ứng dụng Autodesk (Client ID)</summary>
+          <label class="fld">Client ID<input id="apsClient" placeholder="Client ID của app APS" autocomplete="off" spellcheck="false"></label>
+          <label class="fld">Client Secret <i>(nếu app có)</i><input id="apsSecret" type="password" placeholder="Để trống nếu app loại Single-Page" autocomplete="off" spellcheck="false"></label>
+          <p class="hint sm">Tạo app miễn phí ở <a href="https://aps.autodesk.com/myapps" target="_blank" rel="noopener">aps.autodesk.com/myapps</a>, bật Data Management và Model Derivative. App không có Secret thì Callback URL dán: <code id="redir"></code> <button class="lnk" id="copyRedir">Sao chép</button></p>
+          <label class="fld">Mở mô hình đã tải (URN)<input id="apsUrn" placeholder="URN mô hình"></label>
+          <button class="btn sm" id="btnOpenUrn">Mở URN</button>
+        </details>
       </div>
-      <div class="blk">
-        <h3>Hiển thị</h3>
+      <details class="more blk">
+        <summary>Tuỳ chọn khác</summary>
+        <div class="swrow">
+          <span><b>Làm mờ phần còn lại</b><small class="mut">khi tìm hoặc chọn SP</small></span>
+          <button class="switch" id="tGhost" role="switch" aria-label="Làm mờ phần còn lại"><i></i></button>
+        </div>
+        <p class="hint">Mở file FBX, GLB hoặc OBJ trên máy (xuất từ Navisworks):</p>
+        <div class="qual" role="radiogroup" aria-label="Chất lượng hiển thị">
+          <label><input type="radio" name="q" value="nhe"><span><b>Nhẹ</b><small>Điện thoại</small></span></label>
+          <label><input type="radio" name="q" value="vua"><span><b>Vừa</b><small>Mặc định</small></span></label>
+          <label><input type="radio" name="q" value="full"><span><b>Đầy đủ</b><small>Giữ nguyên lưới</small></span></label>
+        </div>
+        <label class="btn"><input type="file" id="fileModel" hidden>Chọn file FBX / GLB / OBJ</label>
+        <button class="btn" id="btnDemo">Xem mô hình mẫu (4 sàn)</button>
         <button class="btn" id="btnFlip">Đổi trục đứng (khi mô hình bị nằm ngang)</button>
-      </div>
+      </details>
     </section>
     <!-- Sàn -->
     <section data-pane="floor" class="hidden">
@@ -246,6 +240,6 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
 </svg>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-<script type="module" src="app.js?v=20261208g"></script>
+<script type="module" src="app.js?v=20261209a"></script>
 </body>
 </html>

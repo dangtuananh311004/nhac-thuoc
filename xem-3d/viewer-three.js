@@ -321,10 +321,24 @@ export class ThreeViewer {
     if (k >= 1) { this._tween = null; this._moveEnd(); }
   }
 
-  viewFrom(kind, box) {
+  viewFrom(kind, box, R, U) {
     const b = box || this.bounds(); if (!b) return;
+    if (kind === 'top' && R) return this.planView(b, R, U);
     const dirs = { top: new THREE.Vector3(0.0001, 1, 0.0001), iso: new THREE.Vector3(1, 0.75, 1), front: new THREE.Vector3(0, 0.15, 1), side: new THREE.Vector3(1, 0.15, 0) };
     this.flyToBox(b, dirs[kind] || dirs.iso);
+  }
+
+  // Mặt bằng: nhìn thẳng xuống, trục R nằm ngang sang phải, U hướng lên màn hình, vừa khít hộp
+  planView(b, R, U, instant) {
+    const min = new THREE.Vector3(...b.min), max = new THREE.Vector3(...b.max);
+    const c = min.clone().add(max).multiplyScalar(0.5), e = max.clone().sub(min);
+    const r = new THREE.Vector3(...R), u = new THREE.Vector3(...U);
+    const w = Math.abs(e.dot(r)), h = Math.abs(e.dot(u));
+    const t = Math.tan(this.camera.fov * Math.PI / 360);
+    const dist = Math.max(h / 2 / t, w / 2 / (t * this.camera.aspect)) * 1.12 + e.y / 2;
+    // lệch rất nhỏ về phía −U để Orbit giữ đúng hướng xoay của mặt bằng
+    const pos = c.clone().add(new THREE.Vector3(0, dist, 0)).addScaledVector(u, -dist * 1e-4);
+    this.flyTo(pos, c, instant);
   }
 
   // ---------- chọn / làm nổi ----------
