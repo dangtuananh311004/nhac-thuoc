@@ -1,4 +1,4 @@
-import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209i';
+import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209j';
 // Trình xem Autodesk (APS Viewer): mở thẳng file Navisworks .nwd giống viewer.autodesk.com.
 // Đăng nhập bằng tài khoản Autodesk (PKCE chỉ cần Client ID) hoặc bằng Client ID + Client Secret.
 // Trục đứng (cao độ) của mô hình Navisworks là Z.
@@ -371,8 +371,25 @@ export class ApsViewer {
     this.v.clearSelection();
     this.v.select(n);
     this._selecting = false;
-    this.v.isolate([]);   // không làm mờ phần còn lại: vẽ cả mô hình ở dạng mờ rất nặng, gây giật
+    this._sel = n;
+    this._applyFade();
     this.v.fitToView(n);
+  }
+
+  // Làm mờ các vật khác: 0 = bình thường, 1 = ẩn hẳn. Dùng chế độ "ghosting" của Autodesk và chỉnh độ đục
+  // của vật liệu mờ; chỉ bật khi người dùng kéo thanh (vẽ cả mô hình ở dạng mờ khá nặng).
+  setFade(f) { this.fade = Math.min(1, Math.max(0, f)); this._applyFade(); }
+  _applyFade() {
+    const f = this.fade || 0, sel = this._sel || [];
+    if (!sel.length || f < 0.001) { this.v.isolate([]); return; }
+    const ghost = f < 0.995;
+    this.v.setGhosting(ghost);
+    try {
+      const fm = this.v.impl.fadeMaterial;
+      if (fm) { fm.opacity = Math.max(0.02, (1 - f) * 0.9); fm.transparent = true; fm.needsUpdate = true; }
+    } catch (e) {}
+    this.v.isolate(sel);
+    this.v.impl.invalidate(true, true, true);
   }
 
   setGhost(on) { this.ghost = on; const s = this.v.getSelection(); this.v.isolate(on && s.length ? s : []); }
@@ -461,5 +478,5 @@ export class ApsViewer {
     }, true);
   }
 
-  clearSelection() { this._selecting = true; this.v.clearSelection(); this._selecting = false; this.v.isolate([]); }
+  clearSelection() { this._sel = []; this._selecting = true; this.v.clearSelection(); this._selecting = false; this.v.isolate([]); }
 }

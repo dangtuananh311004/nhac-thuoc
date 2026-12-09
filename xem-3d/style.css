@@ -307,3 +307,16 @@ body.moving .fab.blue{background:rgba(30,136,229,.95)!important}
 @media (pointer:coarse){
   .ic,.ic.lt,.search,.fab,.dock,.routecard,.results,#drawSheet{-webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%)}
 }
+
+/* ---- làm mờ vật khác ---- */
+.fadewrap{position:relative;display:flex;align-items:center}
+.fadepop{position:absolute;right:64px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:10px;
+  padding:10px 14px;border-radius:18px;white-space:nowrap;width:min(300px,calc(100vw - 100px));
+  background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(185%);backdrop-filter:blur(22px) saturate(185%);
+  border:1px solid var(--glass-b);box-shadow:var(--glass-sh)}
+.fadepop .fl{font-size:13px;font-weight:600;color:var(--ink2)}
+.fadepop input{flex:1;accent-color:var(--acc);height:28px}
+.fadepop output{width:40px;text-align:right;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+#fabFade.on{background:rgba(255,106,43,.9)!important;color:#fff}
+@media (max-width:420px){ .fadepop .fl{display:none} }
+body.moving .fadepop{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(246,248,250,.94)}

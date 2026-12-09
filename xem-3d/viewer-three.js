@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
-import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209i';
+import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209j';
 
 const UP = 1;
 const HI = new THREE.Vector4(1, 0.42, 0.17, 1);
@@ -22,6 +22,7 @@ export class ThreeViewer {
     this.onPick = () => {};
     this.planes = [];
     this.ghost = true;
+    this.fade = 0;        // 0..1: độ mờ của các vật khác khi đang chọn SP
     this.sel = null;      // Set chỉ số instance đang chọn
     this.selNodes = [];
     this.pack = null;
@@ -355,7 +356,9 @@ export class ThreeViewer {
   // ---------- chọn / làm nổi ----------
   _paint() {
     const P = this.pack, c = new THREE.Vector4();
-    const ghosting = this.ghost && this.sel;
+    const ghosting = this.fade > 0.001 && this.sel, hideAll = ghosting && this.fade >= 0.995;
+    const A = Math.max(0.02, 1 - this.fade);
+    if (this._ghostMat) this._ghostMat.opacity = 1;
     for (const bm of this.batches) {
       bm.material = ghosting && bm.userData.opaqueMat.transparent === false ? this._ghostMat : bm.userData.opaqueMat;
       bm.sortObjects = bm.material === bm.userData.opaqueMat && bm.material.transparent;
@@ -363,8 +366,8 @@ export class ThreeViewer {
         const k = this._loc[i][1];
         const isSel = !!(this.sel && this.sel.has(i));
         // SP đang chọn được vẽ riêng bằng khối cam đục ở dưới, nên ẩn bản trong batch
-        bm.setVisibleAt(k, !isSel && !(this._smallHidden && this._isSmall?.has(i)));
-        c.fromArray(this._cols, i * 4); if (ghosting) c.w = Math.min(c.w, GHOST_A);
+        bm.setVisibleAt(k, !isSel && !hideAll && !(this._smallHidden && this._isSmall?.has(i)));
+        c.fromArray(this._cols, i * 4); if (ghosting) c.w = Math.min(c.w, A);
         bm.setColorAt(k, c);
       }
     }
@@ -407,6 +410,7 @@ export class ThreeViewer {
   }
 
   setGhost(on) { this.ghost = on; if (this.sel) this._paint(); }
+  setFade(f) { this.fade = Math.min(1, Math.max(0, f)); if (this.sel) { this._paint(); this.invalidate(); } }
 
   clearSelection(noPaint) {
     const had = !!this.sel;
@@ -535,7 +539,7 @@ export class ThreeViewer {
     const ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
     const rc = new THREE.Raycaster();
     rc.setFromCamera(ndc, this.camera);
-    const ghosting = this.ghost && this.sel && !all;
+    const ghosting = this.fade > 0.001 && this.sel && !all;
     const targets = ghosting ? [] : [...this.batches];
     if (this._hiGroup) targets.push(this._hiGroup);
     return rc.intersectObjects(targets, true).filter(h => this._visibleByPlanes(h.point));

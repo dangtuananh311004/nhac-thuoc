@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261209i';
-import * as APS from './viewer-aps.js?v=20261209i';
+import { ThreeViewer } from './viewer-three.js?v=20261209j';
+import * as APS from './viewer-aps.js?v=20261209j';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -8,7 +8,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt
 // ================= Lưu trữ =================
 const SK = 'x3d.settings';
 const S = Object.assign({
-  mode: 'three', quality: 'vua', apsClient: '', apsSecret: '', apsUrn: '', ghost: true, flip: false, color: 'type',
+  mode: 'three', quality: 'vua', apsClient: '', apsSecret: '', apsUrn: '', ghost: true, fade: 0, flip: false, color: 'type',
   floors: [{ code: 'SCD' }, { code: 'CD' }, { code: 'WSP' }, { code: 'MD' }],
   modelKey: '',
 }, JSON.parse(localStorage.getItem(SK) || '{}'));
@@ -91,14 +91,14 @@ let threeV = null;
 function useThree() {
   $('#stage').classList.remove('hidden'); $('#apsStage').classList.add('hidden');
   if (!threeV) { threeV = new ThreeViewer($('#stage')); threeV.onPick = onPick; }
-  V = threeV; V.ghost = S.ghost; hookViewer();
+  V = threeV; V.ghost = S.ghost; V.setFade?.((S.fade || 0) / 100); hookViewer();
   return V;
 }
 let apsV = null;
 async function useAps() {
   $('#stage').classList.add('hidden'); $('#apsStage').classList.remove('hidden');
   if (!apsV) { apsV = new APS.ApsViewer($('#apsStage')); await apsV.init(); apsV.onPick = onPick; }
-  V = apsV; V.ghost = S.ghost; hookViewer();
+  V = apsV; V.ghost = S.ghost; V.setFade?.((S.fade || 0) / 100); hookViewer();
   return V;
 }
 
@@ -314,6 +314,8 @@ function showCurrent() {
   $('#btnSelFit').disabled = $('#btnSelClear').disabled = !current;
   $('#dock').classList.toggle('sel', !!current);
   $('#fabRoute').classList.toggle('hidden', !current);
+  $('#fadeWrap').classList.toggle('hidden', !current);
+  if (!current) { $('#fadePop').classList.add('hidden'); $('#fabFade').setAttribute('aria-expanded', 'false'); }
   curBox = current && V ? V.boxOf([current.id]) : null;
   if (route && (!current || route.target !== current.id)) clearRoute();
   updateDrawBox();
@@ -931,6 +933,12 @@ function bind() {
   $('#tGhost').onclick = () => { S.ghost = !S.ghost; save(); $('#tGhost').classList.toggle('on', S.ghost); $('#tGhost').setAttribute('aria-checked', String(S.ghost)); V?.setGhost(S.ghost); };
   $('#dockHead').onclick = () => toggleDock();
   $('#fabRoute').onclick = startRoute;
+  // làm mờ vật khác 0–100%
+  const showFade = () => { const v = S.fade || 0; $('#fadeRange').value = v; $('#fadeOut').textContent = v + '%'; $('#fabFade').classList.toggle('on', v > 0); };
+  showFade();
+  $('#fabFade').onclick = () => { const o = $('#fadePop').classList.toggle('hidden'); $('#fabFade').setAttribute('aria-expanded', String(!o)); };
+  $('#fadeRange').oninput = () => { S.fade = +$('#fadeRange').value; showFade(); V?.setFade?.(S.fade / 100); };
+  $('#fadeRange').onchange = () => save();
   $('#rClear').onclick = clearRoute;
   $('#rToggle').onclick = () => { const o = $('#rSteps').classList.toggle('hidden'); $('#rToggle').setAttribute('aria-expanded', String(!o)); };
   $('#edgeArrow').onclick = () => current && V.focus([current.id]);
