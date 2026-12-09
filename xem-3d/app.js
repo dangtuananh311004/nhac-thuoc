@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261209c';
-import * as APS from './viewer-aps.js?v=20261209c';
+import { ThreeViewer } from './viewer-three.js?v=20261209d';
+import * as APS from './viewer-aps.js?v=20261209d';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -65,6 +65,12 @@ function lev(a, b) {
 
 // ================= Trạng thái =================
 let openSearch = () => {};
+// Tên gọn cho SP: tên Navisworks thường rất dài ("GENSEC 17 of SBFRAMEWORK 3 of … /EPV-7520K…")
+function shortName(n) {
+  n = String(n || '').trim();
+  const m = n.match(/\/([^/]+)$/); if (m && m[1].trim().length >= 3) n = m[1].trim();
+  return n.length > 30 ? n.slice(0, 29) + '…' : n;
+}
 const CB = () => (V.coreBounds ? V.coreBounds() : null) || V.bounds();
 let V = null;        // trình xem hiện tại
 let names = [];      // [{id,name,path,n}]
@@ -693,7 +699,7 @@ function buildRoute(start) {
       steps.push(`Đi theo hướng ${info.name}${sg > 0 ? '+' : '−'} ${fmtM(hl)}`);
     }
   }
-  steps.push(`Tới ${current.name}`);
+  steps.push(`Tới SP (chấm cam)`);
   // các chặng dài ≥ 0,5 m, đánh số khớp với danh sách bước
   const legs = []; let li = 0;
   for (let i = 1; i < P.length; i++) {
@@ -711,11 +717,10 @@ function buildRoute(start) {
 function renderRoute() {
   const box = $('#route');
   if (!route) { box.classList.add('hidden'); return; }
-  $('#rTitle').textContent = 'Đến ' + current.name;
+  $('#rTitle').textContent = 'Đến ' + shortName(current.name);
   const floorTxt = route.multi ? ` · ${route.from || '?'} → ${route.to || '?'}` : (route.to ? ' · sàn ' + route.to : '');
   $('#rSub').textContent = fmtM(route.total) + floorTxt + (route.multi && !route.stair ? ' · chưa thấy cầu thang trong mô hình' : '');
-  $('#rSteps').innerHTML = `<li class="s0">Bắt đầu ở điểm xanh (góc giàn)</li>` +
-    route.steps.map((t, i) => i < route.steps.length - 1 ? `<li><b>${i + 1}.</b> ${esc(t)}</li>` : `<li>${esc(t)}</li>`).join('');
+  $('#rSteps').innerHTML = route.steps.map((t, i) => i < route.steps.length - 1 ? `<li><b>${i + 1}.</b> ${esc(t)}</li>` : `<li>${esc(t)}</li>`).join('');
   box.classList.remove('hidden');
 }
 
@@ -800,7 +805,7 @@ function drawRouteSvg() {
     const tw = 26 + L.txt.length * 7.2;
     // tránh đè lên nhãn tên SP / điểm đầu
     const e1 = pts[pts.length - 1], s1 = pts[0];
-    const nm = current ? current.name : 'SP', ew = 16 + Math.min(nm.length, 28) * 7.6;
+    const nm = shortName(current ? current.name : 'SP'), ew = 16 + nm.length * 7.6;
     const eB = !(e1.y < s1.y);   // nhãn SP nằm dưới điểm nếu SP ở dưới điểm đầu (giống phần vẽ nhãn bên dưới)
     const tags = [[e1.x, e1.y + (eB ? 28 : -28), ew], [s1.x, s1.y + (eB ? -28 : 28), 90], [e1.x, e1.y, 40], [s1.x, s1.y, 30]];
     const bad = (cx, cy) => tags.some(([x, y, w]) => Math.abs(cx - r.left - x) < (w + tw) / 2 + 4 && Math.abs(cy - r.top - y) < 27);
@@ -817,7 +822,7 @@ function drawRouteSvg() {
     return `<g class="tag ${cls}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(0)}" height="24" rx="7"/><text x="${(q.x + r.left).toFixed(1)}" y="${(y + 16.5).toFixed(1)}" text-anchor="middle">${esc(label)}</text></g>`;
   };
   const name = current ? current.name : 'SP';
-  const short = name.length > 28 ? name.slice(0, 27) + '…' : name;
+  const short = shortName(name);
   const endBelow = e0.y < s0.y ? false : true;
   h += `<g class="st"><circle cx="${X(s0)}" cy="${Y(s0)}" r="9"/></g>` + tag(s0, 'st', 'Điểm đầu', !endBelow);
   h += `<g class="en"><circle class="pulse" cx="${X(e0)}" cy="${Y(e0)}" r="17"/><circle cx="${X(e0)}" cy="${Y(e0)}" r="9"/></g>` + tag(e0, 'en', short, endBelow);

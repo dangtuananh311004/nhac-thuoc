@@ -296,8 +296,13 @@ export class ApsViewer {
     const fov = (nav.getVerticalFov ? nav.getVerticalFov() : 45) * Math.PI / 360;
     const asp = (this.container.clientWidth || 1) / (this.container.clientHeight || 1);
     const dist = Math.max(h / 2 / Math.tan(fov), w / 2 / (Math.tan(fov) * asp)) * 1.12 + e.z / 2;
-    nav.setView(new THREE.Vector3(c.x, c.y, c.z + dist), c);
-    nav.setCameraUpVector(new THREE.Vector3(...U));
+    // Không đặt mắt đúng thẳng đứng: hướng nhìn trùng trục Z làm camera Autodesk bị suy biến
+    // (trên điện thoại giàn bị vỡ hình / lật). Nghiêng rất nhẹ về phía −U.
+    const eye = new THREE.Vector3(c.x - U[0] * dist * 2e-3, c.y - U[1] * dist * 2e-3, c.z + dist);
+    if (this.v.getActiveNavigationTool?.() !== 'orbit' && this.nav !== 'pan') { try { this.v.setActiveNavigationTool('orbit'); } catch (err) {} }
+    nav.setView(eye, c);
+    try { nav.setCameraUpVector(new THREE.Vector3(...U)); } catch (err) {}
+    try { nav.setWorldUpVector(new THREE.Vector3(0, 0, 1), false); } catch (err) {}
     try { nav.setPivotPoint(c); } catch (err) {}
     this.v.impl.invalidate(true, true, true);
   }

@@ -11,7 +11,7 @@
 <title>Xem 3D · Tìm SP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261209c">
+<link rel="stylesheet" href="style.css?v=20261209d">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -152,27 +152,19 @@
           <summary>Thông tin ứng dụng Autodesk (Client ID)</summary>
           <label class="fld">Client ID<input id="apsClient" placeholder="Client ID của app APS" autocomplete="off" spellcheck="false"></label>
           <label class="fld">Client Secret <i>(nếu app có)</i><input id="apsSecret" type="password" placeholder="Để trống nếu app loại Single-Page" autocomplete="off" spellcheck="false"></label>
-          <p class="hint sm">Tạo app miễn phí ở <a href="https://aps.autodesk.com/myapps" target="_blank" rel="noopener">aps.autodesk.com/myapps</a>, bật Data Management và Model Derivative. App không có Secret thì Callback URL dán: <code id="redir"></code> <button class="lnk" id="copyRedir">Sao chép</button></p>
-          <label class="fld">Mở mô hình đã tải (URN)<input id="apsUrn" placeholder="URN mô hình"></label>
-          <button class="btn sm" id="btnOpenUrn">Mở URN</button>
+          <p class="hint sm hidden">Tạo app miễn phí ở <a href="https://aps.autodesk.com/myapps" target="_blank" rel="noopener">aps.autodesk.com/myapps</a>, bật Data Management và Model Derivative. App không có Secret thì Callback URL dán: <code id="redir"></code> <button class="lnk" id="copyRedir">Sao chép</button></p>
+          <label class="fld hidden">Mở mô hình đã tải (URN)<input id="apsUrn" placeholder="URN mô hình"></label>
+          <button class="btn sm hidden" id="btnOpenUrn">Mở URN</button>
         </details>
       </div>
-      <details class="more blk">
-        <summary>Tuỳ chọn khác</summary>
-        <div class="swrow">
-          <span><b>Làm mờ phần còn lại</b><small class="mut">khi tìm hoặc chọn SP</small></span>
-          <button class="switch" id="tGhost" role="switch" aria-label="Làm mờ phần còn lại"><i></i></button>
-        </div>
-        <p class="hint">Mở file FBX, GLB hoặc OBJ trên máy (xuất từ Navisworks):</p>
-        <div class="qual" role="radiogroup" aria-label="Chất lượng hiển thị">
-          <label><input type="radio" name="q" value="nhe"><span><b>Nhẹ</b><small>Điện thoại</small></span></label>
-          <label><input type="radio" name="q" value="vua"><span><b>Vừa</b><small>Mặc định</small></span></label>
-          <label><input type="radio" name="q" value="full"><span><b>Đầy đủ</b><small>Giữ nguyên lưới</small></span></label>
-        </div>
-        <label class="btn"><input type="file" id="fileModel" hidden>Chọn file FBX / GLB / OBJ</label>
-        <button class="btn" id="btnDemo">Xem mô hình mẫu (4 sàn)</button>
-        <button class="btn" id="btnFlip">Đổi trục đứng (khi mô hình bị nằm ngang)</button>
-      </details>
+      <div class="blk swrow">
+        <span><b>Làm mờ phần còn lại</b><small class="mut">khi tìm hoặc chọn SP</small></span>
+        <button class="switch" id="tGhost" role="switch" aria-label="Làm mờ phần còn lại"><i></i></button>
+      </div>
+      <div class="hidden">
+        <input type="radio" name="q" value="nhe"><input type="radio" name="q" value="vua"><input type="radio" name="q" value="full">
+        <input type="file" id="fileModel"><button id="btnDemo"></button><button id="btnFlip"></button>
+      </div>
     </section>
     <!-- Sàn -->
     <section data-pane="floor" class="hidden">
@@ -243,6 +235,6 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
 </svg>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-<script type="module" src="app.js?v=20261209c"></script>
+<script type="module" src="app.js?v=20261209d"></script>
 </body>
 </html>

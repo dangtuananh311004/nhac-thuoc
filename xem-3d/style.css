@@ -269,3 +269,4 @@ details.blk>summary{padding:0}
 .rsteps{list-style:none;padding-left:4px}
 .rtx small::after{content:' · xem các bước ▾';color:#1565c0;font-weight:600}
 .rtx[aria-expanded=true] small::after{content:' · ẩn bước ▴'}
+.blk.swrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
