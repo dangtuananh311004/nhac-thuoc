@@ -1,3 +1,4 @@
+import { robustBounds, fitDistance } from './fit.js?v=20261209b';
 // Trình xem Autodesk (APS Viewer): mở thẳng file Navisworks .nwd giống viewer.autodesk.com.
 // Đăng nhập bằng tài khoản Autodesk (PKCE chỉ cần Client ID) hoặc bằng Client ID + Client Secret.
 // Trục đứng (cao độ) của mô hình Navisworks là Z.
@@ -263,16 +264,26 @@ export class ApsViewer {
     this.v.setCutPlanes(planes.map(p => new THREE.Vector4(-p.n[0], -p.n[1], -p.n[2], -p.d)));
   }
 
-  home() { this.v.fitToView(); }
+  coreBounds() {
+    if (!this.model) return null;
+    if (this._cbox && this._cboxModel === this.model) return this._cbox;
+    const fl = this.model.getFragmentList(), tmp = new THREE.Box3();
+    const n = fl.getCount ? fl.getCount() : (fl.fragments?.length || 0);
+    this._cbox = robustBounds(n, (i, o) => { fl.getWorldBounds(i, tmp); o[0] = tmp.min.x; o[1] = tmp.min.y; o[2] = tmp.min.z; o[3] = tmp.max.x; o[4] = tmp.max.y; o[5] = tmp.max.z; }) || this.bounds();
+    this._cboxModel = this.model;
+    return this._cbox;
+  }
+
+  home() { const b = this.coreBounds(); if (b) this.flyToBox(b); else this.v.fitToView(); }
 
   flyToBox(b, dir) {
     const min = new THREE.Vector3(...b.min), max = new THREE.Vector3(...b.max);
     const c = min.clone().add(max).multiplyScalar(0.5);
-    const radius = Math.max(max.distanceTo(min) / 2, 0.3);
     const cam = this.v.navigation;
     const fov = (cam.getVerticalFov ? cam.getVerticalFov() : 45) * Math.PI / 180;
-    const dist = radius / Math.sin(fov / 2) * 1.05;
     const d = (dir || new THREE.Vector3(1, -1, 0.75)).clone().normalize();
+    const asp = (this.container.clientWidth || 1) / (this.container.clientHeight || 1);
+    const dist = fitDistance(b, [d.x, d.y, d.z], [0, 0, 1], fov, asp);
     cam.setRequestTransition(true, c.clone().add(d.multiplyScalar(dist)), c, cam.getHorizontalFov ? cam.getHorizontalFov() : fov, true);
     cam.setCameraUpVector?.(new THREE.Vector3(0, 0, 1));
   }
@@ -292,7 +303,7 @@ export class ApsViewer {
   }
 
   viewFrom(kind, box, R, U) {
-    const b = box || this.bounds();
+    const b = box || this.coreBounds();
     if (!b) return;
     if (kind === 'top' && R) return this.planView(b, R, U);
     const dirs = { top: [0.0001, 0.0001, 1], iso: [1, -1, 0.75], front: [0, -1, 0.15], side: [1, 0, 0.15] };

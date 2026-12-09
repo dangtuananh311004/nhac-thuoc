@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
+import { robustBounds, fitDistance } from './fit.js?v=20261209b';
 
 const UP = 1;
 const HI = new THREE.Vector4(1, 0.42, 0.17, 1);
@@ -160,7 +161,7 @@ export class ThreeViewer {
     this.batches = [];
     this.root.rotation.set(0, 0, 0);
     this.pack = pack;
-    this._isSmall = null; this._wbox = null; this._children = null;
+    this._isSmall = null; this._wbox = null; this._cbox = null; this._children = null;
     if (this._hiGeo) { for (const x of this._hiGeo.values()) x.dispose(); this._hiGeo.clear(); }
     const P = pack;
     const nI = P.instGeom.length;
@@ -205,7 +206,7 @@ export class ThreeViewer {
   flipUp() {
     this.root.rotation.x = this.root.rotation.x ? 0 : -Math.PI / 2;
     this.root.updateMatrixWorld(true);
-    this._wbox = null;
+    this._wbox = null; this._cbox = null;
     this.home(true);
   }
 
@@ -286,18 +287,26 @@ export class ThreeViewer {
   _visibleByPlanes(pt) { return this.planes.every(p => p.n[0] * pt.x + p.n[1] * pt.y + p.n[2] * pt.z + p.d >= -1e-6); }
 
   // ---------- camera ----------
-  home(instant) { const b = this.bounds(); if (b) this.flyToBox(b, new THREE.Vector3(1, 0.75, 1), instant); }
+  // hộp bao bỏ vật lạc xa — dùng cho toàn cảnh, mặt bằng, chỉ đường
+  coreBounds() {
+    if (!this.pack) return null;
+    if (this._cbox) return this._cbox;
+    this.root.updateMatrixWorld(true);
+    const t = new THREE.Box3();
+    this._cbox = robustBounds(this.pack.instGeom.length, (i, o) => { this._instBox(i, t); o[0] = t.min.x; o[1] = t.min.y; o[2] = t.min.z; o[3] = t.max.x; o[4] = t.max.y; o[5] = t.max.z; }) || this.bounds();
+    return this._cbox;
+  }
+
+  home(instant) { const b = this.coreBounds(); if (b) this.flyToBox(b, new THREE.Vector3(1, 0.75, 1), instant); }
 
   flyToBox(b, dir, instant) {
     const min = new THREE.Vector3(...b.min), max = new THREE.Vector3(...b.max);
     const c = min.clone().add(max).multiplyScalar(0.5);
-    const radius = Math.max(max.distanceTo(min) / 2, 0.3);
-    const fov = this.camera.fov * Math.PI / 180;
-    const fit = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect));
-    const dist = radius / Math.sin(fit / 2) * 1.05;
     let d = dir ? dir.clone() : this.camera.position.clone().sub(this._tgt());
     if (d.lengthSq() < 1e-9) d.set(1, 1, 1);
     d.normalize();
+    // khoảng cách để hộp chiếm ~80% khung hình (tính theo 8 góc hộp, không theo mặt cầu bao)
+    const dist = fitDistance(b, d.toArray(), [0, 1, 0], this.camera.fov * Math.PI / 180, this.camera.aspect);
     const pos = c.clone().add(d.multiplyScalar(dist));
     const all = this.bounds();
     const diag = all ? new THREE.Vector3(...all.max).distanceTo(new THREE.Vector3(...all.min)) : dist;

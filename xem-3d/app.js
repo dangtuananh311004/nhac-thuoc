@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261209a';
-import * as APS from './viewer-aps.js?v=20261209a';
+import { ThreeViewer } from './viewer-three.js?v=20261209b';
+import * as APS from './viewer-aps.js?v=20261209b';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -65,6 +65,7 @@ function lev(a, b) {
 
 // ================= Trạng thái =================
 let openSearch = () => {};
+const CB = () => (V.coreBounds ? V.coreBounds() : null) || V.bounds();
 let V = null;        // trình xem hiện tại
 let names = [];      // [{id,name,path,n}]
 let current = null;  // {id,name,path}
@@ -193,6 +194,7 @@ async function openUrn(urn) {
     S.mode = 'aps'; S.apsUrn = urn; save();
     $('#apsUrn').value = urn;
     afterLoad('Autodesk: ' + (names[0]?.name || urn.slice(0, 16) + '…'));
+    setTimeout(() => V.home(), 300);
     toast(`Đã mở mô hình · ${names.length.toLocaleString('vi-VN')} đối tượng`);
   } catch (e) { busy(false); apsError(e); openSheet('model'); return; }
   busy(false);
@@ -345,7 +347,7 @@ const horizAxes = () => [0, 1, 2].filter(i => i !== V.up);
 
 // Hướng mặt bằng: cạnh dài của giàn nằm ngang màn hình. R = sang phải, U = lên trên (đều trong mặt ngang)
 function planAxes() {
-  const b = V.bounds(); const [a1, a2] = horizAxes();
+  const b = CB(); const [a1, a2] = horizAxes();
   const ax = (b.max[a1] - b.min[a1]) >= (b.max[a2] - b.min[a2]) ? a1 : a2;
   const R = axisVec(ax, V.axisInfo(ax).flip), W = axisVec(V.up, 1);
   const U = [W[1] * R[2] - W[2] * R[1], W[2] * R[0] - W[0] * R[2], W[0] * R[1] - W[1] * R[0]];
@@ -359,7 +361,7 @@ function floorPlanes() {
   return [{ n: axisVec(V.up, 1), d: -(+f.bottom) + 1e-4 }, { n: axisVec(V.up, -1), d: +f.top - 1e-3 }];
 }
 function sliderVal(id, axis) {
-  const b = V.bounds(); if (!b) return 0;
+  const b = CB(); if (!b) return 0;
   return b.min[axis] + (b.max[axis] - b.min[axis]) * (+$(id).value / 1000);
 }
 function sectionPlanes() {
@@ -390,7 +392,7 @@ function renderFloors() {
 }
 
 function floorBox(f) {
-  const b = V.bounds(); if (!b) return null;
+  const b = CB(); if (!b) return null;
   const min = [...b.min], max = [...b.max];
   min[V.up] = +f.bottom; max[V.up] = +f.top;
   return { min, max };
@@ -600,7 +602,7 @@ let route = null;   // { start, pts, steps, total, target }
 let curBox = null;
 let stairCache = null;
 
-function unitF() { const b = V?.bounds(); if (!b) return 1; const d = Math.hypot(...b.max.map((v, i) => v - b.min[i])); return d > 3000 ? 0.001 : 1; }
+function unitF() { const b = V && CB(); if (!b) return 1; const d = Math.hypot(...b.max.map((v, i) => v - b.min[i])); return d > 3000 ? 0.001 : 1; }
 const fmtM = (v) => { const m = v * unitF(); return (m < 10 ? m.toFixed(1) : Math.round(m).toString()).replace('.', ',') + ' m'; };
 const floorAt = (el) => { const f = S.floors.find(f => f.bottom != null && f.top != null && el >= f.bottom - 0.5 / unitF() && el < f.top); return f ? f.code : null; };
 
@@ -727,11 +729,11 @@ function startRoute() {
   if (fi < 0 && S.floors.some(f => f.bottom == null)) { autoFloors(true); fi = S.floors.findIndex(f => f.bottom != null && f.top != null && ce >= f.bottom && ce < f.top); }
   let box;
   if (fi >= 0) { activeFloor = fi; routeTop = null; box = floorBox(S.floors[fi]); }
-  else { activeFloor = -1; routeTop = sb.max[up] + 2.5 / uf; box = V.bounds(); box = { min: [...box.min], max: [...box.max] }; box.max[up] = routeTop; }
+  else { activeFloor = -1; routeTop = sb.max[up] + 2.5 / uf; box = CB(); box = { min: [...box.min], max: [...box.max] }; box.max[up] = routeTop; }
   renderFloors(); applyAllPlanes();
   const { R, U } = planAxes();
   // điểm đầu: mép phải dưới của giàn (theo hướng nhìn mặt bằng), ở cao độ của SP
-  const all = V.bounds(), start = [0, 0, 0];
+  const all = CB(), start = [0, 0, 0];
   for (let k = 0; k < 3; k++) {
     const span = all.max[k] - all.min[k], ins = span * 0.015;
     if (R[k]) start[k] = R[k] > 0 ? all.max[k] - ins : all.min[k] + ins;
