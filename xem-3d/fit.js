@@ -146,5 +146,13 @@ export function coplanarFix(n, boxAt, opt = {}) {
   for (let i = 0; i < n; i++) if (dupOf[i] >= 0) for (let k = 0; k < 3; k++) off[i * 3 + k] += off[dupOf[i] * 3 + k];
   let moved = 0;
   for (let i = 0; i < n; i++) if (off[i * 3] || off[i * 3 + 1] || off[i * 3 + 2]) moved++;
+  // giới hạn số vật bị dời (mỗi vật dời tốn thêm một lệnh vẽ trong Autodesk Viewer): ưu tiên mặt lớn – chỗ sọc dễ thấy
+  if (opt.max && moved > opt.max) {
+    const ids = [], area = (i) => { const b = i * 6, e = [B[b + 3] - B[b], B[b + 4] - B[b + 1], B[b + 5] - B[b + 2]].sort((x, y) => y - x); return e[0] * e[1]; };
+    for (let i = 0; i < n; i++) if (off[i * 3] || off[i * 3 + 1] || off[i * 3 + 2]) ids.push(i);
+    ids.sort((x, y) => area(y) - area(x));
+    for (const i of ids.slice(opt.max)) off[i * 3] = off[i * 3 + 1] = off[i * 3 + 2] = 0;
+    moved = opt.max;
+  }
   return { off, moved, pairs, dups };
 }

@@ -299,3 +299,11 @@ details.blk>summary{padding:0}
 .fab:active,.ic:active{transform:scale(.93)}
 @media (max-width:600px){ .fabs{bottom:calc(96px + var(--safe-b))} }
 @media (min-width:601px){ .fabs{right:calc(min(380px,100vw - 24px) + 24px);bottom:calc(14px + var(--safe-b))} }
+
+/* Đang xoay/kéo mô hình: bỏ làm mờ nền (rất tốn GPU trên iPhone vì phải làm mờ lại mỗi khung hình) */
+body.moving .ic,body.moving .search,body.moving .fab,body.moving .dock,body.moving .routecard,body.moving .results{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:rgba(246,248,250,.94)!important}
+body.moving .fab.blue{background:rgba(30,136,229,.95)!important}
+@media (pointer:coarse){
+  .ic,.ic.lt,.search,.fab,.dock,.routecard,.results,#drawSheet{-webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%)}
+}

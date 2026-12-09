@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261209g';
-import * as APS from './viewer-aps.js?v=20261209g';
+import { ThreeViewer } from './viewer-three.js?v=20261209h';
+import * as APS from './viewer-aps.js?v=20261209h';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -201,8 +201,8 @@ async function openUrn(urn) {
     $('#apsUrn').value = urn;
     afterLoad('Autodesk: ' + (names[0]?.name || urn.slice(0, 16) + '…'));
     setTimeout(() => V.home(), 300);
-    const fx = V.fixStats;
-    toast(`Đã mở mô hình · ${names.length.toLocaleString('vi-VN')} đối tượng` + (fx?.moved ? ` · đã tách ${fx.moved.toLocaleString('vi-VN')} mặt trùng` : ''), 5000);
+    toast(`Đã mở mô hình · ${names.length.toLocaleString('vi-VN')} đối tượng`);
+    V.onFixed = (fx) => { if (fx?.moved) toast(`Đã tách ${fx.moved.toLocaleString('vi-VN')} mặt trùng để hết sọc màu`, 3000); };
   } catch (e) { busy(false); apsError(e); openSheet('model'); return; }
   busy(false);
 }
@@ -909,6 +909,13 @@ function bind() {
     focusEntry(en);
     $('#results').classList.add('hidden'); openSearch(false);
   };
+  let mvT;
+  const moving = (on) => { clearTimeout(mvT); if (on) document.body.classList.add('moving'); else mvT = setTimeout(() => document.body.classList.remove('moving'), 350); };
+  for (const el of [$('#stage'), $('#apsStage')]) {
+    el.addEventListener('pointerdown', () => moving(true), true);
+    el.addEventListener('wheel', () => { moving(true); moving(false); }, { passive: true, capture: true });
+  }
+  for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => moving(false), true);
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#top')) $('#results').classList.add('hidden'); });
   $('#btnMic').onclick = startVoice; $('#listenStop').onclick = () => rec?.stop();
 
