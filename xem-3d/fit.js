@@ -70,7 +70,7 @@ export function coplanarFix(n, boxAt, opt = {}) {
   const unit = opt.unit || 1, up = opt.up ?? 2;
   const eps = 0.002 / unit;                       // coi là cùng mặt phẳng nếu lệch ≤ 2 mm
   const delta = opt.delta || 0.008 / unit;        // dời 8 mm
-  const minA = Math.pow(0.02 / unit, 2);          // bỏ qua mặt quá nhỏ (bu lông…)
+  const minA = (opt.minAreaM2 || 0.0004) / (unit * unit);   // bỏ qua mặt quá nhỏ (bu lông…)
   const B = new Float64Array(n * 6), ok = new Uint8Array(n), o = new Float64Array(6);
   for (let i = 0; i < n; i++) {
     boxAt(i, o);
@@ -93,7 +93,7 @@ export function coplanarFix(n, boxAt, opt = {}) {
   }
   // 2) mặt trùng nhau giữa các vật khác nhau, theo từng trục, mặt trên (max) trước rồi mặt dưới (min)
   const done = new Set();
-  const order = [up, ...[0, 1, 2].filter(k => k !== up)];
+  const order = opt.upOnly ? [up] : [up, ...[0, 1, 2].filter(k => k !== up)];
   const idx = new Uint32Array(n);
   for (const k of order) {
     const a1 = (k + 1) % 3, a2 = (k + 2) % 3;
