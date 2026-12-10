@@ -1,4 +1,4 @@
-import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261210b';
+import { robustBounds, fitDistance, coplanarFix, structKind, pickRig } from './fit.js?v=20261210c';
 // Trình xem Autodesk (APS Viewer): mở thẳng file Navisworks .nwd giống viewer.autodesk.com.
 // Đăng nhập bằng tài khoản Autodesk (PKCE chỉ cần Client ID) hoặc bằng Client ID + Client Secret.
 // Trục đứng (cao độ) của mô hình Navisworks là Z.
@@ -387,6 +387,41 @@ export class ApsViewer {
     dir.normalize(); if (Math.abs(dir.z) > 0.97) { dir.x += 0.2; dir.normalize(); }
     this.flyToBox({ min: b.min.map(v => v - pad), max: b.max.map(v => v + pad) }, dir, 0.9);
     try { nav.setPivotPoint(new THREE.Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2)); } catch (e) {}
+  }
+  rigStructure(id) {
+    const it = this.model?.getInstanceTree(); if (!it) return null;
+    const root = it.getRootId();
+    if (!this._leafN) this._leafN = new Map();
+    const leafN = (nd) => {
+      if (this._leafN.has(nd)) return this._leafN.get(nd);
+      let n = 0, kids = 0; it.enumNodeChildren(nd, (c) => { kids++; n += leafN(c); });
+      if (!kids) n = 1; this._leafN.set(nd, n); return n;
+    };
+    const chain = []; let x = id != null ? +id : root;
+    while (x != null && x > 0 && chain.length < 64) { chain.unshift(x); if (x === root) break; x = it.getNodeParentId(x); }
+    if (chain[0] !== root) chain.unshift(root);
+    const rig = chain.length > 1 ? pickRig(chain, leafN) : root;
+    const keep = [];
+    const walk = (nd, kind) => {
+      const k = structKind(it.getNodeName(nd)) || kind;
+      if (k === 'other') return;
+      let kids = 0; it.enumNodeChildren(nd, (c) => { kids++; walk(c, k); });
+      if (!kids) keep.push(nd);
+    };
+    walk(rig, null);
+    if (keep.length < 10) { keep.length = 0; const all = (nd) => { let k = 0; it.enumNodeChildren(nd, (c) => { k++; all(c); }); if (!k) keep.push(nd); }; all(rig); }
+    const fl = this.model.getFragmentList(), t = new THREE.Box3(), bx = new THREE.Box3();
+    const box = robustBounds(keep.length, (k, o) => {
+      bx.makeEmpty(); it.enumNodeFragments(keep[k], (f) => { fl.getWorldBounds(f, t); bx.union(t); }, true);
+      if (bx.isEmpty()) { o.fill(0); return; }
+      o[0] = bx.min.x; o[1] = bx.min.y; o[2] = bx.min.z; o[3] = bx.max.x; o[4] = bx.max.y; o[5] = bx.max.z;
+    });
+    return { keep, box: box ? { min: box.min, max: box.max } : null };
+  }
+  showOnly(keep) {
+    this._keep = keep || null;
+    if (keep) { this._showOccl(); this.v.setGhosting(false); this.v.isolate([...keep, ...(this._sel || [])]); this.v.impl.invalidate(true, true, true); }
+    else this._applyFade();
   }
   getCam() { const n = this.v.navigation; return { pos: n.getPosition().toArray(), target: n.getTarget().toArray(), up: n.getCameraUpVector().toArray() }; }
   restoreCam(c) {

@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261210b';
-import * as APS from './viewer-aps.js?v=20261210b';
+import { ThreeViewer } from './viewer-three.js?v=20261210c';
+import * as APS from './viewer-aps.js?v=20261210c';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -281,6 +281,7 @@ function doSearch(q, autoFocus = true) {
 }
 
 function focusEntry(e) {
+  exitTop();
   current = { id: e.id, name: e.name, path: e.path };
   // chọn đúng sàn chứa SP để không bị mặt cắt che
   const b = V.boxOf([e.id]);
@@ -304,6 +305,7 @@ function onPick(id) {
   if (id == null) return;
   const e = names.find(x => x.id === id);
   if (!e) return;
+  exitTop();
   current = { id: e.id, name: e.name, path: e.path };
   V.focus([e.id]);
   showCurrent();
@@ -320,7 +322,12 @@ function showCurrent() {
   if (route && (!current || route.target !== current.id)) clearRoute();
   updateDrawBox();
 }
-function clearCurrent() { if (secBox) { secBox = 0; showBox(); } current = null; applyAllPlanes(); V?.clearSelection(); showCurrent(); $('#drawSheet').classList.add('hidden'); }
+function exitTop() {
+  if (!topSaved) return;
+  topSaved = null; $('#fabTop').classList.remove('on');
+  V?.showOnly?.(null); applyAllPlanes();
+}
+function clearCurrent() { exitTop(); if (secBox) { secBox = 0; showBox(); } current = null; applyAllPlanes(); V?.clearSelection(); showCurrent(); $('#drawSheet').classList.add('hidden'); }
 
 // ================= Giọng nói =================
 let rec = null;
@@ -355,8 +362,7 @@ const axisVec = (i, s = 1) => [0, 1, 2].map(k => (k === i ? s : 0));
 const horizAxes = () => [0, 1, 2].filter(i => i !== V.up);
 
 // Hướng mặt bằng: cạnh dài của giàn nằm ngang màn hình. R = sang phải, U = lên trên (đều trong mặt ngang)
-function planAxes() {
-  const b = CB(); const [a1, a2] = horizAxes();
+function planAxes(b = CB()) { const [a1, a2] = horizAxes();
   const ax = (b.max[a1] - b.min[a1]) >= (b.max[a2] - b.min[a2]) ? a1 : a2;
   const R = axisVec(ax, V.axisInfo(ax).flip), W = axisVec(V.up, 1);
   const U = [W[1] * R[2] - W[2] * R[1], W[2] * R[0] - W[0] * R[2], W[0] * R[1] - W[1] * R[0]];
@@ -854,6 +860,11 @@ function drawRouteSvg() {
 function edgeLoop() {
   requestAnimationFrame(edgeLoop);
   drawRouteSvg();
+  const pin = $('#spPin');
+  if (topSaved && current && curBox && V?.project) {
+    const pr = V.project(curBox.min.map((v, i) => (v + curBox.max[i]) / 2));
+    pin.style.transform = `translate(${pr.x - 22}px, ${pr.y - 22}px)`; pin.classList.remove('hidden');
+  } else pin.classList.add('hidden');
   const el = $('#edgeArrow');
   if (walk || !current || !curBox || !V?.project || $('#pdfView').classList.contains('hidden') === false) { el.classList.add('hidden'); return; }
   const c = curBox.min.map((v, i) => (v + curBox.max[i]) / 2);
@@ -956,19 +967,18 @@ function bind() {
   if (![0, 100].includes(S.fade)) S.fade = 0;
   showFade(); showBox();
   $('#fabBox').onclick = () => { if (!current) return; secBox = (secBox + 1) % SEC_M.length; showBox(); applyAllPlanes(); toast(secBox ? `Hộp cắt quanh SP: ±${String(SEC_M[secBox]).replace('.', ',')} m` : 'Tắt hộp cắt', 1200); };
-  // Nhìn từ trên xuống: bấm lần nữa quay lại đúng góc nhìn trước đó
+  // Toàn cảnh giàn nhìn từ trên: chỉ hiện kết cấu giàn chứa SP, cạnh dài nằm ngang; bấm lại → về góc cũ
   $('#fabTop').onclick = () => {
     if (!V) return;
-    if (topSaved) { V.restoreCam(topSaved); topSaved = null; $('#fabTop').classList.remove('on'); return; }
+    if (topSaved) { const c = topSaved; exitTop(); V.restoreCam(c); return; }
+    const rs = V.rigStructure?.(current ? current.id : null);
+    const box = rs?.box || CB(); if (!box) return;
     topSaved = V.getCam(); $('#fabTop').classList.add('on');
-    const { R, U } = planAxes();
-    let box = null;
-    if (current) {        // quanh SP: rộng thêm ít nhất 1,5 m mỗi bên để thấy chỗ lắp
-      const b = V.boxOf([current.id]);
-      if (b) { const m = Math.max(1.5, SEC_M[secBox]) / unitF(); box = { min: b.min.map((v, i) => i === V.up ? v : v - m), max: b.max.map((v, i) => i === V.up ? v : v + m) }; }
-    }
-    if (!box && activeFloor >= 0) box = floorBox(S.floors[activeFloor]);
-    V.viewFrom('top', box || CB(), R, U);
+    if (rs) V.showOnly(rs.keep);
+    V.applyPlanes([]);                       // bỏ tạm mặt cắt / hộp cắt để thấy cả giàn
+    const { R, U } = planAxes(box);
+    V.planView(box, R, U);
+    toast(current ? 'Toàn cảnh giàn — vòng cam là SP' : 'Toàn cảnh giàn', 1500);
   };
   $('#fabFade').onclick = () => { S.fade = S.fade ? 0 : 100; save(); showFade(); V?.setFade?.(S.fade / 100); toast(S.fade ? `Làm mờ vật khác ${S.fade}%` : 'Hiện bình thường', 1200); };
   $('#rClear').onclick = clearRoute;

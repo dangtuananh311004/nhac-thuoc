@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
-import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261210b';
+import { robustBounds, fitDistance, coplanarFix, structKind, pickRig } from './fit.js?v=20261210c';
 
 const UP = 1;
 const HI = new THREE.Vector4(1, 0.42, 0.17, 1);
@@ -372,7 +372,7 @@ export class ThreeViewer {
         const isSel = !!(this.sel && this.sel.has(i));
         // SP đang chọn được vẽ riêng bằng khối cam đục ở dưới, nên ẩn bản trong batch
         const isOcc = !!(this._occl && this._occl.has(i));
-        bm.setVisibleAt(k, !isSel && !isOcc && !hideAll && !(this._smallHidden && this._isSmall?.has(i)));
+        bm.setVisibleAt(k, !isSel && !isOcc && !hideAll && !(this._keep && !this._keep.has(i)) && !(this._smallHidden && this._isSmall?.has(i)));
         c.fromArray(this._cols, i * 4); if (ghosting) c.w = Math.min(c.w, A);
         bm.setColorAt(k, c);
       }
@@ -572,6 +572,28 @@ export class ThreeViewer {
     const el = this.renderer.domElement, w = el.clientWidth, h = el.clientHeight;
     return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, front: v.z < 1 && v.z > -1, w, h };
   }
+  // Kết cấu của giàn chứa SP (id = nút SP); không có id → kết cấu cả mô hình
+  rigStructure(id) {
+    const P = this.pack; if (!P) return null;
+    this._instancesOf(0);
+    const chain = []; let x = id != null ? +id : 0;
+    while (x >= 0) { chain.unshift(x); x = P.parent[x]; }
+    const rig = chain.length > 1 ? pickRig(chain, (nd) => this._instancesOf(nd).length) : chain[0];
+    const memo = new Map();
+    const kindOf = (nd) => {
+      if (memo.has(nd)) return memo.get(nd);
+      let y = nd, d = 0, r = null;
+      while (y >= 0 && d < 7 && !r) { if (P.names[y]) r = structKind(P.names[y]); if (y === rig) break; y = P.parent[y]; d++; }
+      memo.set(nd, r); return r;
+    };
+    const keep = new Set();
+    for (const i of this._instancesOf(rig)) if (kindOf(P.instNode[i]) !== 'other') keep.add(i);
+    if (keep.size < 10) for (const i of this._instancesOf(rig)) keep.add(i);
+    const list = [...keep], t = new THREE.Box3();
+    const box = robustBounds(list.length, (k, o) => { this._instBox(list[k], t); o[0] = t.min.x; o[1] = t.min.y; o[2] = t.min.z; o[3] = t.max.x; o[4] = t.max.y; o[5] = t.max.z; });
+    return { keep, box: box ? { min: box.min, max: box.max } : null };
+  }
+  showOnly(keep) { this._keep = keep || null; this._paint(); this.invalidate(); }
   getCam() { return { pos: this.camera.position.toArray(), target: this._tgt().toArray() }; }
   restoreCam(c) { if (c) this.flyTo(new THREE.Vector3(...c.pos), new THREE.Vector3(...c.target)); }
   setCamera(pos, target) {

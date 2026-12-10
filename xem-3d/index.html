@@ -11,7 +11,7 @@
 <title>Xem 3D · Tìm SP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261210b">
+<link rel="stylesheet" href="style.css?v=20261210c">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -50,12 +50,13 @@
   </div>
   <ol id="rSteps" class="rsteps hidden"></ol>
 </div>
+<div id="spPin" class="sppin hidden" aria-hidden="true"><i></i></div>
 <button id="edgeArrow" class="edgearrow hidden" aria-label="SP nằm hướng này, chạm để bay tới"><svg class="i"><use href="#i-arrow"/></svg></button>
 
 <!-- Nút nổi: đổi kiểu xoay, chỉ đường -->
 <div id="fabs" class="fabs">
   <button class="fab" id="fabNav" aria-label="Orbit (bấm để đổi sang Kéo)" title="Orbit / Kéo"><svg class="i"><use href="#i-orbit"/></svg><span id="fabNavTx" class="sr">Orbit</span></button>
-  <button class="fab" id="fabTop" aria-label="Nhìn từ trên xuống" title="Nhìn từ trên xuống (bấm lại để quay về góc cũ)"><svg class="i"><use href="#i-plan"/></svg></button>
+  <button class="fab" id="fabTop" aria-label="Nhìn từ trên xuống" title="Toàn cảnh giàn nhìn từ trên (bấm lại để quay về góc cũ)"><svg class="i"><use href="#i-plan"/></svg></button>
   <button class="fab hidden" id="fabFade" aria-label="Làm mờ vật khác: 0%" title="Làm mờ vật khác (bật / tắt)"><svg class="i"><use href="#i-ghost"/></svg><em id="fadeBadge" class="badge hidden"></em></button>
   <button class="fab hidden" id="fabBox" aria-label="Hộp cắt quanh SP: tắt" title="Hộp cắt quanh SP (bấm để đổi cỡ)"><svg class="i"><use href="#i-sbox"/></svg><em id="boxBadge" class="badge hidden"></em></button>
   <button class="fab blue hidden" id="fabRoute" data-off="1" aria-label="Chỉ đường đến SP đang chọn" title="Chỉ đường"><svg class="i"><use href="#i-route"/></svg></button>
@@ -236,6 +237,6 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
 </svg>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-<script type="module" src="app.js?v=20261210b"></script>
+<script type="module" src="app.js?v=20261210c"></script>
 </body>
 </html>

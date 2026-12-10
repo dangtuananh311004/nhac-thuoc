@@ -156,3 +156,27 @@ export function coplanarFix(n, boxAt, opt = {}) {
   }
   return { off, moved, pairs, dups };
 }
+
+// ---------- Kết cấu giàn ----------
+// Tên trong Selection Tree → kết cấu (giữ) / hệ thống khác (ẩn) / không rõ (null)
+const _plain = (t) => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[_\-./]+/g, ' ');
+const STRUCT_RE = /(beam|column|\bcot\b|\bdam\b|brace|bracing|truss|girder|purlin|xa go|rafter|strut|frame|khung|angle|channel|\b(hea|heb|hem|ipe|ub|uc|upn|upe|chs|shs|rhs|pfc)\s?\d|\b[hlwci]\s?\d{2,3}\s?x|steel|thep|structur|ket cau|\bkc\b|grating|grate|deck|floor|slab|\bsan\b|platform|walkway|concrete|be tong|foundation|\bmong\b|pedestal|footing|stair|cau thang|ladder|handrail|railing|lan can|gian|rack)/;
+const OTHER_RE = /(\b(valve|van|damper)\b|cable|tray|trunking|conduit|electric|busbar|duct|hvac|ong gio|pipe|piping|\bong\b|elbow|flange|\btee\b|reducer|nozzle|spool|equip|thiet bi|machine|pump|\bbom\b|motor|tank|vessel|silo|hopper|conveyor|bang tai|\bsp\b|support|\bgia do\b|panel|tu dien)/;
+export function structKind(name) {
+  const t = ' ' + _plain(name) + ' ';
+  if (OTHER_RE.test(t) && !/(pipe ?rack|cable ?rack|\bgian\b)/.test(t)) return 'other';
+  if (STRUCT_RE.test(t)) return 'struct';
+  return null;
+}
+// Chọn nút "giàn" chứa SP: đi từ gốc xuống theo chuỗi cha của SP, bỏ các nút bọc gần như cả mô hình (>90%)
+// chain: [gốc, ..., nút SP]; count(nd) = số vật trong nhánh
+export function pickRig(chain, count) {
+  const total = count(chain[0]) || 1;
+  let rig = chain[0];
+  for (let k = 1; k < chain.length - 1; k++) {
+    const c = count(chain[k]);
+    if (c < total * 0.9) { if (c >= 30) rig = chain[k]; break; }
+    rig = chain[k];
+  }
+  return rig;
+}
