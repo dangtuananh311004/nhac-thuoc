@@ -312,8 +312,9 @@ body.moving .fab.blue{background:rgba(30,136,229,.95)!important}
 #fabFade.on{background:rgba(255,106,43,.9)!important;color:#fff}
 
 /* ---- nút làm mờ xoay vòng 0/50/100 ---- */
-#fabFade{position:relative}
-#fabFade .badge{position:absolute;right:-4px;top:-4px;min-width:26px;height:20px;padding:0 5px;border-radius:10px;background:var(--ink);color:#fff;font:700 11px/20px "Be Vietnam Pro";font-style:normal;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+#fabFade,#fabBox{position:relative}
+#fabBox.on{background:rgba(30,136,229,.92)!important;color:#fff}
+#fabFade .badge,#fabBox .badge{position:absolute;right:-4px;top:-4px;min-width:26px;height:20px;padding:0 5px;border-radius:10px;background:var(--ink);color:#fff;font:700 11px/20px "Be Vietnam Pro";font-style:normal;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.2)}
 /* ---- điện thoại xoay ngang ---- */
 @media (orientation:landscape) and (max-height:520px){
   :root{--safe-l:env(safe-area-inset-left);--safe-r:env(safe-area-inset-right)}

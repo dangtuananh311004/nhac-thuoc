@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
-import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209k';
+import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261210a';
 
 const UP = 1;
 const HI = new THREE.Vector4(1, 0.42, 0.17, 1);
@@ -389,7 +389,7 @@ export class ThreeViewer {
         if (!this._hiGeo.has(gi)) this._hiGeo.set(gi, toBufferGeometry(P.geoms[gi], P.flat));
         cc.fromArray(this._cols, i * 4);
         const m = new THREE.Mesh(this._hiGeo.get(gi), new THREE.MeshLambertMaterial({ color: new THREE.Color(cc.x, cc.y, cc.z), transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, flatShading: !!P.flat }));
-        m.matrixAutoUpdate = false; m.matrix.fromArray(P.matrices, i * 16); m.renderOrder = 4;
+        m.matrixAutoUpdate = false; m.matrix.fromArray(P.matrices, i * 16); m.renderOrder = 4; m.userData.occInst = i;
         og.add(m);
       }
       this._occGroup = og; this.root.add(og);
@@ -432,23 +432,39 @@ export class ThreeViewer {
 
   setGhost(on) { this.ghost = on; if (this.sel) this._paint(); }
   // Vật nằm giữa camera và SP đang chọn: bắn tia từ camera tới các điểm trên hộp SP
+  // Vật che: bắn tia từ mắt qua lưới 7×7 điểm phủ hình chiếu của SP trên màn hình.
+  // Chỉ tính vật mà tia chạm TRƯỚC khi tia đi vào hộp bao SP (tức là nằm giữa mắt và SP).
+  // Vật đã làm mờ vẫn được dò (qua nhóm vẽ mờ), nên còn che thì vẫn mờ, hết che thì hiện lại.
   _updateOccluders() {
     const P = this.pack; if (!P || !this.sel || this.fade >= 0.995) { this._setOccl(new Set()); return; }
-    this.root.updateMatrixWorld(true);
+    this.root.updateMatrixWorld(true); this.camera.updateMatrixWorld();
     const b = new THREE.Box3(), t = new THREE.Box3();
     let n = 0; for (const i of this.sel) { b.union(this._instBox(i, t)); if (++n > 3000) break; }
     if (b.isEmpty()) return;
-    const cam = this.camera.position, rc = new THREE.Raycaster(), occ = new Set(), pt = new THREE.Vector3(), dir = new THREE.Vector3();
+    // khung hình chiếu của hộp SP (NDC)
+    let x0 = 1, x1 = -1, y0 = 1, y1 = -1; const v = new THREE.Vector3();
+    for (let k = 0; k < 8; k++) {
+      v.set(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z).project(this.camera);
+      x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+    }
+    x0 = Math.max(-1, x0); x1 = Math.min(1, x1); y0 = Math.max(-1, y0); y1 = Math.min(1, y1);
+    if (x0 > x1 || y0 > y1) { this._setOccl(new Set()); return; }
+    const rc = new THREE.Raycaster(), occ = new Set(), q = new THREE.Vector2(), hitBox = new THREE.Vector3();
     const targets = this.batches.filter(x => x.visible);
-    for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) for (let d = 0; d < 3; d++) {
-      pt.set(b.min.x + (b.max.x - b.min.x) * (0.1 + 0.4 * a), b.min.y + (b.max.y - b.min.y) * (0.1 + 0.4 * c), b.min.z + (b.max.z - b.min.z) * (0.1 + 0.4 * d));
-      const dist = dir.subVectors(pt, cam).length(); if (dist < 1e-6) continue;
-      rc.set(cam, dir.normalize()); rc.far = dist * 0.995;
+    if (this._occGroup) targets.push(...this._occGroup.children);
+    const N = 7;
+    for (let a = 0; a < N; a++) for (let c = 0; c < N; c++) {
+      q.set(x0 + (x1 - x0) * (a + 0.5) / N, y0 + (y1 - y0) * (c + 0.5) / N);
+      rc.setFromCamera(q, this.camera);
+      if (!rc.ray.intersectBox(b, hitBox)) continue;            // tia không đi qua SP
+      const far = rc.ray.origin.distanceTo(hitBox); if (far < 1e-6) continue;
+      rc.near = 0; rc.far = far * 0.999;
       for (const h of rc.intersectObjects(targets, false)) {
-        const inst = h.object.userData.inst?.[h.batchId];
+        const inst = h.object.userData.occInst ?? h.object.userData.inst?.[h.batchId];
         if (inst == null || this.sel.has(inst) || !this._visibleByPlanes(h.point)) continue;
-        occ.add(inst); if (occ.size > 300) break;
+        occ.add(inst);
       }
+      if (occ.size > 400) break;
     }
     this._setOccl(occ);
   }
@@ -458,7 +474,7 @@ export class ThreeViewer {
     this._occl = occ; this._paint(); this.invalidate();
   }
 
-  setFade(f) { this.fade = Math.min(1, Math.max(0, f)); if (this.sel) { this._paint(); this.invalidate(); } }
+  setFade(f) { this.fade = Math.min(1, Math.max(0, f)); if (this.sel) { this._paint(); this.invalidate(); this._updateOccluders(); } }
 
   clearSelection(noPaint) {
     const had = !!this.sel;

@@ -11,7 +11,7 @@
 <title>Xem 3D · Tìm SP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261209k">
+<link rel="stylesheet" href="style.css?v=20261210a">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -55,7 +55,8 @@
 <!-- Nút nổi: đổi kiểu xoay, chỉ đường -->
 <div id="fabs" class="fabs">
   <button class="fab" id="fabNav" aria-label="Orbit (bấm để đổi sang Kéo)" title="Orbit / Kéo"><svg class="i"><use href="#i-orbit"/></svg><span id="fabNavTx" class="sr">Orbit</span></button>
-  <button class="fab hidden" id="fabFade" aria-label="Làm mờ vật khác: 0%" title="Làm mờ vật khác (0 / 50 / 100%)"><svg class="i"><use href="#i-ghost"/></svg><em id="fadeBadge" class="badge hidden"></em></button>
+  <button class="fab hidden" id="fabFade" aria-label="Làm mờ vật khác: 0%" title="Làm mờ vật khác (bật / tắt)"><svg class="i"><use href="#i-ghost"/></svg><em id="fadeBadge" class="badge hidden"></em></button>
+  <button class="fab hidden" id="fabBox" aria-label="Hộp cắt quanh SP: tắt" title="Hộp cắt quanh SP (bấm để đổi cỡ)"><svg class="i"><use href="#i-sbox"/></svg><em id="boxBadge" class="badge hidden"></em></button>
   <button class="fab blue hidden" id="fabRoute" data-off="1" aria-label="Chỉ đường đến SP đang chọn" title="Chỉ đường"><svg class="i"><use href="#i-route"/></svg></button>
 </div>
 
@@ -216,6 +217,7 @@
   <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
   <symbol id="i-cut" viewBox="0 0 24 24"><path d="M3 12h18" stroke-dasharray="3 2.5"/><path d="M7 8V5h10v3M7 16v3h10v-3"/></symbol>
   <symbol id="i-ghost" viewBox="0 0 24 24"><rect x="3" y="7" width="10" height="10" rx="1.5" stroke-dasharray="2.5 2"/><rect x="11" y="4" width="10" height="10" rx="1.5"/></symbol>
+  <symbol id="i-sbox" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z" stroke-dasharray="2.6 2"/><rect x="9.3" y="9.8" width="5.4" height="5.4" rx=".8"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
@@ -233,6 +235,6 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
 </svg>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-<script type="module" src="app.js?v=20261209k"></script>
+<script type="module" src="app.js?v=20261210a"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261209k';
+import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261210a';
 // Trình xem Autodesk (APS Viewer): mở thẳng file Navisworks .nwd giống viewer.autodesk.com.
 // Đăng nhập bằng tài khoản Autodesk (PKCE chỉ cần Client ID) hoặc bằng Client ID + Client Secret.
 // Trục đứng (cao độ) của mô hình Navisworks là Z.
@@ -416,22 +416,32 @@ export class ApsViewer {
     const sel = this._sel || [];
     this._showOccl();
     if (!sel.length || (this.fade || 0) >= 0.995 || !this.model) { this.v.impl.invalidate(true, true, true); return; }
-    const b = this.boxOf(sel.map(String)); if (!b) return;
+    const bb = this.boxOf(sel.map(String)); if (!bb) return;
+    const box = new THREE.Box3(new THREE.Vector3(...bb.min), new THREE.Vector3(...bb.max));
     const set = new Set(sel), occ = new Set();
-    const cam = this.v.navigation.getPosition();
+    const cam = this.v.navigation.getPosition().clone();
     const r = this.container.getBoundingClientRect();
-    for (let round = 0; round < 3; round++) {
+    // khung hình chiếu của hộp SP trên màn hình
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let k = 0; k < 8; k++) {
+      const c = this.v.worldToClient(new THREE.Vector3(k & 1 ? bb.max[0] : bb.min[0], k & 2 ? bb.max[1] : bb.min[1], k & 4 ? bb.max[2] : bb.min[2]));
+      x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y);
+    }
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(r.width - 1, x1); y1 = Math.min(r.height - 1, y1);
+    if (!(x0 <= x1 && y0 <= y1)) { this.v.impl.invalidate(true, true, true); return; }
+    const N = 7, ray = new THREE.Ray(), entry = new THREE.Vector3();
+    for (let round = 0; round < 3; round++) {          // ẩn lớp che ngoài rồi dò tiếp lớp bên trong
       let found = 0;
-      for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) for (let d = 0; d < 3; d++) {
-        const p = new THREE.Vector3(b.min[0] + (b.max[0] - b.min[0]) * (0.1 + 0.4 * a), b.min[1] + (b.max[1] - b.min[1]) * (0.1 + 0.4 * c), b.min[2] + (b.max[2] - b.min[2]) * (0.1 + 0.4 * d));
-        const sc = this.v.worldToClient(p);
-        if (sc.x < 0 || sc.y < 0 || sc.x > r.width || sc.y > r.height) continue;
-        const h = this.v.impl.hitTest(sc.x, sc.y, true);
-        if (!h || h.dbId == null || set.has(h.dbId) || occ.has(h.dbId)) continue;
-        if (h.intersectPoint && h.intersectPoint.distanceTo(cam) >= p.distanceTo(cam) * 0.995) continue;
+      for (let a = 0; a < N; a++) for (let c = 0; c < N; c++) {
+        const h = this.v.impl.hitTest(x0 + (x1 - x0) * (a + 0.5) / N, y0 + (y1 - y0) * (c + 0.5) / N, true);
+        if (!h || h.dbId == null || set.has(h.dbId) || occ.has(h.dbId) || !h.intersectPoint) continue;
+        const ip = h.intersectPoint, dh = ip.distanceTo(cam); if (dh < 1e-6) continue;
+        ray.set(cam, ip.clone().sub(cam).normalize());
+        if (!ray.intersectBox(box, entry)) continue;   // điểm ảnh này không nhìn vào SP
+        if (dh >= cam.distanceTo(entry) * 0.999) continue;   // vật nằm sau mặt trước của SP → không che
         occ.add(h.dbId); found++;
       }
-      if (!found || occ.size > 200) break;
+      if (!found || occ.size > 300) break;
       try { this.v.hide([...occ]); } catch (e) { break; }
     }
     this._occ = [...occ];
