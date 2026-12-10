@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261210a';
-import * as APS from './viewer-aps.js?v=20261210a';
+import { ThreeViewer } from './viewer-three.js?v=20261210b';
+import * as APS from './viewer-aps.js?v=20261210b';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -382,8 +382,8 @@ function sectionPlanes() {
   return out;
 }
 // Hộp cắt quanh SP đang chọn: giữ lại phần bên trong hộp = hộp SP nới ra mỗi phía SEC_M mét
-const SEC_M = [0, 1, 3, 8];
-let secBox = 0;
+const SEC_M = [0, 0.25, 0.5, 1];
+let secBox = 0, topSaved = null;
 function boxPlanes() {
   if (!secBox || !current || !V) return [];
   const b = V.boxOf([current.id]); if (!b) return [];
@@ -396,7 +396,7 @@ function boxPlanes() {
 }
 function showBox() {
   const t = SEC_M[secBox];
-  $('#boxBadge').textContent = t ? t + 'm' : ''; $('#boxBadge').classList.toggle('hidden', !t);
+  $('#boxBadge').textContent = t ? String(t).replace('.', ',') : ''; $('#boxBadge').classList.toggle('hidden', !t);
   $('#fabBox').classList.toggle('on', !!t);
   $('#fabBox').setAttribute('aria-label', 'Hộp cắt quanh SP: ' + (t ? '±' + t + ' m' : 'tắt'));
 }
@@ -955,7 +955,21 @@ function bind() {
   const showFade = () => { const v = S.fade || 0; $('#fadeBadge').textContent = v + '%'; $('#fadeBadge').classList.toggle('hidden', !v); $('#fabFade').classList.toggle('on', v > 0); $('#fabFade').setAttribute('aria-label', 'Làm mờ vật khác: ' + v + '%'); };
   if (![0, 100].includes(S.fade)) S.fade = 0;
   showFade(); showBox();
-  $('#fabBox').onclick = () => { if (!current) return; secBox = (secBox + 1) % SEC_M.length; showBox(); applyAllPlanes(); toast(secBox ? `Hộp cắt quanh SP: ±${SEC_M[secBox]} m` : 'Tắt hộp cắt', 1200); };
+  $('#fabBox').onclick = () => { if (!current) return; secBox = (secBox + 1) % SEC_M.length; showBox(); applyAllPlanes(); toast(secBox ? `Hộp cắt quanh SP: ±${String(SEC_M[secBox]).replace('.', ',')} m` : 'Tắt hộp cắt', 1200); };
+  // Nhìn từ trên xuống: bấm lần nữa quay lại đúng góc nhìn trước đó
+  $('#fabTop').onclick = () => {
+    if (!V) return;
+    if (topSaved) { V.restoreCam(topSaved); topSaved = null; $('#fabTop').classList.remove('on'); return; }
+    topSaved = V.getCam(); $('#fabTop').classList.add('on');
+    const { R, U } = planAxes();
+    let box = null;
+    if (current) {        // quanh SP: rộng thêm ít nhất 1,5 m mỗi bên để thấy chỗ lắp
+      const b = V.boxOf([current.id]);
+      if (b) { const m = Math.max(1.5, SEC_M[secBox]) / unitF(); box = { min: b.min.map((v, i) => i === V.up ? v : v - m), max: b.max.map((v, i) => i === V.up ? v : v + m) }; }
+    }
+    if (!box && activeFloor >= 0) box = floorBox(S.floors[activeFloor]);
+    V.viewFrom('top', box || CB(), R, U);
+  };
   $('#fabFade').onclick = () => { S.fade = S.fade ? 0 : 100; save(); showFade(); V?.setFade?.(S.fade / 100); toast(S.fade ? `Làm mờ vật khác ${S.fade}%` : 'Hiện bình thường', 1200); };
   $('#rClear').onclick = clearRoute;
   $('#rToggle').onclick = () => { const o = $('#rSteps').classList.toggle('hidden'); $('#rToggle').setAttribute('aria-expanded', String(!o)); };

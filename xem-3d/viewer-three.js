@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
-import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261210a';
+import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261210b';
 
 const UP = 1;
 const HI = new THREE.Vector4(1, 0.42, 0.17, 1);
@@ -307,14 +307,14 @@ export class ThreeViewer {
 
   home(instant) { const b = this.coreBounds(); if (b) this.flyToBox(b, new THREE.Vector3(1, 0.75, 1), instant); }
 
-  flyToBox(b, dir, instant) {
+  flyToBox(b, dir, instant, fill) {
     const min = new THREE.Vector3(...b.min), max = new THREE.Vector3(...b.max);
     const c = min.clone().add(max).multiplyScalar(0.5);
     let d = dir ? dir.clone() : this.camera.position.clone().sub(this._tgt());
     if (d.lengthSq() < 1e-9) d.set(1, 1, 1);
     d.normalize();
     // khoảng cách để hộp chiếm ~80% khung hình (tính theo 8 góc hộp, không theo mặt cầu bao)
-    const dist = fitDistance(b, d.toArray(), [0, 1, 0], this.camera.fov * Math.PI / 180, this.camera.aspect);
+    const dist = fitDistance(b, d.toArray(), [0, 1, 0], this.camera.fov * Math.PI / 180, this.camera.aspect, fill);
     const pos = c.clone().add(d.multiplyScalar(dist));
     const all = this.bounds();
     const diag = all ? new THREE.Vector3(...all.max).distanceTo(new THREE.Vector3(...all.min)) : dist;
@@ -425,8 +425,9 @@ export class ThreeViewer {
       this.boxHelper.material.depthTest = false;
       this.boxHelper.renderOrder = 10;
       this.scene.add(this.boxHelper);
-      const pad = Math.max(...b.max.map((v, i) => v - b.min[i])) * 0.8 + 0.5;
-      this.flyToBox({ min: b.min.map(v => v - pad), max: b.max.map(v => v + pad) });
+      // SP chiếm phần lớn khung hình, chừa một chút xung quanh để thấy chỗ lắp
+      const pad = Math.max(...b.max.map((v, i) => v - b.min[i])) * 0.2;
+      this.flyToBox({ min: b.min.map(v => v - pad), max: b.max.map(v => v + pad) }, null, false, 0.9);
     }
   }
 
@@ -571,6 +572,8 @@ export class ThreeViewer {
     const el = this.renderer.domElement, w = el.clientWidth, h = el.clientHeight;
     return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, front: v.z < 1 && v.z > -1, w, h };
   }
+  getCam() { return { pos: this.camera.position.toArray(), target: this._tgt().toArray() }; }
+  restoreCam(c) { if (c) this.flyTo(new THREE.Vector3(...c.pos), new THREE.Vector3(...c.target)); }
   setCamera(pos, target) {
     this._tween = null;
     if (this.nav === 'free') this.setNavMode('orbit');

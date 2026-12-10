@@ -1,4 +1,4 @@
-import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261210a';
+import { robustBounds, fitDistance, coplanarFix } from './fit.js?v=20261210b';
 // Trình xem Autodesk (APS Viewer): mở thẳng file Navisworks .nwd giống viewer.autodesk.com.
 // Đăng nhập bằng tài khoản Autodesk (PKCE chỉ cần Client ID) hoặc bằng Client ID + Client Secret.
 // Trục đứng (cao độ) của mô hình Navisworks là Z.
@@ -329,14 +329,14 @@ export class ApsViewer {
 
   home() { const b = this.coreBounds(); if (b) this.flyToBox(b); else this.v.fitToView(); }
 
-  flyToBox(b, dir) {
+  flyToBox(b, dir, fill) {
     const min = new THREE.Vector3(...b.min), max = new THREE.Vector3(...b.max);
     const c = min.clone().add(max).multiplyScalar(0.5);
     const cam = this.v.navigation;
     const fov = (cam.getVerticalFov ? cam.getVerticalFov() : 45) * Math.PI / 180;
     const d = (dir || new THREE.Vector3(1, -1, 0.75)).clone().normalize();
     const asp = (this.container.clientWidth || 1) / (this.container.clientHeight || 1);
-    const dist = fitDistance(b, [d.x, d.y, d.z], [0, 0, 1], fov, asp);
+    const dist = fitDistance(b, [d.x, d.y, d.z], [0, 0, 1], fov, asp, fill);
     cam.setRequestTransition(true, c.clone().add(d.multiplyScalar(dist)), c, cam.getHorizontalFov ? cam.getHorizontalFov() : fov, true);
     cam.setCameraUpVector?.(new THREE.Vector3(0, 0, 1));
   }
@@ -378,7 +378,22 @@ export class ApsViewer {
     this._selecting = false;
     this._sel = n;
     this._applyFade();
-    this.v.fitToView(n);
+    // bay tới SP theo hướng nhìn hiện tại, SP chiếm phần lớn khung hình (fitToView của Autodesk để quá xa)
+    const b = this.boxOf(n.map(String));
+    if (!b) { this.v.fitToView(n); return; }
+    const pad = Math.max(...b.max.map((v, i) => v - b.min[i])) * 0.2;
+    const nav = this.v.navigation, dir = nav.getPosition().clone().sub(nav.getTarget());
+    if (dir.lengthSq() < 1e-9) dir.set(1, -1, 0.75);
+    dir.normalize(); if (Math.abs(dir.z) > 0.97) { dir.x += 0.2; dir.normalize(); }
+    this.flyToBox({ min: b.min.map(v => v - pad), max: b.max.map(v => v + pad) }, dir, 0.9);
+    try { nav.setPivotPoint(new THREE.Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2)); } catch (e) {}
+  }
+  getCam() { const n = this.v.navigation; return { pos: n.getPosition().toArray(), target: n.getTarget().toArray(), up: n.getCameraUpVector().toArray() }; }
+  restoreCam(c) {
+    if (!c) return; const n = this.v.navigation;
+    const pos = new THREE.Vector3(...c.pos), tgt = new THREE.Vector3(...c.target), up = new THREE.Vector3(...(c.up || [0, 0, 1])), fov = n.getHorizontalFov ? n.getHorizontalFov() : 45;
+    if (n.setRequestTransitionWithUp) n.setRequestTransitionWithUp(true, pos, tgt, fov, up);
+    else { n.setView(pos, tgt); n.setCameraUpVector(up); }
   }
 
   // Làm mờ các vật khác: 0 = bình thường, 0.5 = mờ một nửa (giữ màu gốc), 1 = chỉ còn SP.
