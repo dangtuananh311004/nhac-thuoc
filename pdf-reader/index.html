@@ -364,6 +364,33 @@ body.in-reader{background:var(--rbg)}
 .hero::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:100vh;background:#201d1b;pointer-events:none}
 /* trong trang đọc: dải tối mờ sau thanh trạng thái để giờ, pin luôn đọc được */
 #reader::after{content:"";position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 14px);z-index:2;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(0,0,0,.18) 70%,transparent)}
+
+/* ===== Đảo động: viên thuốc đen nở ra từ Dynamic Island ===== */
+#island{position:fixed;z-index:70;left:50%;top:calc(env(safe-area-inset-top) + 8px);width:126px;height:37px;margin-left:-63px;border-radius:19px;background:#000;color:#fff;overflow:hidden;opacity:0;transform:scale(.4);pointer-events:none;
+  transition:width .5s cubic-bezier(.34,1.3,.5,1),height .5s cubic-bezier(.34,1.3,.5,1),margin-left .5s cubic-bezier(.34,1.3,.5,1),border-radius .5s cubic-bezier(.34,1.3,.5,1),opacity .25s,transform .45s cubic-bezier(.34,1.4,.5,1);
+  box-shadow:0 10px 30px -8px rgba(0,0,0,.45);contain:layout paint;will-change:width,height}
+html.di #island{top:11px;box-shadow:none}
+#island.on{opacity:1;transform:none;pointer-events:auto}
+html.di #island.on{transition:width .5s cubic-bezier(.34,1.3,.5,1),height .5s cubic-bezier(.34,1.3,.5,1),margin-left .5s cubic-bezier(.34,1.3,.5,1),border-radius .5s cubic-bezier(.34,1.3,.5,1),opacity .1s,transform 0s}
+html.di #island:not(.on){transform:none;transition:width .45s cubic-bezier(.32,.72,0,1),height .45s cubic-bezier(.32,.72,0,1),margin-left .45s cubic-bezier(.32,.72,0,1),border-radius .45s,opacity .15s .4s}
+#island .il,#island .ir{position:absolute;top:0;height:37px;display:flex;align-items:center;opacity:0;transition:opacity .2s}
+#island .il{left:12px}#island .ir{right:13px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+#island.compact .il,#island.compact .ir{opacity:1;transition:opacity .25s .18s}
+#island .ex{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:0 18px 0 14px;height:60px;opacity:0;transform:scale(.9);transform-origin:50% 0;transition:opacity .15s,transform .3s}
+#island.big .ex{opacity:1;transform:none;transition:opacity .3s .15s,transform .5s .1s cubic-bezier(.34,1.4,.5,1)}
+#island .ico{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--tone,#e0482b)}
+#island .ico svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#island .tx{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+#island .tx b{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#island .tx small{font-size:12.5px;color:rgba(255,255,255,.55);margin-top:1px}
+#island .ring{width:20px;height:20px;transform:rotate(-90deg)}
+#island .ring circle{fill:none;stroke-width:3}
+#island .ring .bg{stroke:rgba(255,255,255,.18)}
+#island .ring .fg{stroke:#3ccf7a;stroke-linecap:round;stroke-dasharray:50.3;stroke-dashoffset:50.3;transition:stroke-dashoffset .4s ease}
+#island .ring.spin{animation:spin 1s linear infinite}
+#island .dot{width:9px;height:9px;border-radius:50%;background:var(--tone,#3ccf7a);box-shadow:0 0 0 4px color-mix(in srgb,var(--tone,#3ccf7a) 25%,transparent)}
+.toast{display:none!important}
+@media (prefers-reduced-motion:reduce){#island,#island *{transition:opacity .2s!important}}
 </style>
 </head>
 <body>
@@ -471,6 +498,7 @@ body.in-reader{background:var(--rbg)}
 
 <div id="modal"><div class="panel" id="panel"></div></div>
 <div class="toast hidden" id="toast"></div>
+<div id="island" role="status" aria-live="polite"><div class="il"></div><div class="ir"></div><div class="ex"><span class="ico"></span><span class="tx"><b></b><small></small></span></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
@@ -698,11 +726,80 @@ function confirmBox(title, msg, ok, { danger = true, icon: ic = 'trash' } = {}) 
     pending = v => res(!!v);
   });
 }
-function toast(msg, ms = 2000) {
-  const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); t.style.opacity = 1;
-  clearTimeout(toast.t); toast.t = setTimeout(() => { t.style.opacity = 0; setTimeout(() => t.classList.add('hidden'), 300); }, ms);
-}
-function hideToast() { clearTimeout(toast.t); $('#toast').style.opacity = 0; }
+/* ===== Đảo động (mô phỏng Dynamic Island) =====
+   Trên iPhone có Dynamic Island và mở từ màn hình chính: viên thuốc đen nằm đè đúng lên đảo thật,
+   nở ra để hiện thông báo / tiến độ rồi thu về. Máy khác: viên thuốc nổi ở đầu màn hình. */
+const Island = (() => {
+  const el = $('#island'), il = el.querySelector('.il'), ir = el.querySelector('.ir'), ex = el.querySelector('.ex');
+  const ico = el.querySelector('.ico'), tb = el.querySelector('.tx b'), ts = el.querySelector('.tx small');
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const insetTop = () => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;height:env(safe-area-inset-top)'; document.body.appendChild(d); const h = d.offsetHeight; d.remove(); return h; };
+  if (standalone && insetTop() >= 51) document.documentElement.classList.add('di');
+  const ICONS = {
+    ok: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></svg>',
+    err: '<svg viewBox="0 0 24 24"><path d="M12 7v6M12 17h.01"/></svg>',
+    info: '<svg viewBox="0 0 24 24"><path d="M12 11v6M12 7h.01"/></svg>',
+    book: '<svg viewBox="0 0 24 24"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2zM22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></svg>',
+    busy: '<svg class="ring spin" viewBox="0 0 20 20" style="width:22px;height:22px"><circle class="bg" cx="10" cy="10" r="8"/><circle class="fg" cx="10" cy="10" r="8" style="stroke:#fff;stroke-dashoffset:34"/></svg>'
+  };
+  const TONE = { ok: '#30b158', err: '#ff453a', info: '#0a84ff', book: '#e0482b', busy: '#3a3a3c' };
+  let t = 0, mode = '', syncShown = false, syncT = 0;
+  const W = () => Math.min(innerWidth - 20, 370);
+  function size(w, h, r) { el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.marginLeft = -w / 2 + 'px'; el.style.borderRadius = r + 'px'; }
+  function hide() {
+    clearTimeout(t); mode = '';
+    el.classList.remove('big', 'compact', 'on');
+    size(126, 37, 19);
+  }
+  // Mở rộng: thông báo có biểu tượng + chữ
+  function say(msg, { kind, sub = '', ms = 2200 } = {}) {
+    if (!msg) return hide();
+    kind = kind || (/^(Đã|Xong)/.test(msg) ? 'ok' : /^(Không|Lỗi|Chưa|File chưa|Client ID)/.test(msg) ? 'err' : /^Đang/.test(msg) ? 'busy' : /^Đọc tiếp/.test(msg) ? 'book' : 'info');
+    clearTimeout(t); mode = 'say';
+    ico.innerHTML = ICONS[kind]; el.style.setProperty('--tone', TONE[kind]);
+    tb.textContent = msg; ts.textContent = sub; ts.style.display = sub ? '' : 'none';
+    el.classList.remove('compact'); el.classList.add('on', 'big');
+    const di = document.documentElement.classList.contains('di');
+    size(W(), (di ? 37 : 0) + (msg.length > 34 || sub ? 70 : 60), di ? 30 : 30);
+    ex.style.height = (msg.length > 34 || sub ? 70 : 60) + 'px';
+    t = setTimeout(() => { if (syncShown) compact(); else hide(); }, ms);
+  }
+  // Thu gọn: hai bên đảo, trái là vòng tiến độ, phải là %
+  let lastPct = -1;
+  function compact() {
+    if (!syncShown) return hide();
+    mode = 'compact';
+    el.classList.remove('big'); el.classList.add('on', 'compact');
+    size(126 + 2 * 46, 37, 19);
+  }
+  function ring(p) {
+    il.innerHTML = '<svg class="ring" viewBox="0 0 20 20"><circle class="bg" cx="10" cy="10" r="8"/><circle class="fg" cx="10" cy="10" r="8"/></svg>';
+    lastPct = -1; setPct(p);
+  }
+  function setPct(p) {
+    if (p === lastPct) return; lastPct = p;
+    const fg = il.querySelector('.fg'); if (fg) fg.style.strokeDashoffset = 50.3 * (1 - p / 100);
+    ir.textContent = p + '%';
+  }
+  // gọi từ phần đồng bộ: p = số %, hoặc null khi xong
+  function sync(p, error) {
+    if (p != null) {
+      if (syncShown) { setPct(p); return; }
+      if (!syncT) syncT = setTimeout(() => { syncT = 0; syncShown = true; ring(sync.p || 0); if (mode !== 'say') compact(); }, 700); // chỉ hiện khi đồng bộ lâu, tránh nhấp nháy
+      sync.p = p;
+      return;
+    }
+    clearTimeout(syncT); syncT = 0;
+    if (!syncShown) return;
+    syncShown = false;
+    setPct(100);
+    setTimeout(() => say(error ? 'Chưa đồng bộ được' : 'Đã đồng bộ Google Drive', { kind: error ? 'err' : 'ok', sub: error ? String(error).slice(0, 60) : 'Mọi thiết bị đã có bản mới nhất', ms: 1800 }), 250);
+  }
+  el.addEventListener('click', hide);
+  return { say, hide, sync };
+})();
+function toast(msg, ms = 2000) { $('#toast').textContent = msg; Island.say(msg, { ms }); }
+function hideToast() { Island.hide(); }
 
 /* ================= Vẽ chú thích ================= */
 // Chú thích lưu theo toạ độ gốc của trang PDF (đơn vị point), nên phóng to hay xoay trang vẫn đúng chỗ.
@@ -1692,6 +1789,7 @@ const Sync = (() => {
     else if (busy) { cls = 'busy'; text = 'Đang đồng bộ… ' + pct() + '%'; }
     else if (err) { text = 'Lỗi đồng bộ'; act = 'Thử lại'; }
     else { cls = 'ok'; text = 'Đã đồng bộ Google Drive'; }
+    Island.sync(busy ? pct() : null, err);
     if (!busy) { P.total = 0; P.done = 0; }
     el.className = 'sync ' + cls;
     el.style.setProperty('--p', (busy ? pct() : 0) + '%');
