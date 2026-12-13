@@ -5,10 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Đọc PDF">
-<meta name="theme-color" content="#f3efe8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#151413" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#1d1a18" id="themeColor">
 <title>Đọc PDF</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -356,6 +355,15 @@ body.night #pill{background:rgba(40,38,36,.94)}
 .panel.sheet{will-change:transform}
 .grab{touch-action:none}
 img{-webkit-user-drag:none}
+
+/* ===== Tràn lên vùng tai thỏ / Dynamic Island ===== */
+html,body{background:#1d1a18}
+body.in-reader{background:var(--rbg)}
+#home{background:var(--bg)}
+.hero{position:relative}
+.hero::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:100vh;background:#201d1b;pointer-events:none}
+/* trong trang đọc: dải tối mờ sau thanh trạng thái để giờ, pin luôn đọc được */
+#reader::after{content:"";position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 14px);z-index:2;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(0,0,0,.18) 70%,transparent)}
 </style>
 </head>
 <body>
@@ -1924,6 +1932,14 @@ window.addEventListener('resize', () => requestAnimationFrame(moveInd));
   ['pointerup', 'pointercancel', 'blur'].forEach(n => window.addEventListener(n, release, { passive: true }));
 })();
 
+
+// màu thanh trạng thái theo màn hình đang xem
+function setChrome(reading) {
+  document.body.classList.toggle('in-reader', reading);
+  const c = reading ? getComputedStyle(document.documentElement).getPropertyValue('--rbg').trim() || '#d9d4cc' : '#1d1a18';
+  $('#themeColor').setAttribute('content', c);
+}
+setChrome(false);
 /* ===== Chuyển cảnh mở / đóng tài liệu: bìa sách bay ra thành trang và bay về chỗ cũ =====
    Chỉ dùng transform + opacity (GPU), không đổi kích thước phần tử khi đang chạy. */
 const Trans = (() => {
@@ -1955,6 +1971,7 @@ const Trans = (() => {
   function settle() { home.classList.remove('moving', 'recede'); scrim.classList.remove('on', 'vis'); }
   // trả về Promise xong khi bìa đã bay tới chỗ
   function open(src, thumb) {
+    setChrome(true);
     reader.classList.remove('hidden', 'leaving');
     if (reduce()) { home.classList.add('hidden'); return Promise.resolve(); }
     busy = true;
@@ -1988,6 +2005,7 @@ const Trans = (() => {
     return { r: bot - top > 40 && r.width < innerWidth * 1.2 ? r : { left: 8, top: 80, width: innerWidth - 16, height: (innerWidth - 16) * 1.3 }, url };
   }
   function close(rec, shot, done) {
+    setChrome(false);
     const finish = () => { reader.classList.add('hidden'); reader.classList.remove('leaving'); settle(); done(); busy = false; };
     home.classList.remove('hidden');
     if (reduce() || !shot) { finish(); return; }
