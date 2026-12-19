@@ -11,7 +11,7 @@
 <title>Xem 3D · Tìm SP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261210c">
+<link rel="stylesheet" href="style.css?v=20261219a">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -151,7 +151,8 @@
           <button class="btn sm" id="btnApsLogin">Đăng nhập Autodesk</button>
         </div>
         <div id="apsErr" class="err hidden" role="alert"></div>
-        <label class="btn pri big" id="lblNwd"><input type="file" id="fileNwd" hidden>Chọn file Navisworks (.nwd) để mở</label>
+        <label class="btn pri big" id="lblNwd"><input type="file" id="fileNwd" hidden>Chọn file 3D để mở</label>
+        <p class="hint sm">.nwd / .nwc / .rvt / .ifc… mở qua Autodesk (cần đăng nhập). .fbx / .glb / .gltf / .obj mở ngay trên máy, không cần Autodesk.</p>
         <details id="apsCfg" class="more">
           <summary>Thông tin ứng dụng Autodesk (Client ID)</summary>
           <label class="fld">Client ID<input id="apsClient" placeholder="Client ID của app APS" autocomplete="off" spellcheck="false"></label>
@@ -237,6 +238,6 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
 </svg>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-<script type="module" src="app.js?v=20261210c"></script>
+<script type="module" src="app.js?v=20261219a"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { robustBounds, fitDistance, coplanarFix, structKind, pickRig } from './fit.js?v=20261210c';
+import { robustBounds, fitDistance, coplanarFix, structKind, pickRig } from './fit.js?v=20261219a';
 // Trình xem Autodesk (APS Viewer): mở thẳng file Navisworks .nwd giống viewer.autodesk.com.
 // Đăng nhập bằng tài khoản Autodesk (PKCE chỉ cần Client ID) hoặc bằng Client ID + Client Secret.
 // Trục đứng (cao độ) của mô hình Navisworks là Z.

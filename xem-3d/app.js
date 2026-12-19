@@ -1,5 +1,5 @@
-import { ThreeViewer } from './viewer-three.js?v=20261210c';
-import * as APS from './viewer-aps.js?v=20261210c';
+import { ThreeViewer } from './viewer-three.js?v=20261219a';
+import * as APS from './viewer-aps.js?v=20261219a';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -209,7 +209,7 @@ async function openUrn(urn) {
 
 async function uploadNwd(file) {
   S.apsClient = $('#apsClient').value.trim() || S.apsClient; save();
-  if (!S.apsClient) { openSheet('model'); apsError(new Error('Nhập Client ID trước, rồi chọn lại file .nwd.')); return; }
+  if (!S.apsClient) { openSheet('model'); $('#apsCfg').open = true; $('#apsClient').focus(); apsError(new Error('Chưa có Client ID của app Autodesk. Nhập Client ID (mục mở bên dưới) rồi chọn lại file.')); return; }
   if (!APS.isLoggedIn()) {
     // giữ file lại, đăng nhập xong sẽ tự tải lên
     await kvSet('pendingNwd', { name: file.name, blob: file }).catch(() => {});
@@ -1009,7 +1009,7 @@ function bind() {
     if (APS.isLoggedIn()) { APS.logout(); refreshApsState(); return; }
     apsLogin();
   };
-  $('#fileNwd').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadNwd(f); };
+  $('#fileNwd').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (/\.(fbx|glb|gltf|obj)$/i.test(f.name)) { closeSheet(); openThreeFile(f); } else uploadNwd(f); };
   $('#btnOpenUrn').onclick = () => { const u = $('#apsUrn').value.trim(); if (u) { closeSheet(); openUrn(u); } };
 
   // sàn
