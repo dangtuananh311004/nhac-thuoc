@@ -364,67 +364,12 @@ body.in-reader{background:var(--rbg)}
 .hero::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:100vh;background:#201d1b;pointer-events:none}
 /* trong trang đọc: dải tối mờ sau thanh trạng thái để giờ, pin luôn đọc được */
 #reader::after{content:"";position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 14px);z-index:2;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(0,0,0,.18) 70%,transparent)}
-
-/* ===== Hỏi Claude ===== */
-#chat{position:fixed;inset:0;z-index:15}
-#chat .cback{position:absolute;inset:0;background:rgba(10,8,6,.32);opacity:0;transition:opacity .35s}
-#chat.show .cback{opacity:1}
-.csheet{position:absolute;left:0;right:0;bottom:0;margin:0 auto;width:min(100%,620px);height:88vh;height:88dvh;display:flex;flex-direction:column;background:rgba(250,247,243,.94);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border-radius:30px 30px 0 0;box-shadow:0 -10px 40px -10px rgba(0,0,0,.35);transform:translateY(105%);transition:transform .5s cubic-bezier(.32,.72,0,1);will-change:transform;padding-bottom:env(safe-area-inset-bottom)}
-#chat.kb .csheet{padding-bottom:0;border-radius:30px}
-#chat.show .csheet{transform:none}
-@media (prefers-color-scheme: dark){.csheet{background:rgba(32,30,28,.95)}}
-.chead{display:flex;align-items:center;gap:10px;padding:14px 10px 6px 16px}
-.cav{width:52px;height:52px;border-radius:17px;display:grid;place-items:center;color:#fff;background:linear-gradient(160deg,#f08a5d,#e0482b 60%,#c2361c);box-shadow:0 8px 20px -8px rgba(224,72,43,.8),inset 0 1px 0 rgba(255,255,255,.35);margin:0 auto 12px}
-.cav svg{width:26px;height:26px;fill:#fff;stroke:none}
-.cav.stk svg{fill:none;stroke:#fff;stroke-width:2.2}
-.cav.sm{width:34px;height:34px;border-radius:11px;margin:0;flex:none}.cav.sm svg{width:19px;height:19px}
-.ctt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
-.ctt b{font-size:17px}.ctt small{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cseg{display:flex;margin:4px 16px 8px;padding:3px;border-radius:12px;background:rgba(127,120,110,.14)}
-.cseg button{flex:1;height:32px;border-radius:9px;font-size:14px;font-weight:600;color:var(--mut)}
-.cseg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
-#clist{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 14px 12px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain;-webkit-user-select:text;user-select:text}
-.cm{max-width:88%;padding:10px 14px;border-radius:20px;font-size:15.5px;line-height:1.5;word-wrap:break-word;animation:cmIn .35s cubic-bezier(.3,1.3,.5,1)}
-@keyframes cmIn{from{opacity:0;transform:translateY(8px) scale(.97)}}
-.cm.me{align-self:flex-end;background:var(--acc);color:#fff;border-bottom-right-radius:6px}
-.cm.me small{display:block;font-size:11.5px;opacity:.75;margin-bottom:2px}
-.cm.me .bt{white-space:pre-wrap}
-.cm.bot{align-self:flex-start;background:var(--card);color:var(--ink);border-bottom-left-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
-.cm.err{background:#fde7e1;color:#a32a12}
-.cm p{margin:0 0 8px}.cm p:last-child{margin:0}
-.cm ul,.cm ol{margin:4px 0 8px;padding-left:20px}.cm li{margin:2px 0}
-.cm h4{margin:8px 0 4px;font-size:15.5px}
-.cm code{font-family:ui-monospace,Menlo,monospace;font-size:13.5px;background:rgba(127,120,110,.15);padding:1px 5px;border-radius:5px}
-.cm pre{background:rgba(127,120,110,.14);padding:10px;border-radius:10px;overflow-x:auto;margin:6px 0}.cm pre code{background:none;padding:0}
-.pref{color:var(--acc);font-weight:600;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:2px;cursor:pointer}
-.typing{display:inline-flex;gap:4px;padding:4px 0}.typing i{width:7px;height:7px;border-radius:50%;background:var(--mut);animation:tdot 1.2s infinite}
-.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
-@keyframes tdot{0%,60%,100%{opacity:.25;transform:none}30%{opacity:1;transform:translateY(-3px)}}
-.cwel{margin:auto 0;text-align:center;padding:16px 8px;display:flex;flex-direction:column;align-items:center;gap:6px}
-.cwel b{font-size:18px}.cwel>span{color:var(--mut);font-size:14.5px;max-width:320px}
-.cwel .steps{text-align:left;font-size:14.5px;line-height:1.5;margin:8px 0 12px;padding-left:22px;max-width:360px}
-.cwel .steps a{color:var(--acc);font-weight:600}
-.cwel .btn{min-width:200px}
-.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px}
-.chip{padding:9px 14px;border-radius:99px;background:var(--card);font-size:14px;font-weight:500;box-shadow:0 1px 3px rgba(0,0,0,.08),inset 0 0 0 1px rgba(127,120,110,.15)}
-.cin{display:flex;align-items:flex-end;gap:8px;padding:8px 12px 10px;border-top:1px solid rgba(127,120,110,.15)}
-#cinput{flex:1;resize:none;border:0;outline:none;font:inherit;font-size:16px;line-height:1.4;padding:10px 14px;border-radius:21px;background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(127,120,110,.2);max-height:120px;-webkit-user-select:text;user-select:text}
-#csend{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#fff;box-shadow:0 6px 14px -6px rgba(224,72,43,.8)}
-#csend svg{width:22px;height:22px;stroke:#fff;stroke-width:2.6}
-#csend.stop svg{fill:#fff;stroke:none}
-#csend:disabled{background:rgba(127,120,110,.3);box-shadow:none}
-#askBtn svg{color:var(--acc)}
 </style>
 </head>
 <body>
 
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
-  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
-  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
-  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
-  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
@@ -489,7 +434,6 @@ body.in-reader{background:var(--rbg)}
   <div class="bar" id="top">
     <button class="ib" id="backBtn" aria-label="Về thư viện"><svg class="i"><use href="#i-back"/></svg></button>
     <div id="title"></div>
-    <button class="ib" id="askBtn" aria-label="Hỏi Claude"><svg class="i"><use href="#i-spark"/></svg></button>
     <button class="editbtn" id="editBtn"><svg class="i"><use href="#i-pen"/></svg><span>Sửa</span></button>
     <button class="ib" id="menuBtn" aria-label="Thêm"><svg class="i"><use href="#i-more"/></svg></button>
   </div>
@@ -526,20 +470,6 @@ body.in-reader{background:var(--rbg)}
 </section>
 
 <div id="modal"><div class="panel" id="panel"></div></div>
-<div id="chat" class="hidden">
-  <div class="cback"></div>
-  <section class="csheet" role="dialog" aria-label="Hỏi Claude">
-    <header class="chead">
-      <span class="cav sm"><svg class="i"><use href="#i-spark"/></svg></span>
-      <div class="ctt"><b>Hỏi Claude</b><small id="cmodel"></small></div>
-      <button class="ib" id="cmore" aria-label="Cài đặt"><svg class="i"><use href="#i-more"/></svg></button>
-      <button class="ib" id="cclose" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button>
-    </header>
-    <div class="cseg"><button data-s="page" class="on">Trang đang xem</button><button data-s="doc">Cả tài liệu</button></div>
-    <div id="clist"></div>
-    <div class="cin"><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div>
-  </section>
-</div>
 <div class="toast hidden" id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -692,7 +622,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.clas
   window.addEventListener('pointercancel', end);
 })();
 
-const TINT = { spark: '#e0482b', key: '#8e8e93', share: '#0a84ff', sync: '#30b158', moon: '#5e5ce6', pen: '#ff9f0a', copy: '#32ade6', book: '#e0482b', reset: '#ff453a', trash: '#ff453a', save: '#64a8ff', rot: '#bf5af2' };
+const TINT = { share: '#0a84ff', sync: '#30b158', moon: '#5e5ce6', pen: '#ff9f0a', copy: '#32ade6', book: '#e0482b', reset: '#ff453a', trash: '#ff453a', save: '#64a8ff', rot: '#bf5af2' };
 // Bảng tác vụ kiểu iOS: nút nhanh dạng ô, danh sách nhóm bo tròn, mục nguy hiểm tách riêng
 function actionSheet(title, items, opt = {}) {
   showPanel(false, p => {
@@ -2104,305 +2034,6 @@ const Trans = (() => {
   }
   return { open, close, snapshot, get busy() { return busy; } };
 })();
-
-/* ================= Hỏi Claude =================
-   Gọi thẳng Claude API từ trình duyệt bằng API key của chính người dùng.
-   Key chỉ nằm trong localStorage của máy này, không đồng bộ, không có trong mã nguồn. */
-const Ask = (() => {
-  const KEY = 'pdfr:akey', MKEY = 'pdfr:amodel';
-  const MODELS = [
-    ['claude-opus-5-6', 'Opus 5.6', 'Thông minh nhất'],
-    ['claude-sonnet-5-6', 'Sonnet 5.6', 'Nhanh, rẻ hơn'],
-    ['claude-haiku-5-5', 'Haiku 5.5', 'Rất nhanh, rẻ nhất']
-  ];
-  const root = $('#chat'), sheet = root.querySelector('.csheet'), list = $('#clist'), input = $('#cinput'), sendB = $('#csend');
-  let sdk = null, client = null, clientKey = '', scope = 'page', stream = null, docFor = null;
-  const chats = new Map(); // id tài liệu -> { api: [...], ui: [{role, text}], docSent }
-  const apiKey = () => localStorage.getItem(KEY) || '';
-  const model = () => localStorage.getItem(MKEY) || MODELS[0][0];
-  const modelName = () => (MODELS.find(m => m[0] === model()) || MODELS[0])[1];
-
-  async function getClient() {
-    if (!sdk) sdk = await import('./claude-sdk.js');
-    if (!client || clientKey !== apiKey()) {
-      clientKey = apiKey();
-      client = new sdk.default({ apiKey: clientKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
-    }
-    return client;
-  }
-  function chatOf(rec) {
-    let c = chats.get(rec.id);
-    if (!c) {
-      let ui = [];
-      try { ui = JSON.parse(localStorage.getItem('pdfr:chat:' + rec.id) || '[]'); } catch {}
-      // lịch sử cũ chỉ còn chữ: dựng lại thành các lượt hỏi đáp
-      const api = [];
-      for (const m of ui) if (m.text && (m.role === 'user' || m.role === 'assistant') && !m.err) api.push({ role: m.role, content: m.text });
-      while (api.length && api[api.length - 1].role === 'user') api.pop();
-      c = { api, ui, docSent: false };
-      chats.set(rec.id, c);
-    }
-    return c;
-  }
-  const saveUI = (rec, c) => { try { localStorage.setItem('pdfr:chat:' + rec.id, JSON.stringify(c.ui.filter(m => !m.live).slice(-40))); } catch {} };
-
-  /* ----- vẽ tin nhắn (markdown gọn) ----- */
-  function md(src) {
-    const out = [];
-    const parts = String(src).split(/```[^\n]*\n?/);
-    parts.forEach((p, i) => {
-      if (i % 2) { out.push('<pre><code>' + esc(p.replace(/\n$/, '')) + '</code></pre>'); return; }
-      const lines = p.split('\n');
-      let para = [], lt = null;
-      const flush = () => { if (para.length) { out.push('<p>' + para.join('<br>') + '</p>'); para = []; } };
-      const close = () => { if (lt) { out.push(`</${lt}>`); lt = null; } };
-      for (const raw of lines) {
-        const l = inline(raw);
-        let m;
-        if (!raw.trim()) { flush(); close(); continue; }
-        if ((m = raw.match(/^\s*#{1,4}\s+(.*)/))) { flush(); close(); out.push('<h4>' + inline(m[1]) + '</h4>'); continue; }
-        if ((m = raw.match(/^\s*[-*•]\s+(.*)/))) { flush(); if (lt !== 'ul') { close(); out.push('<ul>'); lt = 'ul'; } out.push('<li>' + inline(m[1]) + '</li>'); continue; }
-        if ((m = raw.match(/^\s*\d+[.)]\s+(.*)/))) { flush(); if (lt !== 'ol') { close(); out.push('<ol>'); lt = 'ol'; } out.push('<li>' + inline(m[1]) + '</li>'); continue; }
-        close(); para.push(l);
-      }
-      flush(); close();
-    });
-    return out.join('');
-  }
-  function inline(s) {
-    return esc(s)
-      .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-      .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>')
-      .replace(/\b([Tt]rang|p\.)\s?(\d{1,4})\b/g, (all, w, n) => `<a class="pref" data-p="${n}">${w} ${n}</a>`);
-  }
-  function bubble(m) {
-    const d = document.createElement('div');
-    d.className = 'cm ' + (m.role === 'user' ? 'me' : 'bot') + (m.err ? ' err' : '');
-    if (m.role === 'user') {
-      d.innerHTML = (m.ctx ? `<small>${esc(m.ctx)}</small>` : '') + '<div class="bt"></div>';
-      d.querySelector('.bt').textContent = m.text;
-    } else d.innerHTML = m.text ? md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>';
-    return d;
-  }
-  function render() {
-    const rec = cur;
-    list.innerHTML = '';
-    if (!apiKey()) { list.appendChild(setupCard()); updateIn(); return; }
-    const c = rec && chatOf(rec);
-    if (!c || !c.ui.length) list.appendChild(welcome());
-    else for (const m of c.ui) list.appendChild(bubble(m));
-    list.scrollTop = list.scrollHeight;
-    updateIn();
-  }
-  function welcome() {
-    const w = document.createElement('div');
-    w.className = 'cwel';
-    w.innerHTML = `<div class="cav"><svg class="i"><use href="#i-spark"/></svg></div><b>Hỏi gì về tài liệu này cũng được</b>
-      <span>Claude xem ${scope === 'page' ? 'trang bạn đang đọc' : 'toàn bộ tài liệu'} để trả lời.</span><div class="chips"></div>`;
-    const ideas = scope === 'page'
-      ? ['Tóm tắt trang này', 'Giải thích những ý khó ở trang này', 'Dịch trang này sang tiếng Việt', 'Tạo 5 câu hỏi ôn tập từ trang này']
-      : ['Tóm tắt cả tài liệu', 'Tài liệu này gồm những phần nào?', 'Liệt kê các ý chính cần nhớ', 'Tạo đề ôn tập 10 câu'];
-    const box = w.querySelector('.chips');
-    for (const t of ideas) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = t; b.onclick = () => send(t); box.appendChild(b); }
-    return w;
-  }
-  function setupCard() {
-    const w = document.createElement('div');
-    w.className = 'cwel';
-    w.innerHTML = `<div class="cav stk"><svg class="i"><use href="#i-key"/></svg></div><b>Cần API key của Anthropic</b>
-      <span>App gọi Claude bằng API key của riêng bạn. Key chỉ lưu trên máy này, không đưa lên GitHub hay Google Drive.</span>
-      <ol class="steps"><li>Mở <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>, đăng nhập và nạp tiền (tính theo lượt dùng, tách riêng với gói Claude).</li><li>Bấm <b>Create Key</b>, sao chép key bắt đầu bằng <code>sk-ant-</code>.</li><li>Bấm nút dưới đây và dán key vào.</li></ol>
-      <button class="btn pri" id="ckeyBtn">Nhập API key</button>`;
-    w.querySelector('#ckeyBtn').onclick = setKey;
-    return w;
-  }
-  function updateIn() {
-    const has = !!apiKey();
-    input.disabled = !has;
-    sendB.classList.toggle('stop', !!stream);
-    sendB.innerHTML = `<svg class="i"><use href="#i-${stream ? 'stop' : 'send'}"/></svg>`;
-    sendB.disabled = !has || (!stream && !input.value.trim());
-    $('#cmodel').textContent = modelName() + (scope === 'doc' ? ' · cả tài liệu' : ' · trang ' + curPage);
-    root.querySelectorAll('.cseg button').forEach(b => b.classList.toggle('on', b.dataset.s === scope));
-  }
-
-  /* ----- ngữ cảnh gửi kèm ----- */
-  async function pageContext() {
-    const n = curPage, d = els[n - 1];
-    const pg = pageProxies[d._idx];
-    const vp1 = pg.getViewport({ scale: 1, rotation: pageRot(d._idx) });
-    const sc = Math.min(2.5, 1500 / Math.max(vp1.width, vp1.height));
-    const vp = pg.getViewport({ scale: sc, rotation: pageRot(d._idx) });
-    const c = document.createElement('canvas');
-    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-    const ctx = c.getContext('2d', { alpha: false });
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-    const img = c.toDataURL('image/jpeg', 0.85).split(',')[1];
-    c.width = c.height = 0;
-    let text = '';
-    try { text = (await pg.getTextContent()).items.map(i => i.str + (i.hasEOL ? '\n' : '')).join('').replace(/[ \t]+/g, ' ').trim(); } catch {}
-    const blocks = [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: img } }];
-    blocks.push({ type: 'text', text: `[Ảnh chụp trang ${n}/${els.length} mà người dùng đang xem.${text ? ' Chữ trích từ trang:]\n' + text.slice(0, 20000) : ' Trang này không có lớp chữ, hãy đọc từ ảnh.]'}` });
-    return { blocks, ctx: 'Trang ' + n };
-  }
-  async function docContext(rec) {
-    const blob = await Sync.blob(rec);
-    if (!blob) throw new Error('Chưa có file trên máy này.');
-    if (blob.size > 30e6) throw new Error('File lớn hơn 30 MB nên không gửi cả tài liệu được. Hãy hỏi theo từng trang.');
-    if ((rec.pages || 0) > 600) throw new Error('File quá 600 trang nên không gửi cả tài liệu được. Hãy hỏi theo từng trang.');
-    const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
-    return [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data }, title: rec.name, cache_control: { type: 'ephemeral' } }];
-  }
-
-  /* ----- gửi câu hỏi, nhận câu trả lời dần dần ----- */
-  async function send(q) {
-    q = (q || input.value).trim();
-    if (!q || stream || !cur || !apiKey()) return;
-    const rec = cur, c = chatOf(rec);
-    input.value = ''; grow();
-    if (list.querySelector('.cwel')) list.innerHTML = '';
-    const um = { role: 'user', text: q, ctx: scope === 'doc' ? 'Cả tài liệu' : 'Trang ' + curPage };
-    const am = { role: 'assistant', text: '', live: true };
-    c.ui.push(um, am);
-    list.appendChild(bubble(um));
-    const ab = bubble(am); list.appendChild(ab);
-    list.scrollTop = list.scrollHeight;
-    stream = { abort() { this.stopped = true; } }; updateIn();
-    let content;
-    try {
-      if (scope === 'doc') content = c.docSent ? [] : await docContext(rec);
-      else content = (await pageContext()).blocks;
-    } catch (e) { return fail(rec, c, am, ab, e.message || String(e)); }
-    if (stream.stopped) return fail(rec, c, am, ab, 'Đã dừng.');
-    content.push({ type: 'text', text: q });
-    const msgs = c.api.concat([{ role: 'user', content }]);
-    const system = `Bạn là trợ lý đọc tài liệu bên trong app "Đọc PDF" trên điện thoại. Người dùng đang đọc file "${rec.name}" (${els.length} trang).
-Trả lời bằng tiếng Việt, trừ khi người dùng hỏi bằng ngôn ngữ khác hoặc nhờ dịch. Viết ngắn gọn, dễ đọc trên màn hình nhỏ: đoạn ngắn, gạch đầu dòng khi cần, không dùng bảng.
-Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" để người dùng chạm vào là tới trang đó. Nếu tài liệu không có thông tin để trả lời, nói rõ như vậy thay vì đoán.`;
-    let text = '', raf = 0;
-    const paint = () => { raf = 0; ab.innerHTML = md(text) || ab.innerHTML; const nearEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 120; if (nearEnd) list.scrollTop = list.scrollHeight; };
-    try {
-      const cl = await getClient();
-      const s = cl.beta.messages.stream({
-        model: model(),
-        max_tokens: 16000,
-        system,
-        messages: msgs,
-        output_config: { effort: 'medium' },
-        cache_control: { type: 'ephemeral' }, // các câu hỏi sau dùng lại phần đã gửi, rẻ hơn
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default'
-      });
-      if (stream.stopped) s.abort();
-      stream = s; updateIn();
-      s.on('text', t => { text += t; if (!raf) raf = requestAnimationFrame(paint); });
-      const fin = await s.finalMessage();
-      if (raf) cancelAnimationFrame(raf);
-      if (fin.stop_reason === 'refusal') return fail(rec, c, am, ab, 'Claude từ chối trả lời câu này.' + (text ? '' : ''), text);
-      text = fin.content.filter(b => b.type === 'text').map(b => b.text).join('') || text;
-      if (fin.stop_reason === 'max_tokens') text += '\n\n_(Câu trả lời dài quá nên bị cắt.)_';
-      am.text = text; delete am.live;
-      ab.innerHTML = md(text);
-      list.scrollTop = list.scrollHeight;
-      // lưu nguyên lượt hỏi (kể cả ảnh/tài liệu) để lần sau dùng lại bộ nhớ đệm
-      if (scope === 'doc') c.docSent = true;
-      c.api.push({ role: 'user', content }, { role: 'assistant', content: fin.content });
-      saveUI(rec, c);
-    } catch (e) {
-      if (raf) cancelAnimationFrame(raf);
-      fail(rec, c, am, ab, errText(e), text);
-    } finally { stream = null; updateIn(); }
-  }
-  function errText(e) {
-    if (!sdk) return 'Không tải được bộ kết nối Claude. Hãy kiểm tra mạng.';
-    if (e instanceof sdk.APIUserAbortError) return 'Đã dừng.';
-    if (e instanceof sdk.AuthenticationError) return 'API key không đúng hoặc đã bị xoá. Vào ⋯ → Đổi API key.';
-    if (e instanceof sdk.PermissionDeniedError) return 'API key này không có quyền dùng model đã chọn.';
-    if (e instanceof sdk.RateLimitError) return 'Đang gửi quá nhanh hoặc tài khoản hết hạn mức. Thử lại sau ít phút.';
-    if (e instanceof sdk.BadRequestError) return /credit|balance/i.test(e.message) ? 'Tài khoản API hết tiền. Nạp thêm ở console.anthropic.com → Billing.' : 'Yêu cầu không hợp lệ: ' + (e.error && e.error.error && e.error.error.message || e.message);
-    if (e instanceof sdk.APIConnectionError) return 'Không kết nối được tới Claude. Kiểm tra mạng rồi thử lại.';
-    if (e instanceof sdk.APIError) return 'Claude đang bận hoặc gặp lỗi (' + (e.status || '?') + '). Thử lại sau.';
-    return String(e && e.message || e);
-  }
-  function fail(rec, c, am, ab, msg, partial = '') {
-    stream = null;
-    am.text = (partial ? partial + '\n\n' : '') + '⚠️ ' + msg; am.err = !partial; delete am.live;
-    ab.className = 'cm bot' + (partial ? '' : ' err');
-    ab.innerHTML = md(am.text);
-    // câu hỏi không có câu trả lời thì không đưa vào lịch sử gửi đi
-    if (partial) c.api.push({ role: 'user', content: um2text(c) }, { role: 'assistant', content: partial });
-    saveUI(rec, c); updateIn();
-  }
-  const um2text = c => { const u = c.ui[c.ui.length - 2]; return u ? u.text : ''; };
-
-  /* ----- cài đặt ----- */
-  async function setKey() {
-    const res = await askText({ title: apiKey() ? 'Đổi API key' : 'Nhập API key', value: '', placeholder: 'sk-ant-…', ok: 'Lưu', icon: 'key', hint: 'Key chỉ lưu trên máy này.' });
-    if (!res) return;
-    const v = res.value.trim();
-    if (!v) return;
-    if (!/^sk-ant-/.test(v)) { toast('API key phải bắt đầu bằng sk-ant-', 3000); return; }
-    localStorage.setItem(KEY, v); client = null;
-    toast('Đã lưu API key'); render();
-    setTimeout(() => input.focus(), 300);
-  }
-  function settings() {
-    const rec = cur;
-    actionSheet('Hỏi Claude', [
-      ...MODELS.map(([id, name, sub]) => ({ label: (model() === id ? '✓ ' : '') + name + ' · ' + sub, icon: 'spark', fn: () => { localStorage.setItem(MKEY, id); updateIn(); toast('Đã chọn ' + name); } })),
-      { label: apiKey() ? 'Đổi API key' : 'Nhập API key', icon: 'key', fn: setKey },
-      ...(rec ? [{ label: 'Xoá cuộc trò chuyện', icon: 'trash', danger: true, fn: () => { chats.delete(rec.id); localStorage.removeItem('pdfr:chat:' + rec.id); render(); } }] : []),
-      ...(apiKey() ? [{ label: 'Xoá API key khỏi máy này', icon: 'reset', danger: true, fn: () => { localStorage.removeItem(KEY); client = null; render(); } }] : [])
-    ]);
-  }
-
-  /* ----- mở / đóng ----- */
-  function open() {
-    if (!cur || !pdf) return;
-    if (docFor !== cur.id) { docFor = cur.id; scope = 'page'; }
-    root.classList.remove('hidden');
-    requestAnimationFrame(() => root.classList.add('show'));
-    render(); fit();
-  }
-  function close() {
-    root.classList.remove('show');
-    input.blur();
-    setTimeout(() => { if (!root.classList.contains('show')) root.classList.add('hidden'); }, 420);
-  }
-  const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; updateIn(); };
-  // bàn phím iPhone: đẩy bảng lên đúng phần màn hình còn thấy
-  function fit() {
-    const vv = window.visualViewport; if (!vv) return;
-    const kb = Math.max(0, innerHeight - vv.height - vv.offsetTop);
-    sheet.style.bottom = kb + 'px';
-    sheet.style.maxHeight = (vv.height - 12) + 'px';
-    root.classList.toggle('kb', kb > 80);
-  }
-  if (window.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
-  input.addEventListener('input', grow);
-  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); send(); } });
-  input.addEventListener('focus', () => setTimeout(() => { fit(); list.scrollTop = list.scrollHeight; }, 350));
-  sendB.onclick = () => { if (stream) stream.abort(); else send(); };
-  $('#cclose').onclick = close;
-  $('#cmore').onclick = settings;
-  root.querySelector('.cback').onclick = close;
-  root.querySelectorAll('.cseg button').forEach(b => b.onclick = () => {
-    if (scope === b.dataset.s) return;
-    scope = b.dataset.s;
-    if (scope === 'doc' && cur && (cur.pages || 0) > 60) toast(`Gửi cả ${cur.pages} trang sẽ tốn nhiều hơn ở câu hỏi đầu; các câu sau dùng lại nên rẻ hơn.`, 4000);
-    const c = cur && chatOf(cur);
-    if (!c || !c.ui.length) render(); else updateIn();
-  });
-  list.addEventListener('click', e => {
-    const a = e.target.closest('.pref'); if (!a) return;
-    const n = +a.dataset.p;
-    if (n >= 1 && n <= els.length) { close(); setTimeout(() => goTo(n), 250); }
-  });
-  return { open, close };
-})();
-$('#askBtn').onclick = () => Ask.open();
 $('#syncBtn').onclick = () => Sync.syncNow();
 setTool('hand');
 loadLibrary().then(() => Sync.init());
