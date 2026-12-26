@@ -422,6 +422,17 @@ body.in-reader{background:var(--rbg)}
 #edgeBack svg{width:22px;height:22px;stroke-width:2.6}
 #edgeBack.go{background:var(--acc)}
 #reader.swiping{transition:none}
+
+/* tuyết rơi ở thư viện */
+#snow{position:fixed;inset:0;z-index:1;pointer-events:none;width:100%;height:100%;opacity:0;transition:opacity .6s}
+body.snowing #snow{opacity:1}
+body.in-reader #snow{opacity:0;transition:opacity .2s}
+#snowBtn{position:relative}
+body.snowing #snowBtn{background:rgba(160,195,255,.28);color:#dbe8ff;box-shadow:inset 0 0 0 1px rgba(190,215,255,.45),inset 0 1px 0 rgba(255,255,255,.3)}
+body.snowing .cont,body.snowing .search{position:relative;overflow:visible}
+body.snowing .cont::before,body.snowing .search::before{content:"";position:absolute;left:12px;right:12px;top:-5px;height:11px;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 14' preserveAspectRatio='none'%3E%3Cpath d='M0 14V9C6 5 14 4 22 6s14 -2 24 -2 16 4 26 3 14 -4 26 -4 18 4 28 4 12 -3 22 -3 16 3 24 3 12 -2 18 -1 8 2 10 3V14z' fill='white'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;filter:drop-shadow(0 1px 1.2px rgba(110,140,190,.5));animation:snowIn .8s ease both}
+body.snowing .search::before{top:-5px;height:9px;left:8px;right:8px}
+@keyframes snowIn{from{opacity:0;transform:scaleY(.2);transform-origin:bottom}}
 </style>
 </head>
 <body>
@@ -451,6 +462,7 @@ body.in-reader{background:var(--rbg)}
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2zM22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8M7 21v-7h10v7"/></symbol>
+  <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M3 10.3l3.4-.9-.9-3.4M21 13.7l-3.4.9.9 3.4M5.5 18l.9-3.4L3 13.7M18.5 6l-.9 3.4 3.4.9"/></symbol>
   <symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/></symbol>
   <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
 </svg>
@@ -462,6 +474,7 @@ body.in-reader{background:var(--rbg)}
       <div class="topline">
         <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><radialGradient id="lg-g" cx=".7" cy=".7" r=".8"><stop offset="0" stop-color="#ff5ad1"/><stop offset=".4" stop-color="#5b2bd6"/><stop offset="1" stop-color="#0a0730"/></radialGradient><linearGradient id="lg-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9d2c8"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#bdb3a6"/></linearGradient></defs><rect width="64" height="64" fill="url(#lg-g)"/><g fill="#fff"><circle cx="44" cy="40" r=".9"/><circle cx="52" cy="30" r=".6"/><circle cx="38" cy="54" r=".7"/><circle cx="56" cy="50" r="1.1"/><circle cx="48" cy="56" r=".5"/><path d="M50 44l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/></g><path d="M0 0h64v22C50 26 34 34 24 64H0z" fill="#f6efe6"/><g stroke="#dccfbf" stroke-width="2" stroke-linecap="round"><path d="M8 12h30M8 18h26M8 24h18"/></g><path d="M64 22C50 26 34 34 24 64c10-8 18-16 22-26 3-8 10-14 18-16z" fill="url(#lg-c)"/></svg></span><span class="bname">PDF</span></div>
         <div class="acts">
+          <button class="hbtn" id="snowBtn" aria-label="Tuyết rơi"><svg class="i"><use href="#i-snow"/></svg></button>
           <button class="hbtn" id="syncBtn" aria-label="Đồng bộ Google Drive"><svg class="i"><use href="#i-sync"/></svg></button>
           <button class="hbtn add" id="addBtn" aria-label="Thêm PDF"><svg class="i"><use href="#i-plus"/></svg><span>Thêm PDF</span></button>
         </div>
@@ -1773,6 +1786,36 @@ function toggleNight() {
   localStorage.setItem('pdfr:night', on ? '1' : '');
 }
 if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
+
+// Tuyết rơi ở thư viện (bật/tắt bằng nút ❄)
+(() => {
+  const cv = document.createElement('canvas'); cv.id = 'snow'; document.body.appendChild(cv);
+  const ctx = cv.getContext('2d'), btn = $('#snowBtn');
+  let on = localStorage.getItem('pdfr:snow') !== '0', flakes = [], raf = 0, last = 0, W = 0, H = 0, dpr = 1;
+  const size = () => { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  const make = (top) => ({ x: Math.random() * W, y: top ? -10 - Math.random() * 40 : Math.random() * H, r: .8 + Math.random() * 1.7, vy: 14 + Math.random() * 26, sw: Math.random() * Math.PI * 2, ss: .4 + Math.random() * .9, a: .55 + Math.random() * .45 });
+  const fill = () => { const n = Math.round(Math.min(90, W * H / 6500)); flakes = Array.from({ length: n }, () => make(false)); };
+  const frame = t => {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(.05, (t - (last || t)) / 1000); last = t;
+    if (document.body.classList.contains('in-reader')) return;
+    ctx.clearRect(0, 0, W, H);
+    for (const f of flakes) {
+      f.y += f.vy * dt; f.sw += f.ss * dt; f.x += Math.sin(f.sw) * 10 * dt;
+      if (f.y > H + 6) Object.assign(f, make(true));
+      ctx.globalAlpha = f.a; ctx.fillStyle = '#b4cbf3';
+      ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * 1.25, Math.sin(f.sw) * .5, 0, Math.PI * 2); ctx.fill();
+    }
+  };
+  const start = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
+  const stop = () => { cancelAnimationFrame(raf); raf = 0; ctx.clearRect(0, 0, W, H); };
+  const apply = () => { document.body.classList.toggle('snowing', on); btn.setAttribute('aria-pressed', on); if (on && !document.hidden) start(); else stop(); };
+  size(); fill();
+  addEventListener('resize', () => { size(); fill(); });
+  document.addEventListener('visibilitychange', apply);
+  btn.onclick = () => { on = !on; localStorage.setItem('pdfr:snow', on ? '1' : '0'); apply(); toast(on ? 'Đã bật tuyết rơi' : 'Đã tắt tuyết rơi', 1200); };
+  apply();
+})();
 
 // Vuốt từ mép trái sang phải khi đang đọc để quay về thư viện
 (() => {
