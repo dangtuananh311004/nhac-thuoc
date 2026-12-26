@@ -72,6 +72,23 @@ svg.i{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 .search{flex:1 1 220px;max-width:340px;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 12px}
 .search svg{width:18px;height:18px;color:var(--mut)}
 .search input{flex:1;border:0;background:none;padding:10px 0;outline:none;font-size:16px;-webkit-user-select:text;user-select:text}
+.fbar{display:flex;gap:8px;overflow-x:auto;margin:-4px 0 20px;padding:2px 1px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.fbar::-webkit-scrollbar{display:none}
+.fchip{flex:none;height:38px;padding:0 14px 0 11px;border-radius:99px;display:flex;align-items:center;gap:7px;font-size:14.5px;font-weight:600;color:var(--ink);background:var(--card);box-shadow:inset 0 0 0 1px var(--line),0 1px 2px rgba(0,0,0,.05);transition:background .2s,color .2s,transform .3s var(--spring);white-space:nowrap}
+.fchip svg{width:17px;height:17px;color:#0a84ff}
+.fchip small{font-size:12.5px;font-weight:500;opacity:.55;font-variant-numeric:tabular-nums}
+.fchip.on{background:var(--ink);color:var(--bg);box-shadow:none}.fchip.on svg{color:inherit}
+.fchip.add{color:var(--mut);background:transparent;box-shadow:inset 0 0 0 1.5px var(--line)}.fchip.add svg{color:var(--mut)}
+.fchip:active{transform:scale(.95)}
+.fchip .dots{width:18px;height:18px;margin-right:-4px;opacity:.7}
+.cmeta .fl{display:flex;align-items:center;gap:3px;color:var(--mut)}.cmeta .fl svg{width:12px;height:12px;color:#0a84ff}
+#vhud{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 74px);z-index:70;max-width:min(88vw,440px);display:flex;align-items:center;gap:10px;padding:10px 16px 10px 13px;border-radius:99px;font-size:15px;font-weight:600;color:var(--ink);background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border:1px solid var(--glass-b);box-shadow:var(--glass-sh);opacity:0;transform:translate(-50%,-12px) scale(.92);pointer-events:none;transition:opacity .25s,transform .45s var(--spring)}
+#vhud.show{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}
+#vhud span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#vhud i{flex:none;width:11px;height:11px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 0 rgba(255,59,48,.5)}
+#vhud.on i{animation:vpulse 1.2s ease-out infinite}#vhud.ok i{background:#30b158}
+@keyframes vpulse{to{box-shadow:0 0 0 10px rgba(255,59,48,0)}}
+#voiceBtn.on,#voiceLib.on{color:#fff;background:#ff3b30}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:26px 18px}
 @media (max-width:420px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px}}
 .card{position:relative;display:flex;flex-direction:column;gap:10px}
@@ -322,7 +339,7 @@ body.hidebars #bottom{transform:translateY(calc(100% + 30px));opacity:0}
 @keyframes tick{from{transform:translateY(7px);opacity:.2}}
 .zl{min-width:58px;height:40px;border-radius:99px;font-weight:600;font-size:14.5px;font-variant-numeric:tabular-nums;color:var(--ink);position:relative;overflow:hidden}
 .zl.pressing{background:rgba(127,120,110,.2)}
-#zhud{position:absolute;left:50%;top:45%;z-index:4;pointer-events:none;padding:12px 22px;border-radius:22px;font-size:26px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border:1px solid var(--glass-b);box-shadow:var(--glass-sh);opacity:0;transform:translate(-50%,-50%) scale(.7);transition:opacity .25s,transform .45s var(--spring)}
+#zhud{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 84px);z-index:4;pointer-events:none;padding:5px 12px;border-radius:99px;font-size:13.5px;font-weight:700;letter-spacing:0;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border:1px solid var(--glass-b);box-shadow:var(--glass-sh);opacity:0;transform:translate(-50%,-50%) scale(.7);transition:opacity .25s,transform .45s var(--spring)}
 #zhud.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
 /* chuyển cảnh mở/đóng */
 #home{transition:transform .55s cubic-bezier(.22,.88,.26,1);transform-origin:50% 45%}
@@ -371,6 +388,9 @@ body.in-reader{background:var(--rbg)}
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></symbol>
+  <symbol id="i-folderplus" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/><path d="M12 11v6M9 14h6"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="i-zin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M21 21l-5-5"/></symbol>
@@ -401,6 +421,7 @@ body.in-reader{background:var(--rbg)}
       <div class="topline">
         <div class="brand"><span class="logo">PDF</span><span>Đọc PDF</span></div>
         <div class="acts">
+          <button class="hbtn" id="voiceLib" aria-label="Ra lệnh bằng giọng nói"><svg class="i"><use href="#i-mic"/></svg></button>
           <button class="hbtn" id="syncBtn" aria-label="Đồng bộ Google Drive"><svg class="i"><use href="#i-sync"/></svg></button>
           <button class="hbtn add" id="addBtn" aria-label="Thêm PDF"><svg class="i"><use href="#i-plus"/></svg><span>Thêm PDF</span></button>
         </div>
@@ -413,6 +434,7 @@ body.in-reader{background:var(--rbg)}
   <main class="hwrap lib">
     <div class="lhd2"><h2 id="secTitle">Tất cả tài liệu</h2>
       <label class="search" id="searchBox"><svg class="i"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Tìm tài liệu" autocomplete="off"></label></div>
+    <div class="fbar" id="fbar"></div>
     <div class="grid" id="grid"></div>
     <div class="empty hidden" id="empty">
       <div class="stack"><span></span><span></span><span>PDF</span></div>
@@ -425,6 +447,7 @@ body.in-reader{background:var(--rbg)}
 </section>
 
 <!-- ===== Trình đọc ===== -->
+<div id="vhud" role="status" aria-live="polite"><i></i><span>Đang nghe…</span></div>
 <div id="scrim"></div>
 <section id="reader" class="hidden">
   <div id="viewer"><div id="pages"></div></div>
@@ -434,6 +457,7 @@ body.in-reader{background:var(--rbg)}
   <div class="bar" id="top">
     <button class="ib" id="backBtn" aria-label="Về thư viện"><svg class="i"><use href="#i-back"/></svg></button>
     <div id="title"></div>
+    <button class="ib" id="voiceBtn" aria-label="Ra lệnh bằng giọng nói"><svg class="i"><use href="#i-mic"/></svg></button>
     <button class="editbtn" id="editBtn"><svg class="i"><use href="#i-pen"/></svg><span>Sửa</span></button>
     <button class="ib" id="menuBtn" aria-label="Thêm"><svg class="i"><use href="#i-more"/></svg></button>
   </div>
@@ -622,7 +646,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.clas
   window.addEventListener('pointercancel', end);
 })();
 
-const TINT = { share: '#0a84ff', sync: '#30b158', moon: '#5e5ce6', pen: '#ff9f0a', copy: '#32ade6', book: '#e0482b', reset: '#ff453a', trash: '#ff453a', save: '#64a8ff', rot: '#bf5af2' };
+const TINT = { folder: '#0a84ff', folderplus: '#0a84ff', mic: '#ff375f', share: '#0a84ff', sync: '#30b158', moon: '#5e5ce6', pen: '#ff9f0a', copy: '#32ade6', book: '#e0482b', reset: '#ff453a', trash: '#ff453a', save: '#64a8ff', rot: '#bf5af2' };
 // Bảng tác vụ kiểu iOS: nút nhanh dạng ô, danh sách nhóm bo tròn, mục nguy hiểm tách riêng
 function actionSheet(title, items, opt = {}) {
   showPanel(false, p => {
@@ -632,6 +656,7 @@ function actionSheet(title, items, opt = {}) {
         <button class="xbtn" aria-label="Đóng">${icon('plus')}</button></div>`;
     p.querySelector('.sht b').textContent = title || '';
     if (opt.sub) p.querySelector('.sht small').textContent = opt.sub;
+    if (opt.wrap) p.querySelector('.sht small').style.cssText = 'white-space:normal;line-height:1.4';
     p.querySelector('.xbtn').onclick = () => hidePanel();
     const run = it => () => { hidePanel(); if (it.now) it.fn(); else setTimeout(it.fn, 180); }; // it.now: chạy ngay để iPhone cho mở bảng chia sẻ
     const quick = items.filter(i => i.quick), list = items.filter(i => !i.quick && !i.danger), danger = items.filter(i => i.danger);
@@ -769,13 +794,90 @@ function progressOf(r) {
   const total = r.edits && r.edits.order ? r.edits.order.length : r.pages;
   return { page: m.page || 0, total: total || 0, pct: m.page && total ? Math.max(1, Math.round((m.page / total) * 100)) : 0 };
 }
+/* ================= Thư mục ================= */
+const Folders = (() => {
+  const K = 'pdfr:folders';
+  let list = [], sel = '';
+  try { list = JSON.parse(localStorage.getItem(K)) || []; } catch {}
+  try { sel = localStorage.getItem('pdfr:fsel') || ''; } catch {}
+  if (!list.some(f => f.id === sel)) sel = '';
+  const save = () => { try { localStorage.setItem(K, JSON.stringify(list)); } catch {} };
+  const setSel = id => { sel = id || ''; try { localStorage.setItem('pdfr:fsel', sel); } catch {} renderLibrary(); };
+  const byId = id => list.find(f => f.id === id);
+  const find = n => { const q = norm(String(n || '').trim()); if (!q) return null; return list.find(f => norm(f.name) === q) || list.find(f => norm(f.name).includes(q) || q.includes(norm(f.name))); };
+  const count = id => library.filter(r => r.folder === id).length;
+  // tạo thư mục theo tên nếu chưa có (dùng khi đồng bộ từ Drive)
+  function ensure(name) {
+    name = String(name).trim().slice(0, 60);
+    let f = list.find(x => norm(x.name) === norm(name));
+    if (!f) { f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name }; list.push(f); save(); }
+    return f;
+  }
+  async function create(name) {
+    if (name == null) {
+      const r = await askText({ title: 'Thư mục mới', placeholder: 'Ví dụ: Tiếng Anh, Toán, Công việc', ok: 'Tạo', icon: 'folderplus' });
+      if (!r || !r.value || !r.value.trim()) return null;
+      name = r.value;
+    }
+    const f = ensure(name); renderLibrary(); return f;
+  }
+  const resync = async fid => { for (const r of library) if (r.folder === fid) { touch(r); await persist(r).catch(() => {}); } };
+  async function rename(f, name) {
+    if (name == null) { const r = await askText({ title: 'Đổi tên thư mục', value: f.name, ok: 'Lưu', icon: 'folder' }); if (!r || !r.value || !r.value.trim()) return; name = r.value; }
+    f.name = String(name).trim().slice(0, 60); save(); renderLibrary(); resync(f.id);
+  }
+  async function remove(f) {
+    if (!(await confirmBox(`Xoá thư mục "${f.name}"?`, 'Các file trong thư mục vẫn còn trong thư viện, chỉ không còn thuộc thư mục này nữa.', 'Xoá'))) return;
+    list = list.filter(x => x !== f);
+    for (const r of library) if (r.folder === f.id) { delete r.folder; touch(r); await persist(r).catch(() => {}); }
+    if (sel === f.id) sel = '';
+    save(); renderLibrary();
+  }
+  async function move(r, fid, quiet) {
+    if (fid) r.folder = fid; else delete r.folder;
+    touch(r); await persist(r).catch(() => {});
+    renderLibrary();
+    const f = byId(fid); if (!quiet) toast(f ? `Đã chuyển vào “${f.name}”` : 'Đã bỏ khỏi thư mục', 1600);
+  }
+  function menu(f) {
+    actionSheet(f.name, [
+      { label: 'Đổi tên', icon: 'pen', chev: true, fn: () => rename(f) },
+      { label: 'Xoá thư mục', sub: 'File bên trong vẫn được giữ lại', icon: 'trash', danger: true, fn: () => remove(f) },
+    ], { sub: count(f.id) + ' tài liệu' });
+  }
+  function pick(r) {
+    actionSheet('Chuyển vào thư mục', [
+      ...list.map(f => ({ label: (r.folder === f.id ? '✓ ' : '') + f.name, sub: count(f.id) + ' tài liệu', icon: 'folder', fn: () => move(r, f.id) })),
+      { label: 'Thư mục mới…', icon: 'folderplus', fn: async () => { const f = await create(); if (f) move(r, f.id); } },
+      ...(r.folder ? [{ label: 'Bỏ khỏi thư mục', icon: 'reset', danger: true, fn: () => move(r, '') }] : []),
+    ], { thumb: r.thumb, sub: r.name });
+  }
+  function bar() {
+    const el = $('#fbar'); el.innerHTML = '';
+    el.classList.toggle('hidden', !library.length && !list.length);
+    const chip = (label, n, on, ic, fn, cls = '') => {
+      const b = document.createElement('button'); b.className = 'fchip' + (on ? ' on' : '') + cls;
+      b.innerHTML = (ic ? icon(ic) : '') + '<span></span>' + (n != null ? '<small></small>' : '') + (on && ic === 'folder' ? '<svg class="i dots"><use href="#i-more"/></svg>' : '');
+      b.querySelector('span').textContent = label; if (n != null) b.querySelector('small').textContent = n;
+      b.onclick = fn; el.appendChild(b); return b;
+    };
+    chip('Tất cả', library.length, !sel, '', () => setSel(''));
+    for (const f of list) chip(f.name, count(f.id), sel === f.id, 'folder', () => sel === f.id ? menu(f) : setSel(f.id));
+    chip('Thư mục', null, false, 'folderplus', async () => { const f = await create(); if (f) setSel(f.id); }, ' add');
+  }
+  return { get list() { return list; }, get sel() { return sel; }, byId, find, count, ensure, setSel, create, rename, remove, move, menu, pick, bar };
+})();
+
 function renderLibrary() {
   const q = norm($('#q').value.trim());
-  const list = library.filter(r => !q || norm(r.name).includes(q));
+  const fsel = Folders.sel, fcur = Folders.byId(fsel);
+  const list = library.filter(r => (!fsel || r.folder === fsel) && (!q || norm(r.name).includes(q)));
+  Folders.bar();
+  $('#secTitle').textContent = fcur ? fcur.name : 'Tất cả tài liệu';
   const grid = $('#grid');
   grid.innerHTML = '';
   $('#empty').classList.toggle('hidden', library.length > 0);
-  $('.lhd2').classList.toggle('hidden', library.length === 0);
+  $('.lhd2').classList.toggle('hidden', library.length === 0 && !Folders.list.length);
   $('#searchBox').classList.toggle('hidden', library.length < 4);
   $('#count').textContent = library.length ? `${library.length} tài liệu` : '';
   // Đọc tiếp: tài liệu mở gần nhất
@@ -802,7 +904,7 @@ function renderLibrary() {
       <button class="thumb" aria-label="Mở">${r.thumb ? `<img src="${r.thumb}" alt="" loading="lazy" decoding="async">` : '<span class="ph">PDF</span>'}
         ${hasEdits(r) ? `<span class="badge" title="Đã chỉnh sửa">${icon('pen')}</span>` : ''}
         ${p.pct ? `<span class="prog"><i style="width:${p.pct}%"></i></span>` : ''}</button>
-      <div class="cmeta"><div class="t"><b>${esc(r.name)}</b><small>${p.page ? `${p.pct}% · trang ${p.page}/${p.total}` : (p.total ? p.total + ' trang' : 'Chưa mở')}</small></div>
+      <div class="cmeta"><div class="t"><b>${esc(r.name)}</b><small>${p.page ? `${p.pct}% · trang ${p.page}/${p.total}` : (p.total ? p.total + ' trang' : 'Chưa mở')}</small>${!fsel && Folders.byId(r.folder) ? `<small class="fl">${icon('folder')}${esc(Folders.byId(r.folder).name)}</small>` : ''}</div>
       <button class="more" aria-label="Tuỳ chọn">${icon('more')}</button></div>`;
     el.querySelector('.thumb').onclick = e => openReader(r, e.currentTarget);
     el.querySelector('.more').onclick = () => fileMenu(r);
@@ -810,7 +912,7 @@ function renderLibrary() {
     el.dataset.id = r.id;
     grid.appendChild(el);
   });
-  if (library.length && !list.length) grid.innerHTML = `<p style="color:var(--mut);grid-column:1/-1">Không tìm thấy tài liệu nào.</p>`;
+  if (library.length && !list.length) grid.innerHTML = `<p style="color:var(--mut);grid-column:1/-1">${fcur && !q ? 'Thư mục này chưa có tài liệu. Bấm ⋯ ở một tài liệu và chọn “Chuyển vào thư mục”, hoặc thêm PDF mới khi đang mở thư mục này.' : 'Không tìm thấy tài liệu nào.'}</p>`;
 }
 $('#q').addEventListener('input', renderLibrary);
 
@@ -821,6 +923,7 @@ function fileMenu(r) {
     { label: 'Chia sẻ', icon: 'share', quick: true, fn: () => exportFile(r) },
     { label: 'Bản sao', icon: 'copy', quick: true, fn: () => duplicateFile(r) },
     { label: 'Đổi tên', icon: 'pen', chev: true, fn: () => renameFile(r) },
+    { label: 'Chuyển vào thư mục', sub: Folders.byId(r.folder) ? 'Đang ở: ' + Folders.byId(r.folder).name : 'Chưa thuộc thư mục nào', icon: 'folder', chev: true, fn: () => Folders.pick(r) },
     { label: 'Lưu vào Tệp hoặc gửi đi', sub: 'Xuất file PDF kèm các chỉnh sửa', icon: 'save', chev: true, fn: () => exportFile(r) },
     { label: 'Xoá khỏi thư viện', icon: 'trash', danger: true, fn: () => deleteFile(r) },
   ], { thumb: r.thumb, sub: [p.total ? p.total + ' trang' : '', p.page ? 'đang ở trang ' + p.page : '', hasEdits(r) ? 'đã chỉnh sửa' : ''].filter(Boolean).join(' · ') });
@@ -876,6 +979,7 @@ async function makeThumb(doc, rec) {
 
 async function addBytes(name, buf, edits) {
   const rec = { id: newId(), name, size: buf.byteLength, added: Date.now(), opened: Date.now(), pages: 0, thumb: null, edits: edits || newEdits() };
+  if (Folders.sel) rec.folder = Folders.sel;
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
   try {
     rec.pages = doc.numPages;
@@ -1255,7 +1359,7 @@ function showZoom() {
   const h = $('#zhud');
   h.textContent = Math.round(zoom * 100) + '%';
   if (!h.classList.contains('show')) h.classList.add('show');
-  else if (h.animate) h.animate([{ transform: 'translate(-50%,-50%) scale(1.08)' }, { transform: 'translate(-50%,-50%) scale(1)' }], { duration: 260, easing: 'ease-out' });
+  else if (h.animate) h.animate([{ transform: 'translate(-50%,-50%) scale(1.04)' }, { transform: 'translate(-50%,-50%) scale(1)' }], { duration: 260, easing: 'ease-out' });
   clearTimeout(zhT); zhT = setTimeout(() => h.classList.remove('show'), 900);
 }
 // chạm giới hạn: rung nhẹ
@@ -1727,7 +1831,7 @@ const Sync = (() => {
   function body(rec) {
     const m = getMeta(rec.id);
     return { id: rec.id, name: rec.name, size: rec.size || 0, added: rec.added || 0, opened: rec.opened || 0, pages: rec.pages || 0,
-      edits: rec.edits || newEdits(), page: m.page || 0, zoom: m.zoom || 1, t: rec.t || Date.now(), pdf: rec.gPdf || null };
+      edits: rec.edits || newEdits(), page: m.page || 0, zoom: m.zoom || 1, t: rec.t || Date.now(), pdf: rec.gPdf || null, folder: (Folders.byId(rec.folder) || {}).name || '' };
   }
   const queue = (id, fn) => { const p = (chains.get(id) || Promise.resolve()).then(fn, fn); chains.set(id, p.catch(() => {})); return p; };
   const cleanName = n => n.replace(/[\\/]/g, '_');
@@ -1799,10 +1903,12 @@ const Sync = (() => {
     if (!rec) {
       if (!r.pdf) return;
       rec = { id: r.id, name: r.name, size: r.size, added: r.added, opened: r.opened, pages: r.pages, thumb: null, edits, t: r.t, gPdf: r.pdf, gMeta: metaId, gName: r.name, synced: true };
+      if (r.folder) rec.folder = Folders.ensure(r.folder).id;
       library.push(rec);
     } else if ((r.t || 0) > (rec.t || 0)) {
       const was = JSON.stringify(rec.edits), structural = JSON.stringify([rec.edits.order, rec.edits.rot]) !== JSON.stringify([edits.order, edits.rot]);
       Object.assign(rec, { name: r.name, gName: r.name, opened: r.opened, pages: r.pages || rec.pages, edits, t: r.t, gPdf: r.pdf || rec.gPdf, gMeta: metaId, synced: true });
+      if ('folder' in r) { if (r.folder) rec.folder = Folders.ensure(r.folder).id; else delete rec.folder; }
       if (was !== JSON.stringify(edits)) {
         rec.thumb = null;
         if (cur === rec && pdf) { undoStack = []; clearAnnCanvases(); if (structural) { const n = curPage; buildPages(); goTo(Math.min(n, els.length), false); } else redrawAnns(); updateUI(); }
@@ -2033,6 +2139,118 @@ const Trans = (() => {
     }, DUR + 20);
   }
   return { open, close, snapshot, get busy() { return busy; } };
+})();
+/* ================= Điều khiển bằng giọng nói ================= */
+const Voice = (() => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const hud = $('#vhud'), txt = hud.querySelector('span');
+  let rec = null, heard = '', alts = [], hideT;
+  const btns = () => [$('#voiceBtn'), $('#voiceLib')];
+  const setOn = on => { btns().forEach(b => b && b.classList.toggle('on', on)); hud.classList.toggle('on', on); };
+  function show(t, ok) { clearTimeout(hideT); txt.textContent = t; hud.classList.toggle('ok', !!ok); hud.classList.add('show'); }
+  function hide(ms = 0) { clearTimeout(hideT); hideT = setTimeout(() => hud.classList.remove('show'), ms); }
+  hud.onclick = () => { if (rec) rec.stop(); else hide(); };
+
+  const inReader = () => !!(cur && pdf && !$('#reader').classList.contains('hidden'));
+  const findDoc = n => { const q = norm(String(n || '').trim()); if (!q) return null; return library.find(r => norm(r.name) === q) || library.find(r => norm(r.name).includes(q)) || library.find(r => q.includes(norm(r.name))); };
+  const goLibrary = () => { if (inReader()) $('#backBtn').click(); };
+  function openDoc(r) { if (inReader()) { if (cur === r) return; $('#backBtn').click(); setTimeout(() => openReader(r), 1000); } else openReader(r); }
+  const needDoc = () => { if (!inReader()) throw new Error('Hãy mở một tài liệu trước đã.'); };
+  // Giữ nguyên chữ người dùng nói (có dấu) cho tên thư mục
+  const tail = (orig, normTail) => { const w = orig.trim().replace(/[.!?]+$/, '').split(/\s+/); return w.slice(-normTail.split(' ').length).join(' '); };
+
+  function command(said) {
+    const t = norm(said).replace(/[.!?,]/g, ' ').replace(/\s+/g, ' ').trim()
+      .replace(/^(hay|vui long|lam on|xin|cho toi|giup toi)\s+/, '').replace(/\s+(di|nhe|nha|giup toi|voi)$/, '');
+    let m;
+    const num = { mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10 };
+    if ((m = t.match(/^(?:(?:mo|toi|den|sang|chuyen|nhay|lat|qua|ve)(?: toi| den| sang| ve)? )?trang(?: so)? (\d{1,4}|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi)$/))) {
+      needDoc(); const n = +m[1] || num[m[1]]; if (n < 1 || n > els.length) throw new Error(`Tài liệu chỉ có ${els.length} trang.`); goTo(n); return `Trang ${n}`;
+    }
+    if (/^(trang sau|tiep|tiep theo|sang trang|lat trang|trang tiep(?: theo)?|qua trang|xuong|ke tiep)$/.test(t)) { needDoc(); goTo(Math.min(els.length, curPage + 1)); return `Trang ${Math.min(els.length, curPage + 1)}`; }
+    if (/^(trang truoc|lui lai|lui|quay lai|len|trang truoc do)$/.test(t)) { needDoc(); goTo(Math.max(1, curPage - 1)); return `Trang ${Math.max(1, curPage - 1)}`; }
+    if (/^(ve |toi |len )?(trang dau|dau trang|trang dau tien)$/.test(t)) { needDoc(); goTo(1); return 'Trang đầu'; }
+    if (/^(toi |den |xuong )?(trang cuoi|cuoi trang|trang cuoi cung)$/.test(t)) { needDoc(); goTo(els.length); return 'Trang cuối'; }
+    if (/^(phong to|zoom to|to len|phong to len|zoom in|to hon|lon hon)( them| nua)?$/.test(t)) { needDoc(); $('#zoomIn').click(); return 'Phóng to ' + Math.round(zoom * 100) + '%'; }
+    if (/^(thu nho|nho lai|zoom nho|zoom out|thu nho lai|nho hon)( them| nua)?$/.test(t)) { needDoc(); $('#zoomOut').click(); return 'Thu nhỏ ' + Math.round(zoom * 100) + '%'; }
+    if (/^(vua khung|vua man hinh|100 ?%?|zoom 100|kich thuoc goc|binh thuong)$/.test(t)) { needDoc(); setZoom(1); return 'Vừa khung'; }
+    if (/^(bat |mo )?(che do )?(ban dem|nen toi|giao dien toi)$/.test(t)) { if (!document.body.classList.contains('night')) toggleNight(); return 'Đã bật chế độ ban đêm'; }
+    if (/^(tat (che do )?(ban dem|nen toi)|(che do )?ban ngay|nen sang|giao dien sang)$/.test(t)) { if (document.body.classList.contains('night')) toggleNight(); return 'Đã tắt chế độ ban đêm'; }
+    if (/^(ve |quay ve |mo |toi )?thu vien$|^(dong|thoat)( tai lieu| file| sach)?$/.test(t)) { goLibrary(); return 'Về thư viện'; }
+    if (/^(sua|che do sua|bat dau sua|ghi chu)$/.test(t)) { needDoc(); if (!editMode) setEdit(true); return 'Chế độ sửa'; }
+    if (/^(xong|xong roi|tat che do sua|ket thuc sua)$/.test(t)) { if (editMode) setEdit(false); return 'Đã xong'; }
+    if ((m = t.match(/^tao (?:thu muc|folder)(?: moi)?(?: (?:ten|ten la|la|goi la))? (.+)$/))) { const f = Folders.ensure(tail(said, m[1])); renderLibrary(); return `Đã tạo thư mục “${f.name}”`; }
+    if ((m = t.match(/^(?:chuyen|dua|cho|bo|them)(?: (?:file|tai lieu|sach) nay| no| vao)?(?: vao)? (?:thu muc|folder) (.+)$/))) {
+      needDoc(); const f = Folders.find(m[1]) || Folders.ensure(tail(said, m[1])); Folders.move(cur, f.id, true); return `Đã chuyển vào “${f.name}”`;
+    }
+    if ((m = t.match(/^(?:mo |xem |hien |vao )(?:thu muc|folder) (.+)$/))) { const f = Folders.find(m[1]); if (!f) throw new Error(`Không có thư mục “${m[1]}”.`); goLibrary(); Folders.setSel(f.id); return `Thư mục “${f.name}”`; }
+    if (/^(tat ca|tat ca tai lieu|hien tat ca|mo tat ca)$/.test(t)) { goLibrary(); Folders.setSel(''); return 'Tất cả tài liệu'; }
+    if ((m = t.match(/^(?:mo|doc|xem)(?: file| tai lieu| sach)? (.+)$/))) { const r = findDoc(m[1]); if (r) { openDoc(r); return `Mở “${r.name}”`; } throw new Error(`Không thấy tài liệu nào tên giống “${m[1]}”.`); }
+    if ((m = t.match(/^tim(?: kiem)?(?: file| tai lieu)? (.+)$/))) { goLibrary(); setTimeout(() => { $('#q').value = tail(said, m[1]); renderLibrary(); }, inReader() ? 900 : 0); return `Tìm “${tail(said, m[1])}”`; }
+    if (/^(huong dan|tro giup|lenh|cac lenh|giup)$/.test(t)) { help(); return 'Các lệnh'; }
+    return null;
+  }
+  function run(list) {
+    for (const said of list) {
+      try { const r = command(said); if (r) { show('✓ ' + r, true); hide(1400); return; } }
+      catch (e) { show(e.message); hide(2600); return; }
+    }
+    hide(0);
+    help(`Chưa hiểu “${list[0]}”. Bạn thử một trong các lệnh dưới đây.`);
+  }
+  function help(note) {
+    const ex = [
+      ['“Trang 12” · “Trang sau” · “Trang trước”', 'Lật trang khi đang đọc'],
+      ['“Phóng to” · “Thu nhỏ” · “Vừa khung”', 'Thu phóng trang'],
+      ['“Bật chế độ ban đêm” · “Tắt chế độ ban đêm”', 'Đổi nền tối / sáng'],
+      ['“Mở Tiếng Anh B2” · “Về thư viện”', 'Mở tài liệu theo tên, hoặc đóng lại'],
+      ['“Tạo thư mục Toán” · “Mở thư mục Toán”', 'Quản lý thư mục'],
+      ['“Chuyển vào thư mục Toán”', 'Cho tài liệu đang mở vào thư mục'],
+      ['“Tìm ôn thi” · “Sửa” · “Xong”', 'Tìm trong thư viện, bật/tắt chế độ sửa'],
+    ];
+    actionSheet('Lệnh giọng nói', [
+      ...ex.map(([l, sub]) => ({ label: l, sub, icon: 'mic', fn: () => {} })),
+      { label: 'Nói lệnh', sub: 'Bấm để bắt đầu nghe', icon: 'mic', fn: () => setTimeout(start, 350) },
+    ], { sub: note || 'Bấm nút 🎤 rồi nói một lệnh bằng tiếng Việt.', wrap: true });
+  }
+  function start() {
+    if (rec) { rec.stop(); return; }
+    if (!SR) {
+      help(ios && standalone ? 'App mở từ màn hình chính trên iPhone chưa nghe được giọng nói. Hãy mở trang bằng Safari để dùng micro.' : 'Trình duyệt này chưa hỗ trợ nhận giọng nói. Hãy dùng Safari hoặc Chrome.');
+      return;
+    }
+    const r = new SR(); rec = r; heard = ''; alts = [];
+    r.lang = 'vi-VN'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 3;
+    r.onresult = e => {
+      let t = ''; for (const x of e.results) t += x[0].transcript;
+      heard = t; show(t || 'Đang nghe…');
+      const last = e.results[e.results.length - 1];
+      if (last.isFinal) alts = [t, ...[...last].slice(1).map(a => a.transcript)];
+    };
+    r.onerror = e => {
+      rec = null; setOn(false);
+      if (e.error === 'aborted') return hide();
+      if (e.error === 'no-speech') { show('Chưa nghe thấy gì, bấm 🎤 và nói lại nhé'); return hide(2200); }
+      if (/not-allowed|service-not-allowed/.test(e.error)) {
+        hide();
+        return help(ios && standalone
+          ? 'App mở từ màn hình chính chưa được dùng micro. Hãy mở trang bằng Safari, hoặc vào Cài đặt > Safari > Micrô và chọn Cho phép, rồi thử lại.'
+          : 'Trang chưa được phép dùng micro. Hãy cho phép micro (và Nhận dạng giọng nói trên iPhone) rồi thử lại.');
+      }
+      show(e.error === 'audio-capture' ? 'Không tìm thấy micro' : e.error === 'network' ? 'Không kết nối được dịch vụ nhận giọng nói' : 'Lỗi micro: ' + e.error); hide(2600);
+    };
+    r.onend = () => {
+      const t = heard.trim(); rec = null; setOn(false);
+      if (t) run(alts.length ? alts : [t]); else if (hud.classList.contains('on')) hide();
+    };
+    try { r.start(); setOn(true); show('Đang nghe…'); }
+    catch (e) { rec = null; setOn(false); toast('Không bật được micro: ' + (e.message || e), 3000); }
+  }
+  $('#voiceBtn').onclick = start;
+  $('#voiceLib').onclick = start;
+  return { start, help, command };
 })();
 $('#syncBtn').onclick = () => Sync.syncNow();
 setTool('hand');
