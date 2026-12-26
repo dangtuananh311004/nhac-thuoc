@@ -484,6 +484,56 @@ body.sky.searching .fbar{visibility:hidden}
 body.sky #cont{bottom:calc(env(safe-area-inset-bottom) + 16px)}
 .fchip.add{width:38px;padding:0;justify-content:center}.fchip.add span{display:none}.fchip.add svg{width:20px;height:20px}
 body.sky #cont{display:none!important}
+/* ===== Màn hình đọc theo kiểu bầu trời sao ===== */
+html:has(body.in-reader),body.in-reader{background:#070818!important}
+#reader{background:radial-gradient(120% 70% at 50% 30%,#141838 0,#0a0c20 55%,#05060f 100%);color:#e9ecff;--ink:#e9ecff;--mut:rgba(220,225,255,.6);--line:rgba(255,255,255,.12)}
+#reader::after{background:linear-gradient(180deg,rgba(5,6,15,.75),rgba(5,6,15,.3) 80%,transparent)}
+#reader .page{box-shadow:0 0 0 1px rgba(255,255,255,.06),0 10px 30px -10px rgba(0,0,0,.8),0 0 40px -20px rgba(124,196,255,.35)}
+#viewer{padding-top:calc(64px + env(safe-area-inset-top));padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+/* thanh trên: không còn khung lớn, chỉ các nút tròn kính nổi */
+#reader .bar{background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+#top{height:48px;padding:0;gap:8px}
+#reader .ib,#reader .editbtn{width:44px;height:44px;padding:0;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(18,21,48,.55);border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(16px) saturate(160%);backdrop-filter:blur(16px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 8px 20px -10px rgba(0,0,0,.8)}
+#reader .editbtn span{display:none}
+#reader .editbtn svg{width:20px;height:20px}
+#reader .editbtn.on{background:#ffd166;color:#11142e;border-color:#ffd166;box-shadow:0 0 18px -4px rgba(255,209,102,.8)}
+#title{flex:0 1 auto;max-width:calc(100% - 170px);margin-right:auto;height:34px;line-height:34px;padding:0 14px;border-radius:99px;font-size:13.5px;font-weight:600;color:rgba(236,240,255,.9);background:rgba(18,21,48,.45);border:1px solid rgba(255,255,255,.1);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+/* thanh dưới: một hàng gọn, kéo trang mảnh phía trên */
+#bottom{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 8px);padding:0}
+#navRow{display:flex;flex-direction:column;gap:6px}
+#navRow .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0}
+#reader .seg{background:rgba(18,21,48,.6);border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(16px) saturate(160%);backdrop-filter:blur(16px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 10px 24px -12px rgba(0,0,0,.9);padding:2px}
+#reader .sb{width:38px;height:38px;color:#e9ecff}
+#reader .pgbtn{height:38px;min-width:64px;background:none;box-shadow:none;color:#ffd166}
+#reader .pgbtn b{color:#ffd166}
+#reader .pgbtn span{color:rgba(220,225,255,.55)}
+#reader .zl{min-width:52px;height:38px;color:#e9ecff;font-size:13.5px}
+#reader .scrub{height:22px;margin:0 6px}
+#reader #scrub{accent-color:#ffd166}
+#reader .bubble{background:#ffd166;color:#11142e}
+#pill{background:rgba(18,21,48,.7)!important;color:#ffd166!important;border:1px solid rgba(255,255,255,.12)!important;top:calc(64px + env(safe-area-inset-top))}
+#zhud{background:rgba(18,21,48,.8)!important;color:#ffd166!important;border:1px solid rgba(255,255,255,.14)!important}
+#loading{color:rgba(220,225,255,.75)}
+/* chế độ Sửa: dụng cụ chỉ có hình, nhấn vàng */
+#editRow{background:rgba(18,21,48,.68);border:1px solid rgba(255,255,255,.14);border-radius:26px;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);padding:0 6px;box-shadow:0 12px 28px -12px rgba(0,0,0,.9)}
+#reader .tool{font-size:0;gap:0;padding:9px 0;color:rgba(220,225,255,.7)}
+#reader .tool svg{width:23px;height:23px}
+#reader .tool.on{color:#ffd166}
+#reader .tind{background:rgba(255,209,102,.16)!important;box-shadow:none!important}
+#reader .opts{border-bottom-color:rgba(255,255,255,.1);color:#e9ecff}
+#reader .opts .lbl{display:none}
+/* menu và hộp thoại khi đang đọc: kính tối */
+body.in-reader .panel,body.in-reader #modal.top .panel{background:rgba(16,19,44,.82)!important;color:#e9ecff;--ink:#e9ecff;--mut:rgba(220,225,255,.6);--line:rgba(255,255,255,.14);--grp:rgba(255,255,255,.07);--grp2:rgba(255,255,255,.14);--chip:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.1)}
+body.in-reader .panel input{color:#fff;background:rgba(255,255,255,.08)}
+body.in-reader .grp2 .act+.act::before{background:rgba(255,255,255,.12)}
+body.in-reader .dbtns button{background:rgba(255,255,255,.1);color:#e9ecff}
+body.in-reader .dbtns .ok{background:#ffd166;color:#11142e;box-shadow:none}
+#reader #scrub{height:22px}
+#reader #scrub::-webkit-slider-runnable-track{height:3px;background:linear-gradient(90deg,#ffd166 calc(var(--v) * 100%),rgba(255,255,255,.16) calc(var(--v) * 100%))}
+#reader #scrub::-webkit-slider-thumb{width:16px;height:16px;margin-top:-6.5px;background:#fff;box-shadow:0 0 0 3px rgba(255,209,102,.35),0 0 14px rgba(255,209,102,.7)}
+#reader .bar::before{display:none}
+#reader .scrub{background:rgba(18,21,48,.6);border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:0 12px;height:28px;margin:0;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);display:flex;align-items:center}
+#reader .scrub #scrub{width:100%}
 </style>
 </head>
 <body>
@@ -1933,6 +1983,9 @@ viewer.addEventListener('touchend', e => { if (pinch && e.touches.length < 2) en
 viewer.addEventListener('touchcancel', endPinch);
 document.addEventListener('gesturestart', e => e.preventDefault());
 
+// Cuộn xuống thì tự ẩn các nút để có chỗ đọc; chạm vào trang để hiện lại
+{ let y0 = 0, drag = 0; viewer.addEventListener('touchmove', e => { drag = e.touches.length === 1 ? Date.now() : 0; }, { passive: true }); viewer.addEventListener('wheel', () => { drag = Date.now(); }, { passive: true });
+  viewer.addEventListener('scroll', () => { const y = viewer.scrollTop; if (!editMode && drag && Date.now() - drag < 1200 && y - y0 > 24 && y > 80) document.body.classList.add('hidebars'); if (Math.abs(y - y0) > 24) y0 = y; }, { passive: true }); }
 /* Chạm 1 lần: ẩn/hiện thanh. Chạm 2 lần: phóng to / vừa khung */
 let lastTap = 0, tapT, suppressTap = 0, downAt = null;
 viewer.addEventListener('click', e => {
