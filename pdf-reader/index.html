@@ -534,6 +534,11 @@ body.in-reader .dbtns .ok{background:#ffd166;color:#11142e;box-shadow:none}
 #reader .bar::before{display:none}
 #reader .scrub{background:rgba(18,21,48,.6);border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:0 12px;height:28px;margin:0;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);display:flex;align-items:center}
 #reader .scrub #scrub{width:100%}
+
+/* bầu trời: đẩy cụm nút lên sát dưới giờ/pin, trang không cuộn để iPhone không vẽ vùng mờ */
+html:has(body.sky),body.sky{overflow:hidden;overscroll-behavior:none}
+body.sky .hero{padding-top:max(4px,calc(env(safe-area-inset-top) - 8px))}
+body.sky #topShade{display:none}
 </style>
 </head>
 <body>
@@ -1276,6 +1281,8 @@ const Sky = (() => {
       if (s.r === contRec && !query) { ctx.strokeStyle = hexA(c.color, 0.9); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(X, Y, rad + 5, 0, 7); ctx.stroke(); }
       if (query && h) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(X, Y, rad + 6, 0, 7); ctx.stroke(); }
     }
+    // làm mờ dần các ngôi sao lọt vào vùng nút phía trên
+    { ctx.globalCompositeOperation = 'destination-out'; const g = ctx.createLinearGradient(0, vt - 36, 0, vt + 4); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, vt + 4); ctx.globalCompositeOperation = 'source-over'; }
     // chữ: tên chòm trước, tên file sau; bỏ chữ nào đè lên chữ đã vẽ
     const boxes = [];
     const free = (x, y, w, h) => { if (x < 4 || x + w > W - 4 || y < vt - 4 || y + h > vb + 4) return false; if (boxes.some(b => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y)) return false; boxes.push({ x, y, w, h }); return true; };
