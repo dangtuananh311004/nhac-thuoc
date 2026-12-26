@@ -482,6 +482,7 @@ body.sky #searchBox{display:none!important}
 body.sky.searching #searchBox{display:flex!important;position:fixed;left:16px;right:16px;top:var(--srchTop,130px);z-index:4;width:auto;max-width:560px;margin:0 auto}
 body.sky.searching .fbar{visibility:hidden}
 body.sky #cont{bottom:calc(env(safe-area-inset-bottom) + 16px)}
+.fchip.add{width:38px;padding:0;justify-content:center}.fchip.add span{display:none}.fchip.add svg{width:20px;height:20px}
 </style>
 </head>
 <body>
@@ -1022,7 +1023,7 @@ const Folders = (() => {
     const nl = library.filter(isLoose).length;
     if (nl && list.length) { const b = chip('Chưa xếp', nl, sel === LOOSE, 'folder', () => setSel(sel === LOOSE ? '' : LOOSE), ' loose'); b.querySelector('.dots')?.remove(); b.style.setProperty('--c', '#b8c0d8'); }
     else if (sel === LOOSE && !nl) sel = '';
-    chip('Thư mục', null, false, 'folderplus', async () => { const f = await create(); if (f) setSel(f.id); }, ' add');
+    chip('', null, false, 'plus', async () => { const f = await create(); if (f) setSel(f.id); }, ' add').setAttribute('aria-label', 'Tạo thư mục mới');
   }
   return { get list() { return list; }, get sel() { return sel; }, byId, find, count, ensure, setSel, create, rename, remove, move, menu, pick, bar };
 })();
