@@ -38,6 +38,7 @@ svg.i{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;letter-spacing:.2px;color:#d9d2ca}
 .logo{width:34px;height:34px;border-radius:9px;display:block;overflow:hidden;box-shadow:0 6px 16px -6px rgba(91,43,214,.8)}
 .logo svg{width:100%;height:100%;display:block}
+.brand .logo{cursor:pointer;-webkit-tap-highlight-color:transparent;width:38px;height:38px;border-radius:11px}
 .bname{font-size:19px;font-weight:800;letter-spacing:-.3px;color:#fff}
 .acts{display:flex;gap:8px}
 .hbtn{height:40px;min-width:40px;border-radius:99px;display:flex;align-items:center;justify-content:center;gap:6px;background:rgba(255,255,255,.1);color:#fff;padding:0 10px;font-weight:600;font-size:14.5px}
@@ -47,7 +48,7 @@ svg.i{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 .hbtn:active{transform:scale(.95)}
 .hbtn.spin svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .hero h1{font-size:40px;line-height:1.05;margin:22px 0 10px;font-weight:800;letter-spacing:-.8px;color:#fff}
-.hmeta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;color:#b9b1a8;font-size:14px}
+.hmeta{margin-top:18px;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;color:#b9b1a8;font-size:14px}
 .hmeta #count:empty{display:none}
 .sync{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);color:#ddd6ce;font-size:13px;padding:6px 12px 6px 10px;border-radius:99px;max-width:100%}
 .sync span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -423,10 +424,10 @@ body.in-reader{background:var(--rbg)}
 
 /* tuyết rơi ở thư viện */
 #snow{position:fixed;inset:0;z-index:1;pointer-events:none;width:100%;height:100%;opacity:0;transition:opacity .6s}
-body.snowing #snow{opacity:1}
+body.fx #snow{opacity:1}
 body.in-reader #snow{opacity:0;transition:opacity .2s}
 #snowBtn{position:relative}
-body.snowing #snowBtn{background:rgba(160,195,255,.28);color:#dbe8ff;box-shadow:inset 0 0 0 1px rgba(190,215,255,.45),inset 0 1px 0 rgba(255,255,255,.3)}
+body.fx #snowBtn{background:rgba(160,195,255,.28);color:#dbe8ff;box-shadow:inset 0 0 0 1px rgba(190,215,255,.45),inset 0 1px 0 rgba(255,255,255,.3)}
 body.snowing .cont,body.snowing .search{position:relative;overflow:visible}
 body.snowing .cont::before,body.snowing .search::before{content:"";position:absolute;left:12px;right:12px;top:-5px;height:11px;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 14' preserveAspectRatio='none'%3E%3Cpath d='M0 14V9C6 5 14 4 22 6s14 -2 24 -2 16 4 26 3 14 -4 26 -4 18 4 28 4 12 -3 22 -3 16 3 24 3 12 -2 18 -1 8 2 10 3V14z' fill='white'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;filter:drop-shadow(0 1px 1.2px rgba(110,140,190,.5));animation:snowIn .8s ease both}
 body.snowing .search::before{top:-5px;height:9px;left:8px;right:8px}
@@ -437,6 +438,11 @@ body.snowing .search::before{top:-5px;height:9px;left:8px;right:8px}
 #home,#reader,#modal,#scrim,#snow{bottom:auto;height:calc(100% + var(--gapB))}
 #selbar{bottom:calc(max(12px,env(safe-area-inset-bottom)) - var(--gapB))}
 .toast{bottom:calc(170px + env(safe-area-inset-bottom) - var(--gapB))}
+
+/* dải tối sau giờ và pin ở thư viện, để vùng mờ của iOS luôn tối kể cả khi cuộn */
+#topShade{position:fixed;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 4px);z-index:1;pointer-events:none;background:linear-gradient(180deg,#1d1a18 0,#1d1a18 70%,rgba(29,26,24,0))}
+body.in-reader #topShade{display:none}
+#home,#reader,#modal,#scrim,#snow{height:max(calc(100% + var(--gapB)),100lvh)}
 </style>
 </head>
 <body>
@@ -472,18 +478,18 @@ body.snowing .search::before{top:-5px;height:9px;left:8px;right:8px}
 </svg>
 
 <!-- ===== Thư viện ===== -->
+<div id="topShade"></div>
 <section id="home">
   <header class="hero">
     <div class="hwrap">
       <div class="topline">
-        <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><radialGradient id="lg-g" cx=".7" cy=".7" r=".8"><stop offset="0" stop-color="#ff5ad1"/><stop offset=".4" stop-color="#5b2bd6"/><stop offset="1" stop-color="#0a0730"/></radialGradient><linearGradient id="lg-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9d2c8"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#bdb3a6"/></linearGradient></defs><rect width="64" height="64" fill="url(#lg-g)"/><g fill="#fff"><circle cx="44" cy="40" r=".9"/><circle cx="52" cy="30" r=".6"/><circle cx="38" cy="54" r=".7"/><circle cx="56" cy="50" r="1.1"/><circle cx="48" cy="56" r=".5"/><path d="M50 44l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/></g><path d="M0 0h64v22C50 26 34 34 24 64H0z" fill="#f6efe6"/><g stroke="#dccfbf" stroke-width="2" stroke-linecap="round"><path d="M8 12h30M8 18h26M8 24h18"/></g><path d="M64 22C50 26 34 34 24 64c10-8 18-16 22-26 3-8 10-14 18-16z" fill="url(#lg-c)"/></svg></span><span class="bname">PDF</span></div>
+        <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><radialGradient id="lg-g" cx=".7" cy=".7" r=".8"><stop offset="0" stop-color="#ff5ad1"/><stop offset=".4" stop-color="#5b2bd6"/><stop offset="1" stop-color="#0a0730"/></radialGradient><linearGradient id="lg-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9d2c8"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#bdb3a6"/></linearGradient></defs><rect width="64" height="64" fill="url(#lg-g)"/><g fill="#fff"><circle cx="44" cy="40" r=".9"/><circle cx="52" cy="30" r=".6"/><circle cx="38" cy="54" r=".7"/><circle cx="56" cy="50" r="1.1"/><circle cx="48" cy="56" r=".5"/><path d="M50 44l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/></g><path d="M0 0h64v22C50 26 34 34 24 64H0z" fill="#f6efe6"/><g stroke="#dccfbf" stroke-width="2" stroke-linecap="round"><path d="M8 12h30M8 18h26M8 24h18"/></g><path d="M64 22C50 26 34 34 24 64c10-8 18-16 22-26 3-8 10-14 18-16z" fill="url(#lg-c)"/></svg></span></div>
         <div class="acts">
           <button class="hbtn" id="snowBtn" aria-label="Tuyết rơi"><svg class="i"><use href="#i-snow"/></svg></button>
           <button class="hbtn" id="syncBtn" aria-label="Đồng bộ Google Drive"><svg class="i"><use href="#i-sync"/></svg></button>
           <button class="hbtn add" id="addBtn" aria-label="Thêm PDF"><svg class="i"><use href="#i-plus"/></svg><span>Thêm PDF</span></button>
         </div>
       </div>
-      <h1>Thư viện</h1>
       <div class="hmeta"><span id="count"></span><button class="sync" id="sync"></button></div>
       <div id="cont"></div>
     </div>
@@ -964,7 +970,6 @@ function renderLibrary() {
     el.className = 'card';
     el.innerHTML = `
       <button class="thumb" aria-label="Mở">${r.thumb ? `<img src="${r.thumb}" alt="" loading="lazy" decoding="async">` : '<span class="ph">PDF</span>'}
-        ${hasEdits(r) ? `<span class="badge" title="Đã chỉnh sửa">${icon('pen')}</span>` : ''}
         ${p.pct ? `<span class="prog"><i style="width:${p.pct}%"></i></span>` : ''}</button>
       <div class="cmeta"><div class="t"><b>${esc(r.name)}</b><small>${p.page ? `${p.pct}% · trang ${p.page}/${p.total}` : (p.total ? p.total + ' trang' : 'Chưa mở')}</small>${!fsel && Folders.byId(r.folder) ? `<small class="fl">${icon('folder')}${esc(Folders.byId(r.folder).name)}</small>` : ''}</div>
       <button class="more" aria-label="Tuỳ chọn">${icon('more')}</button></div>`;
@@ -1817,33 +1822,89 @@ if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
   fix(); addEventListener('resize', fix); addEventListener('orientationchange', () => setTimeout(fix, 300));
 })();
 
-// Tuyết rơi ở thư viện (bật/tắt bằng nút ❄)
+// Hiệu ứng nền ở thư viện: chạm icon app để đổi, nút ❄ để bật/tắt
 (() => {
   const cv = document.createElement('canvas'); cv.id = 'snow'; document.body.appendChild(cv);
-  const ctx = cv.getContext('2d'), btn = $('#snowBtn');
-  let on = localStorage.getItem('pdfr:snow') !== '0', flakes = [], raf = 0, last = 0, W = 0, H = 0, dpr = 1;
+  const ctx = cv.getContext('2d'), btn = $('#snowBtn'), logo = $('.brand .logo');
+  const R = Math.random, TAU = Math.PI * 2;
+  let W = 0, H = 0, dpr = 1, raf = 0, last = 0, parts = [], T = 0;
+  // ảnh đom đóm vẽ sẵn một lần, rẻ hơn dùng shadowBlur mỗi khung hình
+  const glow = document.createElement('canvas'); glow.width = glow.height = 48;
+  { const g = glow.getContext('2d'), rg = g.createRadialGradient(24, 24, 0, 24, 24, 24);
+    rg.addColorStop(0, 'rgba(255,250,200,1)'); rg.addColorStop(.18, 'rgba(255,224,90,.95)'); rg.addColorStop(.45, 'rgba(255,190,40,.35)'); rg.addColorStop(1, 'rgba(255,170,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 48, 48); }
+  const FX = [
+    { id: 'snow', name: 'Tuyết rơi', n: 6500, max: 90,
+      make: top => ({ x: R() * W, y: top ? -10 - R() * 40 : R() * H, r: .8 + R() * 1.7, vy: 14 + R() * 26, sw: R() * TAU, ss: .4 + R() * .9, a: .55 + R() * .45 }),
+      step(f, dt) { f.y += f.vy * dt; f.sw += f.ss * dt; f.x += Math.sin(f.sw) * 10 * dt; return f.y > H + 6; },
+      draw(f) { ctx.globalAlpha = f.a; ctx.fillStyle = '#b4cbf3'; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * 1.25, Math.sin(f.sw) * .5, 0, TAU); ctx.fill(); } },
+    { id: 'sakura', name: 'Hoa anh đào', n: 11000, max: 45,
+      make: top => ({ x: R() * W * 1.2 - W * .1, y: top ? -14 - R() * 40 : R() * H, s: 4 + R() * 4, vy: 22 + R() * 24, vx: 8 + R() * 14, rot: R() * TAU, vr: (R() - .5) * 2.4, fl: R() * TAU, vf: 1.5 + R() * 2, c: R() < .5 ? '#ffb7cf' : '#ff98bb' }),
+      step(f, dt) { f.y += f.vy * dt; f.x += (f.vx + Math.sin(f.fl) * 12) * dt; f.rot += f.vr * dt; f.fl += f.vf * dt; return f.y > H + 12 || f.x > W + 20; },
+      draw(f) { ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot); ctx.scale(1, .55 + .45 * Math.abs(Math.cos(f.fl)));
+        ctx.globalAlpha = .9; ctx.fillStyle = f.c; ctx.beginPath(); ctx.moveTo(0, -f.s); ctx.bezierCurveTo(f.s, -f.s, f.s, f.s * .6, 0, f.s); ctx.bezierCurveTo(-f.s, f.s * .6, -f.s, -f.s, 0, -f.s); ctx.fill();
+        ctx.globalAlpha = .5; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, -f.s * .3, f.s * .18, f.s * .45, 0, 0, TAU); ctx.fill(); ctx.restore(); } },
+    { id: 'firefly', name: 'Đom đóm', n: 14000, max: 34,
+      make: () => ({ x: R() * W, y: R() * H, vx: (R() - .5) * 18, vy: (R() - .5) * 18, ph: R() * TAU, sp: .8 + R() * 1.6, s: 14 + R() * 14 }),
+      step(f, dt) { f.vx += (R() - .5) * 40 * dt; f.vy += (R() - .5) * 40 * dt; f.vx *= .98; f.vy *= .98; f.x += f.vx * dt; f.y += f.vy * dt; f.ph += f.sp * dt;
+        if (f.x < -20) f.x = W + 20; if (f.x > W + 20) f.x = -20; if (f.y < -20) f.y = H + 20; if (f.y > H + 20) f.y = -20; return false; },
+      draw(f) { const k = .25 + .75 * Math.max(0, Math.sin(f.ph)) ** 2; ctx.globalAlpha = k; const s = f.s * (.7 + .3 * k); ctx.drawImage(glow, f.x - s / 2, f.y - s / 2, s, s); } },
+    { id: 'rain', name: 'Mưa', n: 4200, max: 140,
+      make: top => ({ x: R() * (W + 60), y: top ? -30 - R() * 60 : R() * H, l: 10 + R() * 14, v: 520 + R() * 320, a: .25 + R() * .35 }),
+      step(f, dt) { f.y += f.v * dt; f.x -= f.v * .12 * dt; return f.y > H + 20; },
+      draw(f) { ctx.globalAlpha = f.a; ctx.strokeStyle = '#7f9cc4'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x + f.l * .12, f.y - f.l); ctx.stroke(); } },
+    { id: 'stars', name: 'Sao lấp lánh', n: 9000, max: 60,
+      make: () => R() < .04 ? { shoot: 1, x: R() * W * .7 + W * .3, y: R() * H * .4, v: 520 + R() * 260, life: 0, max: .9 + R() * .5 }
+                          : { x: R() * W, y: R() * H, s: 1.4 + R() * 2.6, ph: R() * TAU, sp: 1 + R() * 2.5, c: R() < .6 ? '#ffd166' : '#c9b6ff' },
+      step(f, dt) { if (f.shoot) { f.life += dt; f.x -= f.v * dt; f.y += f.v * .45 * dt; return f.life > f.max; } f.ph += f.sp * dt; if (R() < .0015) Object.assign(f, FX[4].make()); return false; },
+      draw(f) {
+        if (f.shoot) { const k = 1 - f.life / f.max; const g = ctx.createLinearGradient(f.x, f.y, f.x + 70, f.y - 31); g.addColorStop(0, `rgba(255,214,120,${.95 * k})`); g.addColorStop(1, 'rgba(255,214,120,0)');
+          ctx.globalAlpha = 1; ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x + 70, f.y - 31); ctx.stroke(); return; }
+        const k = .35 + .65 * (.5 + .5 * Math.sin(f.ph)), s = f.s * (.6 + .5 * k);
+        ctx.globalAlpha = k; ctx.fillStyle = f.c; ctx.beginPath(); ctx.moveTo(f.x, f.y - s * 2); ctx.quadraticCurveTo(f.x, f.y, f.x + s * 2, f.y); ctx.quadraticCurveTo(f.x, f.y, f.x, f.y + s * 2); ctx.quadraticCurveTo(f.x, f.y, f.x - s * 2, f.y); ctx.quadraticCurveTo(f.x, f.y, f.x, f.y - s * 2); ctx.fill(); } },
+    { id: 'leaves', name: 'Lá thu', n: 13000, max: 36,
+      make: top => ({ x: R() * W, y: top ? -20 - R() * 40 : R() * H, s: 6 + R() * 5, vy: 26 + R() * 26, rot: R() * TAU, vr: (R() - .5) * 2, sw: R() * TAU, ss: .8 + R() * 1.2, c: ['#e8742a', '#d9462b', '#f2a93b', '#b8501f'][R() * 4 | 0] }),
+      step(f, dt) { f.y += f.vy * dt; f.sw += f.ss * dt; f.x += Math.sin(f.sw) * 34 * dt; f.rot += (f.vr + Math.cos(f.sw) * .8) * dt; return f.y > H + 16; },
+      draw(f) { ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot); ctx.globalAlpha = .9; ctx.fillStyle = f.c; const s = f.s;
+        ctx.beginPath(); ctx.moveTo(0, -s); ctx.quadraticCurveTo(s * .95, -s * .3, 0, s); ctx.quadraticCurveTo(-s * .95, -s * .3, 0, -s); ctx.fill();
+        ctx.globalAlpha = .45; ctx.strokeStyle = '#5a2410'; ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(0, -s * .8); ctx.lineTo(0, s * 1.25); ctx.stroke(); ctx.restore(); } },
+  ];
+  let idx = Math.max(0, FX.findIndex(x => x.id === localStorage.getItem('pdfr:fx')));
+  let on = localStorage.getItem('pdfr:snow') !== '0';
+  const fx = () => FX[idx];
   const size = () => { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = cv.clientHeight || innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
-  const make = (top) => ({ x: Math.random() * W, y: top ? -10 - Math.random() * 40 : Math.random() * H, r: .8 + Math.random() * 1.7, vy: 14 + Math.random() * 26, sw: Math.random() * Math.PI * 2, ss: .4 + Math.random() * .9, a: .55 + Math.random() * .45 });
-  const fill = () => { const n = Math.round(Math.min(90, W * H / 6500)); flakes = Array.from({ length: n }, () => make(false)); };
+  const fill = () => { const e = fx(), n = Math.round(Math.min(e.max, W * H / e.n)); parts = Array.from({ length: n }, () => e.make(false)); };
   const frame = t => {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(.05, (t - (last || t)) / 1000); last = t;
+    const dt = Math.min(.05, (t - (last || t)) / 1000); last = t; T += dt;
     if (document.body.classList.contains('in-reader')) return;
     ctx.clearRect(0, 0, W, H);
-    for (const f of flakes) {
-      f.y += f.vy * dt; f.sw += f.ss * dt; f.x += Math.sin(f.sw) * 10 * dt;
-      if (f.y > H + 6) Object.assign(f, make(true));
-      ctx.globalAlpha = f.a; ctx.fillStyle = '#b4cbf3';
-      ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * 1.25, Math.sin(f.sw) * .5, 0, Math.PI * 2); ctx.fill();
-    }
+    const e = fx();
+    for (const f of parts) { if (e.step(f, dt)) Object.assign(f, e.make(true)); e.draw(f); }
+    ctx.globalAlpha = 1;
   };
   const start = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
   const stop = () => { cancelAnimationFrame(raf); raf = 0; ctx.clearRect(0, 0, W, H); };
-  const apply = () => { document.body.classList.toggle('snowing', on); btn.setAttribute('aria-pressed', on); if (on && !document.hidden) start(); else stop(); };
+  const apply = () => {
+    document.body.classList.toggle('fx', on);
+    document.body.classList.toggle('snowing', on && fx().id === 'snow');
+    btn.setAttribute('aria-pressed', on);
+    if (on && !document.hidden) start(); else stop();
+  };
   size(); fill();
   addEventListener('resize', () => { size(); fill(); });
   document.addEventListener('visibilitychange', apply);
-  btn.onclick = () => { on = !on; localStorage.setItem('pdfr:snow', on ? '1' : '0'); apply(); toast(on ? 'Đã bật tuyết rơi' : 'Đã tắt tuyết rơi', 1200); };
+  btn.onclick = () => { on = !on; localStorage.setItem('pdfr:snow', on ? '1' : '0'); apply(); toast(on ? 'Đã bật ' + fx().name.toLowerCase() : 'Đã tắt hiệu ứng', 1200); };
+  // chạm icon app: icon nảy và xoay một vòng, đổi sang hiệu ứng kế tiếp
+  logo.setAttribute('role', 'button'); logo.setAttribute('aria-label', 'Đổi hiệu ứng nền'); logo.removeAttribute('aria-hidden');
+  logo.addEventListener('click', () => {
+    if (on) idx = (idx + 1) % FX.length;
+    on = true; localStorage.setItem('pdfr:snow', '1'); localStorage.setItem('pdfr:fx', fx().id);
+    logo.animate && logo.animate([{ transform: 'scale(1) rotate(0)' }, { transform: 'scale(.78) rotate(-25deg)', offset: .25 }, { transform: 'scale(1.18) rotate(300deg)', offset: .7 }, { transform: 'scale(1) rotate(360deg)' }], { duration: 650, easing: 'cubic-bezier(.3,1.3,.5,1)' });
+    navigator.vibrate?.(10);
+    cv.animate && cv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500 });
+    fill(); apply(); toast(fx().name, 1000);
+  });
   apply();
 })();
 
