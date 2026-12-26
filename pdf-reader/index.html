@@ -431,6 +431,12 @@ body.snowing .cont,body.snowing .search{position:relative;overflow:visible}
 body.snowing .cont::before,body.snowing .search::before{content:"";position:absolute;left:12px;right:12px;top:-5px;height:11px;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 14' preserveAspectRatio='none'%3E%3Cpath d='M0 14V9C6 5 14 4 22 6s14 -2 24 -2 16 4 26 3 14 -4 26 -4 18 4 28 4 12 -3 22 -3 16 3 24 3 12 -2 18 -1 8 2 10 3V14z' fill='white'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;filter:drop-shadow(0 1px 1.2px rgba(110,140,190,.5));animation:snowIn .8s ease both}
 body.snowing .search::before{top:-5px;height:9px;left:8px;right:8px}
 @keyframes snowIn{from{opacity:0;transform:scaleY(.2);transform-origin:bottom}}
+
+/* iPhone mở từ màn hình chính: vùng hiển thị có thể thấp hơn màn hình, kéo các lớp toàn màn hình phủ tới đáy */
+:root{--gapB:0px}
+#home,#reader,#modal,#scrim,#snow{bottom:auto;height:calc(100% + var(--gapB))}
+#selbar{bottom:calc(max(12px,env(safe-area-inset-bottom)) - var(--gapB))}
+.toast{bottom:calc(170px + env(safe-area-inset-bottom) - var(--gapB))}
 </style>
 </head>
 <body>
@@ -1798,12 +1804,25 @@ function toggleNight() {
 }
 if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
 
+// Đo phần màn hình bị hụt ở đáy khi chạy như app trên màn hình chính (lỗi của iOS)
+(() => {
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if (!standalone) return;
+  const fix = () => {
+    const portrait = innerHeight >= innerWidth;
+    const full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+    const gap = full - innerHeight;
+    document.documentElement.style.setProperty('--gapB', (gap > 0 && gap < 140 ? gap : 0) + 'px');
+  };
+  fix(); addEventListener('resize', fix); addEventListener('orientationchange', () => setTimeout(fix, 300));
+})();
+
 // Tuyết rơi ở thư viện (bật/tắt bằng nút ❄)
 (() => {
   const cv = document.createElement('canvas'); cv.id = 'snow'; document.body.appendChild(cv);
   const ctx = cv.getContext('2d'), btn = $('#snowBtn');
   let on = localStorage.getItem('pdfr:snow') !== '0', flakes = [], raf = 0, last = 0, W = 0, H = 0, dpr = 1;
-  const size = () => { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  const size = () => { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = cv.clientHeight || innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
   const make = (top) => ({ x: Math.random() * W, y: top ? -10 - Math.random() * 40 : Math.random() * H, r: .8 + Math.random() * 1.7, vy: 14 + Math.random() * 26, sw: Math.random() * Math.PI * 2, ss: .4 + Math.random() * .9, a: .55 + Math.random() * .45 });
   const fill = () => { const n = Math.round(Math.min(90, W * H / 6500)); flakes = Array.from({ length: n }, () => make(false)); };
   const frame = t => {
