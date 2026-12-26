@@ -426,8 +426,6 @@ body.in-reader{background:var(--rbg)}
 #snow{position:fixed;inset:0;z-index:1;pointer-events:none;width:100%;height:100%;opacity:0;transition:opacity .6s}
 body.fx #snow{opacity:1}
 body.in-reader #snow{opacity:0;transition:opacity .2s}
-#snowBtn{position:relative}
-body.fx #snowBtn{background:rgba(160,195,255,.28);color:#dbe8ff;box-shadow:inset 0 0 0 1px rgba(190,215,255,.45),inset 0 1px 0 rgba(255,255,255,.3)}
 
 /* iPhone mở từ màn hình chính: vùng hiển thị có thể thấp hơn màn hình, kéo các lớp toàn màn hình phủ tới đáy */
 :root{--gapB:0px}
@@ -486,7 +484,6 @@ body.in-reader #topShade{display:none}
       <div class="topline">
         <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><radialGradient id="lg-g" cx=".7" cy=".7" r=".8"><stop offset="0" stop-color="#ff5ad1"/><stop offset=".4" stop-color="#5b2bd6"/><stop offset="1" stop-color="#0a0730"/></radialGradient><linearGradient id="lg-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9d2c8"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#bdb3a6"/></linearGradient></defs><rect width="64" height="64" fill="url(#lg-g)"/><g fill="#fff"><circle cx="44" cy="40" r=".9"/><circle cx="52" cy="30" r=".6"/><circle cx="38" cy="54" r=".7"/><circle cx="56" cy="50" r="1.1"/><circle cx="48" cy="56" r=".5"/><path d="M50 44l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/></g><path d="M0 0h64v22C50 26 34 34 24 64H0z" fill="#f6efe6"/><g stroke="#dccfbf" stroke-width="2" stroke-linecap="round"><path d="M8 12h30M8 18h26M8 24h18"/></g><path d="M64 22C50 26 34 34 24 64c10-8 18-16 22-26 3-8 10-14 18-16z" fill="url(#lg-c)"/></svg></span></div>
         <div class="acts">
-          <button class="hbtn" id="snowBtn" aria-label="Tuyết rơi"><svg class="i"><use href="#i-snow"/></svg></button>
           <button class="hbtn" id="syncBtn" aria-label="Đồng bộ Google Drive"><svg class="i"><use href="#i-sync"/></svg></button>
           <button class="hbtn add" id="addBtn" aria-label="Thêm PDF"><svg class="i"><use href="#i-plus"/></svg><span>Thêm PDF</span></button>
         </div>
@@ -1855,22 +1852,35 @@ function toggleNight() {
 if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
 
 // Đo phần màn hình bị hụt ở đáy khi chạy như app trên màn hình chính (lỗi của iOS)
-(() => {
-  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  if (!standalone) return;
+const Gap = (() => {
+  const standalone = !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches);
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:0;top:0;width:1px;bottom:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);box-sizing:content-box';
+  const lv = document.createElement('div'); lv.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:100lvh;visibility:hidden;pointer-events:none';
+  document.documentElement.append(probe, lv);
+  let gap = 0;
+  const info = () => {
+    const cs = getComputedStyle(probe);
+    return { standalone, iH: innerHeight, cH: document.documentElement.clientHeight, vv: visualViewport ? Math.round(visualViewport.height) : null,
+      sH: screen.height, sW: screen.width, fixedH: probe.getBoundingClientRect().height, lvh: lv.getBoundingClientRect().height,
+      sat: parseFloat(cs.paddingTop), sab: parseFloat(cs.paddingBottom), gap, homeB: Math.round(document.getElementById('home')?.getBoundingClientRect().bottom || 0) };
+  };
   const fix = () => {
     const portrait = innerHeight >= innerWidth;
-    const full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
-    const gap = full - innerHeight;
-    document.documentElement.style.setProperty('--gapB', (gap > 0 && gap < 140 ? gap : 0) + 'px');
+    const full = Math.max(portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width), lv.getBoundingClientRect().height);
+    const vis = probe.getBoundingClientRect().height - parseFloat(getComputedStyle(probe).paddingTop) - parseFloat(getComputedStyle(probe).paddingBottom);
+    const g = standalone ? full - Math.min(innerHeight, vis || innerHeight) : 0;
+    gap = g > 0 && g < 140 ? g : 0;
+    document.documentElement.style.setProperty('--gapB', gap + 'px');
   };
   fix(); addEventListener('resize', fix); addEventListener('orientationchange', () => setTimeout(fix, 300));
+  return { info, fix };
 })();
 
 // Hiệu ứng nền ở thư viện: chạm icon app để đổi, nút ❄ để bật/tắt
 (() => {
   const cv = document.createElement('canvas'); cv.id = 'snow'; document.body.appendChild(cv);
-  const ctx = cv.getContext('2d'), btn = $('#snowBtn'), logo = $('.brand .logo');
+  const ctx = cv.getContext('2d'), logo = $('.brand .logo');
   const R = Math.random, TAU = Math.PI * 2;
   let W = 0, H = 0, dpr = 1, raf = 0, last = 0, parts = [], T = 0;
   // ảnh đom đóm vẽ sẵn một lần, rẻ hơn dùng shadowBlur mỗi khung hình
@@ -2029,23 +2039,39 @@ if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
   const apply = () => {
     document.body.classList.toggle('fx', on);
     document.body.classList.toggle('snowing', on && fx().id === 'snow');
-    btn.setAttribute('aria-pressed', on);
     if (on && !document.hidden) start(); else stop();
   };
   size(); fill();
   addEventListener('resize', () => { size(); fill(); });
   document.addEventListener('visibilitychange', apply);
-  btn.onclick = () => { on = !on; localStorage.setItem('pdfr:snow', on ? '1' : '0'); apply(); toast(on ? 'Đã bật ' + fx().name.toLowerCase() : 'Đã tắt hiệu ứng', 1200); };
   // chạm icon app: icon nảy và xoay một vòng, đổi sang hiệu ứng kế tiếp
   logo.setAttribute('role', 'button'); logo.setAttribute('aria-label', 'Đổi hiệu ứng nền'); logo.removeAttribute('aria-hidden');
-  logo.addEventListener('click', () => {
+  // chạm 1 lần: đổi hiệu ứng kế tiếp; chạm nhanh 2 lần: tắt/bật (bật lại đúng hiệu ứng đang chọn)
+  const spin = () => logo.animate && logo.animate([{ transform: 'scale(1) rotate(0)' }, { transform: 'scale(.78) rotate(-25deg)', offset: .25 }, { transform: 'scale(1.18) rotate(300deg)', offset: .7 }, { transform: 'scale(1) rotate(360deg)' }], { duration: 650, easing: 'cubic-bezier(.3,1.3,.5,1)' });
+  const pulse = () => logo.animate && logo.animate([{ transform: 'scale(1)' }, { transform: 'scale(.82)' }, { transform: 'scale(1.1)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
+  const cycle = () => {
     if (on) idx = (idx + 1) % FX.length;
     on = true; localStorage.setItem('pdfr:snow', '1'); localStorage.setItem('pdfr:fx', fx().id);
-    logo.animate && logo.animate([{ transform: 'scale(1) rotate(0)' }, { transform: 'scale(.78) rotate(-25deg)', offset: .25 }, { transform: 'scale(1.18) rotate(300deg)', offset: .7 }, { transform: 'scale(1) rotate(360deg)' }], { duration: 650, easing: 'cubic-bezier(.3,1.3,.5,1)' });
-    navigator.vibrate?.(10);
+    spin(); navigator.vibrate?.(10);
     cv.animate && cv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500 });
     fill(); apply(); toast(fx().name, 1000);
+  };
+  const toggle = () => {
+    on = !on; localStorage.setItem('pdfr:snow', on ? '1' : '0');
+    pulse(); navigator.vibrate?.(on ? 10 : [8, 40, 8]);
+    if (on) fill(); apply(); toast(on ? 'Bật ' + fx().name.toLowerCase() : 'Đã tắt hiệu ứng', 1000);
+  };
+  let tapT = 0;
+  logo.addEventListener('click', () => {
+    if (tapT) { clearTimeout(tapT); tapT = 0; toggle(); }
+    else tapT = setTimeout(() => { tapT = 0; cycle(); }, 260);
   });
+  logo.addEventListener('dblclick', e => e.preventDefault());
+  // giữ icon 1,5 giây: hiện số đo màn hình (để tìm lỗi dải trống ở đáy)
+  let lpT = 0;
+  logo.addEventListener('touchstart', () => { lpT = setTimeout(() => { lpT = 0; clearTimeout(tapT); tapT = 0; const d = Gap.info();
+    actionSheet('Số đo màn hình', [{ label: Object.entries(d).map(([k, v]) => k + '=' + v).join('  '), icon: 'copy', fn: () => navigator.clipboard?.writeText(JSON.stringify(d)) }]); }, 1500); }, { passive: true });
+  ['touchend', 'touchmove', 'touchcancel'].forEach(ev => logo.addEventListener(ev, () => { if (lpT) { clearTimeout(lpT); lpT = 0; } }, { passive: true }));
   apply();
 })();
 
