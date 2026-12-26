@@ -429,14 +429,10 @@ body.in-reader #snow{opacity:0;transition:opacity .2s}
 
 /* iPhone mở từ màn hình chính: vùng hiển thị có thể thấp hơn màn hình, kéo các lớp toàn màn hình phủ tới đáy */
 :root{--gapB:0px}
-#home,#reader,#modal,#scrim,#snow{bottom:auto;height:calc(100% + var(--gapB))}
-#selbar{bottom:calc(max(12px,env(safe-area-inset-bottom)) - var(--gapB))}
-.toast{bottom:calc(170px + env(safe-area-inset-bottom) - var(--gapB))}
 
 /* dải tối sau giờ và pin ở thư viện, để vùng mờ của iOS luôn tối kể cả khi cuộn */
 #topShade{position:fixed;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 4px);z-index:1;pointer-events:none;background:linear-gradient(180deg,#1d1a18 0,#1d1a18 70%,rgba(29,26,24,0))}
 body.in-reader #topShade{display:none}
-#home,#reader,#modal,#scrim,#snow{height:max(calc(100% + var(--gapB)),100lvh)}
 
 .fbar.sorting{overflow-x:hidden}
 .fbar.sorting .fchip{transition:transform .25s cubic-bezier(.3,1.2,.5,1)}
@@ -1870,8 +1866,7 @@ const Gap = (() => {
     const full = Math.max(portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width), lv.getBoundingClientRect().height);
     const vis = probe.getBoundingClientRect().height - parseFloat(getComputedStyle(probe).paddingTop) - parseFloat(getComputedStyle(probe).paddingBottom);
     const g = standalone ? full - Math.min(innerHeight, vis || innerHeight) : 0;
-    gap = g > 0 && g < 140 ? g : 0;
-    document.documentElement.style.setProperty('--gapB', gap + 'px');
+    gap = g > 0 && g < 140 ? g : 0; // chỉ đo để hiển thị, không kéo giãn nữa (iPhone cắt phần dưới, kéo giãn làm mất thanh dưới)
   };
   fix(); addEventListener('resize', fix); addEventListener('orientationchange', () => setTimeout(fix, 300));
   return { info, fix };
@@ -2054,12 +2049,12 @@ const Gap = (() => {
     on = true; localStorage.setItem('pdfr:snow', '1'); localStorage.setItem('pdfr:fx', fx().id);
     spin(); navigator.vibrate?.(10);
     cv.animate && cv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500 });
-    fill(); apply(); toast(fx().name, 1000);
+    fill(); apply();
   };
   const toggle = () => {
     on = !on; localStorage.setItem('pdfr:snow', on ? '1' : '0');
     pulse(); navigator.vibrate?.(on ? 10 : [8, 40, 8]);
-    if (on) fill(); apply(); toast(on ? 'Bật ' + fx().name.toLowerCase() : 'Đã tắt hiệu ứng', 1000);
+    if (on) fill(); apply();
   };
   let tapT = 0;
   logo.addEventListener('click', () => {
