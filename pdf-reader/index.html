@@ -508,7 +508,6 @@ body.sky #topShade{background:linear-gradient(180deg,#0b0d20 0,#0b0d20 70%,rgba(
       <div class="topline">
         <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><radialGradient id="i26a" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#1a1f4a"/><stop offset="1" stop-color="#05060f"/></radialGradient></defs><rect width="64" height="64" fill="url(#i26a)"/><circle cx="6" cy="8" r=".5" fill="#fff" opacity=".6"/><circle cx="56" cy="6" r=".5" fill="#fff" opacity=".6"/><circle cx="58" cy="50" r=".5" fill="#fff" opacity=".6"/><circle cx="8" cy="40" r=".5" fill="#fff" opacity=".6"/><circle cx="40" cy="56" r=".5" fill="#fff" opacity=".6"/><circle cx="52" cy="40" r=".5" fill="#fff" opacity=".6"/><circle cx="12" cy="58" r=".5" fill="#fff" opacity=".6"/><path d="M18 16 L30 12 L44 18 L46 30 L34 36 L20 32 L22 50" stroke="#ffd166" stroke-opacity=".6" fill="none"/><circle cx="18" cy="16" r="2" fill="#ffd166" opacity=".25"/><circle cx="18" cy="16" r="1.1" fill="#fff"/><circle cx="30" cy="12" r="3.2" fill="#ffd166" opacity=".25"/><circle cx="30" cy="12" r="1.6" fill="#fff"/><circle cx="44" cy="18" r="2" fill="#ffd166" opacity=".25"/><circle cx="44" cy="18" r="1.1" fill="#fff"/><circle cx="46" cy="30" r="3.2" fill="#ffd166" opacity=".25"/><circle cx="46" cy="30" r="1.6" fill="#fff"/><circle cx="34" cy="36" r="2" fill="#ffd166" opacity=".25"/><circle cx="34" cy="36" r="1.1" fill="#fff"/><circle cx="20" cy="32" r="2" fill="#ffd166" opacity=".25"/><circle cx="20" cy="32" r="1.1" fill="#fff"/><circle cx="22" cy="50" r="2" fill="#ffd166" opacity=".25"/><circle cx="22" cy="50" r="1.1" fill="#fff"/></svg></span></div>
         <div class="acts">
-          <button class="hbtn hidden" id="viewBtn" aria-label="Đổi kiểu xem"></button>
           <button class="hbtn" id="syncBtn" aria-label="Đồng bộ Google Drive"><svg class="i"><use href="#i-sync"/></svg></button>
           <button class="hbtn add" id="addBtn" aria-label="Thêm PDF"><svg class="i"><use href="#i-plus"/></svg><span>Thêm PDF</span></button>
         </div>
@@ -930,6 +929,7 @@ const Folders = (() => {
   }
   function menu(f) {
     actionSheet(f.name, [
+      { label: 'Chọn nhiều file', icon: 'check', chev: true, fn: () => Sky.selectIn(f.id) },
       { label: 'Đổi tên', icon: 'pen', chev: true, fn: () => rename(f) },
       { label: 'Xoá thư mục', sub: 'File bên trong vẫn được giữ lại', icon: 'trash', danger: true, fn: () => remove(f) },
     ], { sub: count(f.id) + ' tài liệu' });
@@ -1065,8 +1065,7 @@ const Sky = (() => {
   const cv = $('#sky'), ctx = cv.getContext('2d'), tgtEl = $('#skyTgt');
   const COLORS = ['#ffd166', '#7cc4ff', '#ff7ad9', '#7dffb0', '#c9a7ff', '#ff9f6b', '#6be4ff', '#f3ff8a', '#ff6b8b', '#a0ffd9'];
   const LOOSE = '#b8c0d8';
-  let on = true;
-  try { on = (localStorage.getItem('pdfr:view') || 'sky') === 'sky'; } catch {}
+  let on = true; // luôn mở ở bầu trời; dạng danh sách chỉ dùng tạm khi chọn nhiều file
   let W = 0, H = 0, dpr = 1, vt = 0, vb = 0, vc = 0, bg = null;
   let clusters = [], stars = [], built = false, lastSel = null, lastQ = null, query = '', contRec = null;
   const cam = { x: 0, y: 0, s: 1 };
@@ -1258,6 +1257,7 @@ const Sky = (() => {
     if (s) return fileMenu(s.r);
     const c = clusterAt(X, Y);
     if (c && c.f) Folders.menu(c.f);
+    else if (c) actionSheet('Chưa xếp thư mục', [{ label: 'Chọn nhiều file', icon: 'check', chev: true, fn: () => selectIn(LOOSE) }], { sub: c.stars.length + ' tài liệu' });
   }
 
   // kéo để di chuyển, chụm hai ngón để phóng, giữ lâu để mở menu
@@ -1309,9 +1309,6 @@ const Sky = (() => {
   const findC = fsel => fsel ? clusters.find(x => x.id === (fsel === LOOSE ? '' : fsel)) : null;
   function render(fsel, q) {
     document.body.classList.toggle('sky', active());
-    $('#viewBtn').classList.toggle('hidden', !library.length);
-    $('#viewBtn').innerHTML = icon(on ? 'list' : 'stars');
-    $('#viewBtn').setAttribute('aria-label', on ? 'Xem dạng danh sách' : 'Xem dạng bầu trời sao');
     if (!active()) return;
     const first = !built;
     build(); layout();
@@ -1324,12 +1321,9 @@ const Sky = (() => {
     if (fsel !== lastSel) { lastSel = fsel; const c = findC(fsel); c ? focusCluster(c) : fitAll(); }
     redraw();
   }
-  function setOn(v) {
-    on = v; try { localStorage.setItem('pdfr:view', v ? 'sky' : 'list'); } catch {}
-    built = false; $('#home').scrollTop = 0;
-    renderLibrary();
-  }
-  $('#viewBtn').onclick = () => setOn(!on);
+  function setOn(v) { if (on === v) return; on = v; built = false; $('#home').scrollTop = 0; renderLibrary(); }
+  // chọn nhiều file trong một chòm: tạm hiện dạng danh sách, xong thì về bầu trời
+  function selectIn(fid) { Folders.setSel(fid); setOn(false); Select.setOn(true); }
   // chỗ để bìa sách bay về khi đóng file
   function target(rec) {
     if (!active()) return null;
@@ -1337,7 +1331,7 @@ const Sky = (() => {
     const X = sx(s.x), Y = sy(s.y);
     return X > 0 && X < W && Y > vt && Y < vb ? place(X, Y) : null;
   }
-  return { get on() { return active(); }, render, color, target, setOn, layout };
+  return { get on() { return active(); }, render, color, target, setOn, selectIn, layout };
 })();
 
 function fileMenu(r) {
@@ -1408,7 +1402,7 @@ const Select = (() => {
     $('#selAll').textContent = n && n === visible().length ? 'Bỏ chọn' : 'Chọn tất cả';
   }
   function toggle(r) { set.has(r) ? set.delete(r) : set.add(r); paint(); }
-  function setOn(v) { on = v; if (!v) set.clear(); document.querySelectorAll('.card.sel').forEach(c => c.classList.remove('sel')); paint(); }
+  function setOn(v) { on = v; if (!v) set.clear(); document.querySelectorAll('.card.sel').forEach(c => c.classList.remove('sel')); paint(); if (!v) Sky.setOn(true); }
   $('#selBtn').onclick = () => setOn(!on);
   $('#selAll').onclick = () => {
     const vis = visible(), all = vis.every(r => set.has(r)) && vis.length;
