@@ -679,7 +679,11 @@ body.finding #zhud{top:calc(env(safe-area-inset-top) + 176px)}
 body.night .fhl i{mix-blend-mode:screen}
 /* ===== Giọng nói ===== */
 #voice{position:fixed;inset:0;z-index:19}
-#voice .vlogl{display:block;margin:2px auto 8px;font-size:12px;color:rgba(255,255,255,.45);text-decoration:underline;background:none;border:0}
+#voice .vlogl{display:block;margin:2px auto 8px;font-size:13px;color:#cdd5ff;text-decoration:underline;background:none;border:0}
+#voice .voptions{display:flex;gap:18px;align-items:center;justify-content:center;flex-wrap:wrap}
+#voice .voptions button{padding:6px 2px;margin:0}
+#voice #vsay{overflow-wrap:anywhere;max-height:28dvh;overflow:auto}
+#modal .dlg .voice-note{margin:10px 0 14px;overflow-wrap:anywhere}
 #voice .vlog pre{max-height:38vh;overflow:auto;text-align:left;font:11px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,.3);border-radius:12px;padding:10px;margin:0;color:#dfe3ff}
 #voice .vkb{display:block;margin:10px auto 0;padding:9px 16px;border-radius:99px;background:rgba(255,255,255,.14);color:#fff;font-size:14px}
 #voice .vlogb{display:flex;gap:8px;justify-content:center;margin-top:8px}#voice .vlogb button{padding:7px 14px;border-radius:99px;background:rgba(255,255,255,.12);color:#fff;font-size:13px}
@@ -814,7 +818,7 @@ body.sky #cont{left:86px}
     <button class="ib" id="backBtn" aria-label="Về thư viện"><svg class="i"><use href="#i-back"/></svg></button>
     <div id="title"></div>
     <button class="ib" id="askBtn" aria-label="Hỏi Claude"><svg class="i"><use href="#i-spark"/></svg></button>
-    <button class="editbtn" id="editBtn"><svg class="i"><use href="#i-pen"/></svg><span>Sửa</span></button>
+    <button class="editbtn" id="editBtn" aria-label="Chỉnh sửa tài liệu"><svg class="i"><use href="#i-pen"/></svg><span>Sửa</span></button>
     <button class="ib" id="findBtn" aria-label="Tìm trong file"><svg class="i"><use href="#i-search"/></svg></button>
     <button class="ib" id="menuBtn" aria-label="Thêm"><svg class="i"><use href="#i-more"/></svg></button>
   </div>
@@ -862,7 +866,10 @@ body.sky #cont{left:86px}
     <button class="vorb" aria-label="Nói"><svg class="i"><use href="#i-mic"/></svg></button>
     <div id="vwave" class="wave"></div>
     <div id="vsay"></div>
-    <button class="vlogl" id="vlogBtn">Nhật ký giọng nói</button>
+    <div class="voptions">
+      <button class="vlogl" id="voiceMode">Bộ nghe Việt – Anh</button>
+      <button class="vlogl" id="vlogBtn">Nhật ký giọng nói</button>
+    </div>
     <div class="cin"><input id="vinput" type="text" placeholder="Hoặc gõ lệnh…" enterkeyhint="send" autocomplete="off"><button id="vgo" aria-label="Làm"><svg class="i"><use href="#i-send"/></svg></button></div>
   </section>
 </div>
@@ -882,13 +889,29 @@ body.sky #cont{left:86px}
     <div class="cin ccomp"><div class="cbox"><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
   </section>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
-const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const deviceLanguage = () => localStorage.getItem('pdfr:localLang') === 'en-US' ? 'en-US' : 'vi-VN';
+const canRecord = () => window.__docpdfApp || !!navigator.mediaDevices?.getUserMedia;
+const PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/';
+let pdfEngine;
+function loadPdfEngine() {
+  if (!pdfEngine) pdfEngine = import(PDFJS_BASE + 'legacy/build/pdf.min.mjs').then(lib => {
+    lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'legacy/build/pdf.worker.min.mjs';
+    return lib;
+  }).catch(error => { pdfEngine = null; throw error; });
+  return pdfEngine;
+}
+async function openPdfData(data) {
+  const lib = await loadPdfEngine();
+  const task = lib.getDocument({ data, cMapUrl: PDFJS_BASE + 'cmaps/', cMapPacked: true,
+    standardFontDataUrl: PDFJS_BASE + 'standard_fonts/', wasmUrl: PDFJS_BASE + 'wasm/',
+    iccUrl: PDFJS_BASE + 'iccs/', isEvalSupported: false, disableWorkerRendering: true });
+  try { return await task.promise; }
+  catch (e) { await task.destroy(); throw e; }
+}
 const PDFLIB_URLS = ['https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', 'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js'];
-if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 // Khi chạy trong Claude, tải file qua cổng tải xuống của Claude
@@ -987,6 +1010,7 @@ function showPanel(top, build) {
   panel.className = 'panel' + (top ? ' dlg' : ' sheet');
   panel.style.transform = ''; modal.style.removeProperty('--dim');
   panel.innerHTML = '';
+  for (const attr of ['aria-describedby', 'aria-labelledby', 'role']) panel.removeAttribute(attr);
   build(panel);
   // chạy lại hiệu ứng mở
   modal.classList.remove('show'); void panel.offsetWidth;
@@ -994,6 +1018,8 @@ function showPanel(top, build) {
 }
 function hidePanel(val = null) {
   modal.classList.remove('show');
+  const secret = panel.querySelector('input[type="password"]');
+  if (secret) secret.value = '';
   panel.style.transform = ''; modal.style.removeProperty('--dim');
   if (pending) { const p = pending; pending = null; p(val); }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -1073,14 +1099,19 @@ function dlgHead(p, ic, title, danger) {
   p.innerHTML = `<div class="dic${danger ? ' danger' : ''}" style="--t:${TINT[ic] || 'var(--acc)'}">${icon(ic || 'pen')}</div><h4></h4>`;
   p.querySelector('h4').textContent = title;
 }
-function askText({ title, value = '', placeholder = '', ok = 'Xong', multiline = false, del = false, icon: ic = 'pen', numeric = false, hint = '' }) {
+function askText({ title, value = '', placeholder = '', ok = 'Xong', multiline = false, del = false, icon: ic = 'pen', numeric = false, hint = '', secret = false }) {
   return new Promise(res => {
     showPanel(true, p => {
       dlgHead(p, ic, title);
+      if (hint) {
+        const note = document.createElement('p');
+        note.className = 'voice-note'; note.textContent = hint; p.appendChild(note);
+      }
       p.insertAdjacentHTML('beforeend', (multiline ? `<textarea rows="3"></textarea>` : `<div class="inp"><input type="text"><button class="clr" aria-label="Xoá chữ">${icon('plus')}</button></div>`) +
         `<div class="dbtns">${del ? `<button class="del" aria-label="Xoá">${icon('trash')}</button>` : ''}<button class="no">Huỷ</button><button class="ok">${esc(ok)}</button></div>`);
       const f = p.querySelector('textarea,input');
       f.value = value; f.placeholder = placeholder;
+      if (secret) { f.type = 'password'; f.autocomplete = 'off'; f.spellcheck = false; f.autocapitalize = 'none'; }
       if (numeric) { f.inputMode = 'numeric'; f.pattern = '[0-9]*'; f.style.textAlign = 'center'; f.style.fontSize = '24px'; f.style.fontWeight = '700'; }
       const okb = p.querySelector('.ok');
       const sync = () => { okb.disabled = !f.value.trim(); };
@@ -1099,6 +1130,13 @@ function confirmBox(title, msg, ok, { danger = true, icon: ic = 'trash' } = {}) 
   return new Promise(res => {
     showPanel(true, p => {
       dlgHead(p, ic, title, danger);
+      const desc = document.createElement('p');
+      desc.id = 'confirmDescription'; desc.className = 'voice-note'; desc.textContent = msg;
+      p.appendChild(desc);
+      p.setAttribute('role', 'alertdialog');
+      p.querySelector('h4').id = 'confirmTitle';
+      p.setAttribute('aria-labelledby', 'confirmTitle');
+      p.setAttribute('aria-describedby', desc.id);
       p.insertAdjacentHTML('beforeend', `<div class="dbtns"><button class="no">Huỷ</button><button class="ok${danger ? ' red' : ''}">${esc(ok)}</button></div>`);
       p.querySelector('.no').onclick = () => hidePanel(false);
       p.querySelector('.ok').onclick = () => hidePanel(true);
@@ -1974,15 +2012,22 @@ const Select = (() => {
   return { get on() { return on; }, has: r => set.has(r), toggle, setOn, paint };
 })();
 async function duplicateFile(r) {
-  const blob = await DB.getBlob(r.id);
-  if (!blob) return toast('File chưa tải về máy, hãy mở nó trước');
-  const copy = { ...r, id: newId(), name: r.name + ' (bản sao)', added: Date.now(), opened: Date.now(), edits: JSON.parse(JSON.stringify(r.edits)), asset: null, synced: false };
-  await DB.putBlob(copy.id, blob);
-  touch(copy);
-  await persist(copy);
-  library.unshift(copy);
+  try { await saveSeparateCopy(r, 'bản sao'); }
+  catch (e) { return toast('Chưa tạo được bản sao: ' + e.message); }
   renderLibrary();
   toast('Đã tạo bản sao');
+}
+async function saveSeparateCopy(r, suffix) {
+  const blob = await Sync.blob(r);
+  if (!blob) throw new Error('Chưa tải được PDF gốc');
+  const copy = { id: newId(), name: r.name + ' (' + suffix + ')', size: blob.size, added: Date.now(),
+    opened: Date.now(), pages: r.pages, folder: r.folder, thumb: null, edits: JSON.parse(JSON.stringify(r.edits)),
+    editRev: newId(), t: Date.now(), pending: true };
+  await DB.putBlob(copy.id, blob);
+  await persist(copy);
+  library.unshift(copy);
+  Sync.push(copy);
+  return copy;
 }
 const newId = () => 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -2004,14 +2049,15 @@ async function makeThumb(doc, rec) {
   return url;
 }
 
-async function addBytes(name, buf, edits) {
+async function addBytes(name, buf, edits, importName = name) {
   const rec = { id: newId(), name, size: buf.byteLength, added: Date.now(), opened: Date.now(), pages: 0, thumb: null, edits: edits || newEdits() };
   if (Folders.sel && Folders.sel !== LOOSE) rec.folder = Folders.sel;
-  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
+  rec.importName = importName;
+  const doc = await openPdfData(new Uint8Array(buf.slice(0)));
   try {
     rec.pages = doc.numPages;
     try { rec.thumb = await makeThumb(doc, rec); } catch {}
-  } finally { doc.destroy(); }
+  } finally { await doc.loadingTask.destroy(); }
   library.unshift(rec);
   try { await DB.putBlob(rec.id, buf); touch(rec); await persist(rec); }
   catch (e) { console.warn(e); rec._unsaved = true; toast('Mở được file nhưng chưa lưu vào thư viện được (' + (e.message || e) + ')', 5000); }
@@ -2024,18 +2070,30 @@ function readFile(f) {
 const isPdf = buf => { const h = new Uint8Array(buf, 0, Math.min(1024, buf.byteLength)); for (let i = 0; i < h.length - 4; i++) if (h[i] === 37 && h[i + 1] === 80 && h[i + 2] === 68 && h[i + 3] === 70) return true; return false; };
 
 async function importFiles(files) {
-  if (!window.pdfjsLib) return alertLib();
+  try { await loadPdfEngine(); } catch { return alertLib(); }
   const added = [], errors = [];
   for (const f of files) {
     const name = (f.name || 'Tài liệu').replace(/\.pdf$/i, '');
-    const dup = library.find(r => r.name === name && r.size === f.size);
-    if (dup) { added.push(dup); continue; }
     toast(`Đang thêm "${name}"…`, 120000);
     let buf;
     try { buf = await readFile(f); }
     catch (e) { console.error(e); errors.push(`Không đọc được "${name}". Nếu file nằm trên iCloud, hãy mở nó trong app Tệp một lần cho tải về máy rồi thử lại.`); continue; }
     if (!isPdf(buf)) { errors.push(`"${f.name}" không phải file PDF.`); continue; }
-    try { added.push(await addBytes(name, buf)); }
+    try {
+      const candidates = library.filter(r => (r.importName === name || r.name === name) && r.size === buf.byteLength);
+      let same;
+      const bytes = new Uint8Array(buf);
+      for (const r of candidates) {
+        const blob = await Sync.blob(r).catch(() => null);
+        if (!blob) continue;
+        const old = new Uint8Array(await blob.arrayBuffer());
+        if (old.length === bytes.length && bytes.every((v, i) => v === old[i])) { same = r; break; }
+      }
+      if (same) { added.push(same); continue; }
+      let label = name, version = 2;
+      while (library.some(r => r.name === label)) label = name + ' (bản ' + version++ + ')';
+      added.push(await addBytes(label, buf, undefined, name));
+    }
     catch (e) { console.error(e); errors.push(e && e.name === 'PasswordException' ? `"${name}" có mật khẩu, app chưa mở được.` : `Không mở được "${name}" (${(e && e.message) || e}).`); }
   }
   hideToast();
@@ -2071,7 +2129,7 @@ async function buildPdf(rec) {
   const out = await PDFDocument.create();
   const order = orderOf(rec);
   const copied = await out.copyPages(src, order);
-  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise;
+  const doc = await openPdfData(new Uint8Array(bytes.slice(0)));
   try {
     for (let i = 0; i < order.length; i++) {
       const idx = order[i], p = out.addPage(copied[i]);
@@ -2093,7 +2151,7 @@ async function buildPdf(rec) {
         p.drawImage(png, { x: x0, y: y0, width: x1 - x0, height: y1 - y0, blendMode: BlendMode.Multiply });
       }
     }
-  } finally { doc.destroy(); }
+  } finally { await doc.loadingTask.destroy(); }
   return await out.save();
 }
 const fileName = rec => rec.name.replace(/[\\/:*?"<>|]/g, '_') + '.pdf';
@@ -2149,7 +2207,7 @@ const saveCfg = () => localStorage.setItem('pdfr:cfg', JSON.stringify(cfg));
 
 async function openReader(rec, src) {
   if (typeof Find !== 'undefined') Find.close();
-  if (!window.pdfjsLib) return alertLib();
+  try { await loadPdfEngine(); } catch { return alertLib(); }
   const token = ++openToken;
   const landed = Trans.open(src, rec.thumb);
   document.body.classList.remove('hidebars');
@@ -2162,21 +2220,31 @@ async function openReader(rec, src) {
   cur = rec; undoStack = [];
   rec.opened = Date.now();
   if (!rec.edits) rec.edits = newEdits();
+  if (!rec.editRev && !rec.pending && !rec.legacyBase) rec.legacyBase = JSON.stringify(rec.edits);
   let doc;
   try {
     if (!(await DB.getBlob(rec.id).catch(() => null))) $('#loading').textContent = 'Đang tải file từ đám mây…';
     const blob = await Sync.blob(rec);
     if (!blob) throw new Error('missing');
-    doc = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+    doc = await openPdfData(new Uint8Array(await blob.arrayBuffer()));
   } catch (err) {
     console.error(err);
     if (token === openToken) $('#loading').textContent = err && err.name === 'PasswordException' ? 'File có mật khẩu, app chưa mở được.' : 'Không mở được file này.';
     return;
   }
-  if (token !== openToken) { doc.destroy(); return; }
+  if (token !== openToken) { await doc.loadingTask.destroy(); return; }
   pdf = doc;
   pageProxies = [];
-  for (let i = 1; i <= pdf.numPages; i++) pageProxies.push(await pdf.getPage(i));
+  try {
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      if (token !== openToken) return;
+      pageProxies.push(page);
+    }
+  } catch (err) {
+    if (token === openToken) { closeDoc(); $('#loading').textContent = 'Không đọc được các trang trong file này.'; }
+    return;
+  }
   if (token !== openToken) return;
   rec.pages = pdf.numPages;
   if (rec.edits.order) rec.edits.order = rec.edits.order.filter(i => i < rec.pages);
@@ -2196,7 +2264,7 @@ async function openReader(rec, src) {
 function closeDoc() {
   for (const t of renderTasks.values()) try { t.cancel(); } catch {}
   renderTasks.clear();
-  if (pdf) { pdf.destroy(); pdf = null; }
+  if (pdf) { pdf.loadingTask.destroy().catch(console.warn); pdf = null; }
   pageProxies = []; els = [];
 }
 
@@ -2533,6 +2601,8 @@ document.querySelectorAll('.tool[data-tool]').forEach(b => (b.onclick = () => se
 /* Hoàn tác và lưu */
 function pushUndo() { undoStack.push(JSON.stringify(cur.edits)); if (undoStack.length > 60) undoStack.shift(); updateUI(); }
 function commit(structural) {
+  if (cur.editRev) cur.editParents = [cur.editRev, ...(cur.editParents || [])].slice(0, 96);
+  cur.editRev = newId();
   cur.edits.ann = Object.fromEntries(Object.entries(cur.edits.ann).filter(([, v]) => v.length));
   cur._dirty = true;
   touch(cur);
@@ -2711,8 +2781,8 @@ async function resetEdits() {
   clearAnnCanvases();
   commit(true);
 }
-function toggleNight() {
-  const on = document.body.classList.toggle('night');
+function toggleNight(enabled) {
+  const on = document.body.classList.toggle('night', typeof enabled === 'boolean' ? enabled : !document.body.classList.contains('night'));
   localStorage.setItem('pdfr:night', on ? '1' : '');
 }
 if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
@@ -3447,7 +3517,8 @@ const Sync = (() => {
 
   function body(rec) {
     const m = getMeta(rec.id);
-    return { id: rec.id, name: rec.name, size: rec.size || 0, added: rec.added || 0, opened: rec.opened || 0, pages: rec.pages || 0,
+    return { id: rec.id, name: rec.name, importName: rec.importName, editRev: rec.editRev, editParents: rec.editParents,
+      size: rec.size || 0, added: rec.added || 0, opened: rec.opened || 0, pages: rec.pages || 0,
       edits: rec.edits || newEdits(), page: m.page || 0, zoom: m.zoom || 1, t: rec.t || Date.now(), pdf: rec.gPdf || null, folder: Folders.byId(rec.folder) ? Folders.pathOf(rec.folder) : '', fchain: Folders.byId(rec.folder) ? Folders.chain(rec.folder).map(f => ({ id: f.id, name: f.name })) : [] };
   }
   // tối đa 4 lần gửi lên Drive cùng lúc: đổi tên thư mục nhiều file không bị Google chặn vì gửi dồn
@@ -3455,10 +3526,15 @@ const Sync = (() => {
   const queue = (id, fn) => { const p = (chains.get(id) || Promise.resolve()).then(fn, fn); chains.set(id, p.catch(() => {})); return p; };
   const cleanName = n => n.replace(/[\\/]/g, '_');
   async function upload(rec) {
-    if (!ready) return;
+    if (!ready || !library.includes(rec)) return;
     busy++; addWork(SMALL);
     try {
       const dir = await ensureFolder();
+      if (rec.gMeta) {
+        const remote = await json(API + '/files/' + rec.gMeta + qs({ alt: 'media' }));
+        await apply(remote, rec.gMeta);
+        if (!library.includes(rec)) return;
+      }
       if (!rec.gPdf) {
         const blob = await DB.getBlob(rec.id);
         if (!blob) throw new Error('không tìm thấy file trên máy');
@@ -3473,10 +3549,12 @@ const Sync = (() => {
       const r = rec.gMeta
         ? await updateMedia(rec.gMeta, data, 'application/json')
         : await createFile({ name: cleanName(rec.name) + ' (chỉnh sửa).json', parents: [dir], mimeType: 'application/json', appProperties: { pdfr: 'meta', rid: rec.id } }, data, 'application/json');
-      rec.gMeta = r.id; seen[r.id] = r.modifiedTime; saveSeen();
+      rec.gMeta = r.id; delete seen[r.id]; saveSeen();
       doneWork(SMALL);
-      rec.synced = true; rec.pending = false; err = '';
+      rec.synced = true; rec.pending = JSON.stringify(body(rec)) !== data; err = '';
+      if (!rec.editRev) rec.legacyBase = JSON.stringify(JSON.parse(data).edits);
       await persist(rec);
+      if (rec.pending) push(rec);
     } catch (e) { console.warn('drive', e); if (!needLogin) err = e.message || 'lỗi mạng'; }
     finally { busy--; status(); }
   }
@@ -3521,26 +3599,50 @@ const Sync = (() => {
     await DB.putBlob(rec.id, buf).catch(() => {});
     return new Blob([buf], { type: 'application/pdf' });
   }
-  function apply(r, metaId) {
+  function editChoice(local, remote) {
+    if (JSON.stringify(local.edits) === JSON.stringify(remote.edits)) return 'same';
+    if (local.editRev && remote.editParents?.includes(local.editRev)) return 'remote';
+    if (remote.editRev && local.editParents?.includes(remote.editRev)) return 'local';
+    if (!remote.editRev && local.editRev && local.legacyBase === JSON.stringify(remote.edits)) return 'local';
+    if (!local.editRev && !local.pending && (!local.legacyBase || local.legacyBase === JSON.stringify(local.edits))) return 'remote';
+    return 'copy';
+  }
+  async function apply(r, metaId) {
     let rec = library.find(x => x.id === r.id);
     const edits = r.edits && typeof r.edits === 'object' ? r.edits : newEdits();
     if (!rec) {
       if (!r.pdf) return;
-      rec = { id: r.id, name: r.name, size: r.size, added: r.added, opened: r.opened, pages: r.pages, thumb: null, edits, t: r.t, gPdf: r.pdf, gMeta: metaId, gName: r.name, synced: true };
+      rec = { id: r.id, name: r.name, importName: r.importName, size: r.size, added: r.added, opened: r.opened, pages: r.pages, thumb: null, edits, editRev: r.editRev, editParents: r.editParents, t: r.t, gPdf: r.pdf, gMeta: metaId, gName: r.name, synced: true };
       if (r.folder) rec.folder = Folders.adopt(r).id;
       library.push(rec);
-    } else if ((r.t || 0) > (rec.t || 0)) {
+    } else {
       const was = JSON.stringify(rec.edits), structural = JSON.stringify([rec.edits.order, rec.edits.rot]) !== JSON.stringify([edits.order, edits.rot]);
-      Object.assign(rec, { name: r.name, gName: r.name, opened: r.opened, pages: r.pages || rec.pages, edits, t: r.t, gPdf: r.pdf || rec.gPdf, gMeta: metaId, synced: true });
-      if ('folder' in r) { if (r.folder) rec.folder = Folders.adopt(r).id; else delete rec.folder; }
-      if (was !== JSON.stringify(edits)) {
+      const choice = editChoice(rec, { ...r, edits });
+      if (choice === 'copy') {
+        const rev = rec.editRev;
+        await saveSeparateCopy(rec, 'xung đột ' + new Date().toLocaleString('vi-VN'));
+        toast('Hai máy đã sửa cùng tài liệu. Bản trên máy được giữ riêng trong thư viện.', 5000);
+        if (rev !== rec.editRev) return apply(r, metaId);
+      }
+      if (choice !== 'local' && (choice !== 'same' || !rec.editRev || r.editParents?.includes(rec.editRev))) {
+        Object.assign(rec, { edits, editRev: r.editRev, editParents: r.editParents });
+        if (!r.editRev) rec.legacyBase = JSON.stringify(edits);
+      }
+      if ((r.t || 0) > (rec.t || 0)) {
+        Object.assign(rec, { name: r.name, gName: r.name, importName: r.importName || rec.importName, opened: r.opened, pages: r.pages || rec.pages, t: r.t });
+        if ('folder' in r) { if (r.folder) rec.folder = Folders.adopt(r).id; else delete rec.folder; }
+      }
+      Object.assign(rec, { gPdf: r.pdf || rec.gPdf, gMeta: metaId, synced: true });
+      if (was !== JSON.stringify(rec.edits)) {
+        rec.contextRev = newId();
         rec.thumb = null;
         if (cur === rec && pdf) { undoStack = []; clearAnnCanvases(); if (structural) { const n = curPage; buildPages(); goTo(Math.min(n, els.length), false); } else redrawAnns(); updateUI(); }
       }
       if (cur === rec) $('#title').textContent = rec.name;
-    } else { rec.gMeta = rec.gMeta || metaId; return; }
-    if (r.page && cur !== rec) setMeta(rec.id, { page: r.page, pages: r.pages, zoom: r.zoom || 1 });
-    persist(rec).catch(() => {});
+    }
+    if (!rec.editRev && !rec.pending) rec.legacyBase = JSON.stringify(rec.edits);
+    if (r.page && cur !== rec && (r.t || 0) >= (rec.t || 0)) setMeta(rec.id, { page: r.page, pages: r.pages, zoom: r.zoom || 1 });
+    await persist(rec);
   }
   /* ----- đồng bộ danh sách thư mục (tên, cha con, thứ tự, thư mục trống) qua một file riêng trên Drive ----- */
   // mỗi thư mục mang mốc thời gian sửa (u); thư mục đã xoá để lại dấu xoá; hai bên hợp nhất theo mốc mới hơn
@@ -3619,12 +3721,18 @@ const Sync = (() => {
       const remoteIds = new Set(metas.map(f => f.appProperties.rid));
       for (const f of metas) {
         if (seen[f.id] === f.modifiedTime && library.some(x => x.id === f.appProperties.rid)) continue;
-        try { apply(await json(API + '/files/' + f.id + qs({ alt: 'media' })), f.id); seen[f.id] = f.modifiedTime; } catch (e) { console.warn(e); }
+        await queue(f.appProperties.rid, async () => {
+          await apply(await json(API + '/files/' + f.id + qs({ alt: 'media' })), f.id);
+          seen[f.id] = f.modifiedTime;
+        });
       }
       saveSeen(); doneWork(SMALL);
       for (const rec of library.slice()) {
         if (remoteIds.has(rec.id)) { if (rec.pending) push(rec); continue; }
-        if (rec.synced) { dropLocal(rec); continue; } // đã bị xoá ở máy khác
+        if (rec.synced) {
+          if (rec.pending && hasEdits(rec)) await saveSeparateCopy(rec, 'trước khi xoá trên Drive');
+          dropLocal(rec); continue;
+        }
         push(rec);
       }
       library.sort((a, b) => (b.opened || 0) - (a.opened || 0));
@@ -3642,8 +3750,8 @@ const Sync = (() => {
         if (rec.thumb || !rec.gPdf || !library.includes(rec)) continue;
         try {
           const b = await blob(rec);
-          const d = await pdfjsLib.getDocument({ data: new Uint8Array(await b.arrayBuffer()) }).promise;
-          try { rec.pages = d.numPages; rec.thumb = await makeThumb(d, rec); } finally { d.destroy(); }
+          const d = await openPdfData(new Uint8Array(await b.arrayBuffer()));
+          try { rec.pages = d.numPages; rec.thumb = await makeThumb(d, rec); } finally { await d.loadingTask.destroy(); }
           await persist(rec); renderLibrary();
         } catch (e) { console.warn(e); }
       }
@@ -3918,36 +4026,13 @@ function wav16(pcm) {
   for (let i = 0; i < pcm.length; i++) dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i] * g)) * 0x7fff, true);
   return new Uint8Array(dv.buffer);
 }
-/* Chép chữ dần trong lúc đang giữ: cứ khi lượt trước xong là gửi lại cả đoạn từ đầu tới lúc đó
-   (gửi cả đoạn nên chữ không nhảy, không mất từ ở chỗ cắt; mỗi lúc chỉ một yêu cầu để máy chủ không chặn). */
-function liveStt(R, hint, show) {
-  let stopped = false, seq = 0, shownSeq = 0, inflight = null, inLen = 0, doneLen = 0, doneText = '';
-  const tick = () => {
-    if (stopped) return;
-    const sec = R.seconds();
-    if (!inflight && sec > 0.9 && sec - doneLen > 0.5 && sec < 45) {
-      const my = ++seq, len = sec;
-      inLen = len;
-      inflight = Ask.transcribeWav(wav16(R.snap()), hint).then(t => {
-        if (my > shownSeq) { shownSeq = my; doneText = t; doneLen = len; if (!stopped && t) show(t); }
-        return { t, len };
-      }).catch(() => null).finally(() => { inflight = null; });
-    }
-    setTimeout(tick, 250);
-  };
-  setTimeout(tick, 700);
-  return {
-    stop() { stopped = true; },
-    // lúc nhả tay: lượt đang chạy (hoặc vừa xong) đã gần trọn đoạn thì dùng luôn, khỏi gửi lại
-    // hoặc phần nói thêm sau lượt đó chỉ là im lặng
-    async reuse(total, pcm) {
-      const quietAfter = len => { if (!pcm) return false; const a = Math.floor(len * 16000); let pk = 0; for (let i = a; i < pcm.length; i++) pk = Math.max(pk, Math.abs(pcm[i])); return pk < 0.03; };
-      if (inflight && (inLen >= total - 0.35 || quietAfter(inLen))) { const r = await inflight; if (r && r.t) return r.t; }
-      if (doneText && (doneLen >= total - 0.35 || quietAfter(doneLen))) return doneText;
-      return null;
-    },
-    last: () => doneText
-  };
+// Móc tương thích với DocPDF 1.1, nơi cầu nối chỉ bật khi có cả pcmRec và liveStt.
+function liveStt() {
+  return { stop() {}, reuse: async () => null };
+}
+function nativePreview(R, show) {
+  if (R.ended) R.onText = t => { if (!document.querySelector('#ptt.far')) show(t); };
+  return { stop() { if (R.ended) R.onText = null; }, reuse: async () => null };
 }
 const Ask = (() => {
   const KEY = 'pdfr:akey', MKEY = 'pdfr:amodel', EKEY = 'pdfr:aeffort';
@@ -4047,20 +4132,25 @@ const Ask = (() => {
     }
     return client;
   }
+  function contextKey(rec) {
+    const p = prov();
+    return JSON.stringify([rec.editRev || '', rec.contextRev || '', scope, scope === 'page' ? curPage : 0, p.type, p.fmt, p.base, p.relay, model()]);
+  }
   function chatOf(rec) {
     let c = chats.get(rec.id);
-    if (!c) {
-      let ui = [];
-      try { ui = JSON.parse(localStorage.getItem('pdfr:chat:' + rec.id) || '[]'); } catch {}
+    const key = contextKey(rec);
+    if (!c || key !== c.key) {
+      let ui = c ? c.ui : [];
+      if (!c) try { ui = JSON.parse(localStorage.getItem('pdfr:chat:' + rec.id) || '[]'); } catch {}
       // lịch sử cũ chỉ còn chữ: dựng lại thành các lượt hỏi đáp
       const api = [];
-      for (const m of ui) if (m.text && (m.role === 'user' || m.role === 'assistant') && !m.err) {
+      for (const m of ui) if (m.key === key && m.text && (m.role === 'user' || m.role === 'assistant') && !m.err) {
         if (api.length && api[api.length - 1].role === m.role) api.pop();
         api.push({ role: m.role, content: m.text });
       }
       while (api.length && api[0].role !== 'user') api.shift();
       while (api.length && api[api.length - 1].role === 'user') api.pop();
-      c = { api, ui, docSent: false };
+      c = { api, ui, key, docSent: false };
       chats.set(rec.id, c);
     }
     return c;
@@ -4165,6 +4255,8 @@ const Ask = (() => {
     const ctx = c.getContext('2d', { alpha: false });
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
     await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+    ctx.globalCompositeOperation = 'multiply';
+    drawAnns(ctx, vp, cur.edits.ann[d._idx], d._rot, 1);
     const jpg = (x, y, w, h, max) => {
       const k = Math.min(1, max / Math.max(w, h));
       const t = document.createElement('canvas');
@@ -4196,10 +4288,37 @@ const Ask = (() => {
     ];
   }
   async function docContext(rec) {
-    const blob = await Sync.blob(rec);
+    if (els.length > 600) throw new Error('File quá 600 trang nên không gửi cả tài liệu được. Hãy hỏi theo từng trang.');
+    let blob;
+    if (rec.edits.order) {
+      // Dựng PDF độc lập để cả liên kết và đối tượng ẩn của trang đã xoá đều không đi theo.
+      await needPdfLib();
+      const out = await PDFLib.PDFDocument.create();
+      const pages = els.map(d => ({ pg: pageProxies[d._idx], rot: d._rot, ann: rec.edits.ann[d._idx] }));
+      let total = 0;
+      for (const { pg, rot, ann } of pages) {
+        const size = pg.getViewport({ scale: 1, rotation: rot });
+        const vp = pg.getViewport({ scale: Math.min(2.5, 2400 / Math.max(size.width, size.height)), rotation: rot });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
+        try {
+          const ctx = canvas.getContext('2d', { alpha: false });
+          await pg.render({ canvas, viewport: vp }).promise;
+          ctx.globalCompositeOperation = 'multiply'; drawAnns(ctx, vp, ann, rot, 1);
+          const jpg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+          if (!jpg) throw new Error('Không tạo được ảnh trang.');
+          total += jpg.size;
+          if (total > 30e6) throw new Error('Bản đã sửa lớn hơn 30 MB. Hãy hỏi theo từng trang.');
+          const image = await out.embedJpg(await jpg.arrayBuffer());
+          out.addPage([size.width, size.height]).drawImage(image, { x: 0, y: 0, width: size.width, height: size.height });
+        } finally { canvas.width = canvas.height = 0; }
+      }
+      blob = new Blob([await out.save()], { type: 'application/pdf' });
+    } else if (hasEdits(rec)) {
+      blob = new Blob([await buildPdf(rec)], { type: 'application/pdf' });
+    } else blob = await Sync.blob(rec);
     if (!blob) throw new Error('Chưa có file trên máy này.');
     if (blob.size > 30e6) throw new Error('File lớn hơn 30 MB nên không gửi cả tài liệu được. Hãy hỏi theo từng trang.');
-    if (els.length > 600) throw new Error('File quá 600 trang nên không gửi cả tài liệu được. Hãy hỏi theo từng trang.');
     const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
     return [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data }, title: rec.name }];
   }
@@ -4211,6 +4330,9 @@ const Ask = (() => {
     for (let i = 0; i < els.length && n < 400000; i++) {
       let t = '';
       try { t = (await pageProxies[els[i]._idx].getTextContent()).items.map(x => x.str + (x.hasEOL ? '\n' : '')).join('').replace(/[ \t]+/g, ' ').trim(); } catch {}
+      const notes = cur.edits.ann[els[i]._idx] || [];
+      for (const note of notes) if (note.t === 'txt') t += '\n[Ghi chú] ' + note.v;
+      if (notes.some(note => note.t !== 'txt')) t += '\n[Trang có nét vẽ hoặc tô sáng. Hỏi theo trang để xem ảnh.]';
       if (t) { out.push(`--- Trang ${i + 1} ---\n${t}`); n += t.length; }
     }
     if (!out.length) throw new Error('File này không có lớp chữ (bản scan). Hãy hỏi theo từng trang để gửi ảnh trang.');
@@ -4363,11 +4485,11 @@ const Ask = (() => {
   async function send(q) {
     q = (q || input.value).trim();
     if (!q || stream || !cur || !apiKey()) return;
-    const rec = cur, c = chatOf(rec);
+    const rec = cur, c = chatOf(rec), sentScope = scope;
     input.value = ''; grow();
     if (list.querySelector('.cwel')) list.innerHTML = '';
-    const um = { role: 'user', text: q, ctx: scope === 'doc' ? 'Cả tài liệu' : 'Trang ' + curPage };
-    const am = { role: 'assistant', text: '', live: true };
+    const um = { role: 'user', key: c.key, text: q, ctx: scope === 'doc' ? 'Cả tài liệu' : 'Trang ' + curPage };
+    const am = { role: 'assistant', key: c.key, text: '', live: true };
     c.ui.push(um, am);
     list.appendChild(bubble(um));
     const ab = bubble(am); list.appendChild(ab);
@@ -4377,6 +4499,7 @@ const Ask = (() => {
     try { content = scope === 'doc' ? (c.docSent ? [] : oai() ? await docText() : await docContext(rec)) : await pageContext(); }
     catch (e) { return fail(rec, c, um, am, ab, e.message || String(e)); }
     if (stream.stopped) return fail(rec, c, um, am, ab, 'Đã dừng.');
+    if (cur !== rec || contextKey(rec) !== c.key) return fail(rec, c, um, am, ab, 'Tài liệu hoặc phạm vi đã đổi. Hãy gửi lại câu hỏi.');
     content.push({ type: 'text', text: q });
     const msgs = c.api.concat([{ role: 'user', content }]);
     const system = `Bạn là trợ lý đọc tài liệu bên trong app đọc PDF trên điện thoại. Người dùng đang đọc file "${rec.name}" (${els.length} trang); nhiều file là bản vẽ kỹ thuật (P&ID, sơ đồ điện, bố trí thiết bị).
@@ -4406,7 +4529,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         am.text = text; delete am.live;
         ab.innerHTML = md(text) + (am.meta ? `<div class="cmeta">${esc(am.meta)}</div>` : '');
         list.scrollTop = list.scrollHeight;
-        if (scope === 'doc') c.docSent = true;
+        if (sentScope === 'doc') c.docSent = true;
         c.api.push({ role: 'user', content }, { role: 'assistant', content: text });
         saveUI(rec, c);
       } catch (e) {
@@ -4445,7 +4568,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       am.text = text; delete am.live;
       ab.innerHTML = md(text) + `<div class="cmeta">${esc(am.meta)}</div>`;
       list.scrollTop = list.scrollHeight;
-      if (scope === 'doc') c.docSent = true;
+      if (sentScope === 'doc') c.docSent = true;
       // giữ nguyên lượt hỏi (kể cả ảnh, tài liệu và khối suy nghĩ) để lần sau dùng lại bộ nhớ đệm
       c.api.push({ role: 'user', content }, { role: 'assistant', content: fin.content });
       saveUI(rec, c);
@@ -4541,6 +4664,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     const rec = cur;
     actionSheet(custom() ? 'Trợ lý' : 'Hỏi Claude', [
       { label: 'Nhà cung cấp: ' + (custom() ? 'máy chủ khác' : 'Claude'), icon: 'sync', fn: () => setTimeout(pickProv, 320) },
+      voiceItem(),
       soxItem(),
       ...(custom() ? [{ label: 'Máy chủ, key và model', icon: 'key', fn: () => setTimeout(provForm, 320) },
         { label: 'Đo tốc độ, chọn model cho giọng nói', icon: 'spark', fn: () => setTimeout(speedTest, 320) },
@@ -4560,6 +4684,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     actionSheet('Nhà cung cấp', [
       { label: (custom() ? '' : '✓ ') + 'Claude · key mua từ Anthropic', icon: 'spark', fn: () => { localStorage.setItem(PKEY, JSON.stringify({ ...prov(), type: 'claude' })); client = null; render(); if (!apiKey()) setTimeout(setKey, 320); } },
       { label: (custom() ? '✓ ' : '') + 'Máy chủ khác · key mua từ người bán', icon: 'sync', fn: () => setTimeout(provForm, 320) },
+      voiceItem(),
       soxItem()
     ]);
   }
@@ -4720,17 +4845,52 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       for (const k of ['pdfr:vmeth', 'pdfr:vgpt2', 'pdfr:vgpt3']) localStorage.removeItem(k);
     }
   } catch {}
-  async function sttCall(blob, mdl, hint) {
+  // Key riêng cho micro, chỉ giữ trong bộ nhớ của trang đang mở.
+  let gptVoiceKey = '';
+  const voiceSource = () => gptVoiceKey ? 'GPT' : soxKey() ? 'Soniox' : sellerOn() ? 'Máy chủ AI' : deviceLanguage() === 'en-US' ? 'Máy · English' : 'Máy · Tiếng Việt';
+  const voiceItem = () => ({ label: 'Bộ nghe Việt – Anh · ' + voiceSource(), icon: 'mic', fn: voiceMenu });
+  const refreshVoiceMode = () => { $('#voiceMode').textContent = 'Bộ nghe Việt – Anh · ' + voiceSource(); };
+  function voiceMenu() {
+    actionSheet('Bộ nghe Việt – Anh', [
+      { label: 'GPT · ' + (gptVoiceKey ? 'Đổi API key' : 'Dùng API key OpenAI'), icon: 'key', fn: async () => {
+        const r = await askText({ title: 'GPT · Việt – Anh', placeholder: 'sk-…', secret: true, icon: 'key', ok: 'Dùng GPT',
+          hint: 'Gửi âm thanh tới OpenAI khi nhả micro. API tính phí theo mức sử dụng. Key chỉ dùng cho giọng nói và sẽ mất khi tải lại trang.' });
+        if (!r) return;
+        const key = r.value.trim();
+        if (!/^sk-[A-Za-z0-9_-]{12,}$/.test(key)) return toast('Cần API key OpenAI bắt đầu bằng sk-', 4000);
+        gptVoiceKey = key; refreshVoiceMode(); toast('Đã chọn GPT cho micro Việt – Anh');
+      } },
+      ...(gptVoiceKey ? [{ label: 'Tắt GPT và xoá key của phiên này', icon: 'trash', fn: () => { gptVoiceKey = ''; refreshVoiceMode(); toast('Bộ nghe hiện tại · ' + voiceSource()); } }] : []),
+      { label: 'Soniox · ' + (soxKey() ? 'Đã có key' : 'Cài đặt'), icon: 'spark', fn: soxMenu },
+      ...(!custom() ? [] : [{ label: 'Máy chủ AI · ' + (sellerOn() ? 'Bật' : 'Tắt'), icon: 'sync', fn: toggleSrvVoice }]),
+      ...[['vi-VN', 'Tiếng Việt'], ['en-US', 'English']].map(([lang, label]) => ({
+        label: (deviceLanguage() === lang ? '✓ ' : '') + 'Bộ nghe của máy · ' + label, icon: 'mic',
+        fn: () => { localStorage.setItem('pdfr:localLang', lang); refreshVoiceMode(); toast('Ngôn ngữ của máy · ' + label); }
+      }))
+    ]);
+  }
+  async function sttCall(blob, mdl, hint, directKey = '') {
     let last;
-    for (const b of bases(baseOf())) {
+    for (const b of directKey ? ['https://api.openai.com/v1'] : bases(baseOf())) {
       const fd = new FormData();
       fd.append('file', blob, 'voice.' + (/mp4|m4a/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : /wav/.test(blob.type) ? 'wav' : 'webm'));
       fd.append('model', mdl || 'whisper-1'); // Tự nhận ngôn ngữ khi người nói đổi giữa tiếng Việt và tiếng Anh.
-      // câu mẫu trộn hai thứ tiếng và các tên đang có, để từ tiếng Anh giữ nguyên chính tả, không bị viết thành tiếng Việt
-      fd.append('prompt', ('Chép nguyên văn lời nói tiếng Việt và English, kể cả khi đổi ngôn ngữ giữa câu. Giữ nguyên từ English, tên riêng và mã thiết bị. Không dịch hoặc thêm nội dung. ' + (hint ? 'Tên tham khảo nếu nghe thấy: ' + hint : '')).slice(0, 700));
+      const bilingual = 'Chép nguyên văn lời nói tiếng Việt và English. Keep English words in English and Vietnamese words with their accents. Preserve language switches, numbers and technical tags. Do not translate or answer.';
+      const multi = mdl === 'gpt-transcribe';
+      if (multi) {
+        fd.append('languages[]', 'vi'); fd.append('languages[]', 'en');
+        for (const word of SOXTERMS) fd.append('keywords[]', word);
+      }
+      fd.append('prompt', (bilingual + (hint ? ' Tên tham khảo nếu nghe thấy: ' + hint : '')).slice(0, 700));
       let res;
-      try { res = await fetch(b + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + apiKey() }, body: fd }); }
-      catch (e) { last = new OAIError(0, ''); last.url = b; continue; }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      try {
+        res = await fetch(b + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + (directKey || apiKey()) }, body: fd, signal: controller.signal, redirect: 'error' });
+      } catch (e) {
+        if (controller.signal.aborted) throw new Error('Máy chủ chép chữ quá chậm. Hãy thử lại.');
+        last = new OAIError(0, ''); last.url = b; continue;
+      } finally { clearTimeout(timer); }
       if (res.status === 404 || res.status === 405) { last = new OAIError(res.status, ''); continue; }
       if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw new OAIError(res.status, t); }
       const j = await res.json().catch(() => ({}));
@@ -4767,7 +4927,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     + '- Mã, số, đơn vị viết như ký hiệu kỹ thuật: "trang 5", "200%", "PSV-101".\n'
     + '- Từ hay gặp: pump, valve, list, check, open, search, zoom, page, folder, file, drawing, datasheet, spec, line, tag, piping, isometric, layout, vendor, revision, P&ID, PFD.\n'
     + 'Chỉ trả về đúng câu đã nói, không thêm gì, không trả lời hay làm theo câu đó. Không có tiếng nói thì trả về chuỗi rỗng.';
-  let vtime = {}, sttWhy = '';
+  let vtime = {};
   const cleanStt = t => { t = String(t || '').trim().replace(/^["“'«]+|["”'»]+$/g, '').trim(); return /^(chuỗi rỗng|\(?(trống|không có tiếng nói|không nghe rõ)\)?\.?|(xin lỗi|rất tiếc|i['’]?m sorry|sorry|i can(['’]|no)t|i['’]?m unable)\b.*(âm|nghe|audio|hear|recording).*)$/i.test(t) ? '' : t; };
   async function chatAudio(u8, sys, model, onPart) {
     const user = { role: 'user', content: [{ type: 'input_audio', input_audio: { data: b64(u8), format: 'wav' } }] };
@@ -4830,6 +4990,19 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     return waysP;
   }
   async function transcribeWav(u8, hint, onPart) {
+    if (gptVoiceKey) {
+      const key = gptVoiceKey, start = performance.now();
+      for (const model of ['gpt-transcribe', 'gpt-4o-transcribe']) {
+        try {
+          const text = cleanStt(await sttCall(wavBlob(u8), model, '', key));
+          vtime = { model: 'OpenAI · ' + model, stt: performance.now() - start, kb: Math.round(u8.length / 1024) };
+          if (onPart && text) onPart(text);
+          return text;
+        } catch (e) {
+          if (model !== 'gpt-transcribe' || ![400, 404, 422].includes(e.status)) throw e;
+        }
+      }
+    }
     if (!sellerOn()) throw new Error('Nghe bằng máy chủ AI đang tắt');
     const vt = vtime = { kb: Math.round(u8.length / 1024) }, names = voiceNames(hint);
     const sys = VSYS + (names ? '\nTên file và thư mục đang có (ưu tiên khi nghe gần giống): ' + names : '');
@@ -4843,7 +5016,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       const t0 = performance.now();
       try {
         const t = w.how === 'stt' ? cleanStt(await sttCall(wavBlob(u8), w.model, names)) : w.how === 'chat' ? await chatAudio(u8, sys, w.model, onPart) : await respAudio(u8, sys, w.model, onPart);
-        vt.stt = performance.now() - t0; vt.model = w.model + (w.how === 'resp' ? ' /responses' : ''); delete vt.err; sttWhy = '';
+        vt.stt = performance.now() - t0; vt.model = w.model + (w.how === 'resp' ? ' /responses' : ''); delete vt.err;
         if (t) { try { localStorage.setItem(WAYK, JSON.stringify(w)); } catch {} if (w.how === 'stt' && onPart) onPart(t); }
         return t;
       } catch (e) {
@@ -4853,7 +5026,6 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       }
     }
     if (!err) { err = new OAIError(415, JSON.stringify({ error: { message: 'người bán không có model nào nghe được âm thanh (cần GPT-6.3 Astra, Gemini hoặc whisper)' } })); vt.err = 'không có model nghe được âm thanh'; }
-    sttWhy = vt.err;
     throw err;
   }
 
@@ -4898,45 +5070,36 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   const pcm16 = f => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) o[i] = Math.max(-1, Math.min(1, f[i])) * 0x7fff; return o.buffer; };
   // tên ngắn gọn để Soniox viết đúng; giữ ít vì phần này tính tiền theo mỗi câu nói
   function soxNames(hint) { const out = []; let n = 0; for (const x of voiceNames(hint).split(', ').filter(Boolean)) { if (n + x.length > 500) break; n += x.length; out.push(x); } return out; }
-  /* cùng kiểu với liveStt: stop(), reuse(total, pcm), last() */
+  /* Soniox nhận âm thanh theo luồng, chờ kết quả cuối cùng trước khi thực hiện lệnh. */
   function soxLive(R, hint, show) {
-    let stopped = false, ending = false, sent = 0, inner = null, okDone, failed = null;
-    const t0 = performance.now(), done = new Promise(a => { okDone = a; });
+    let stopped = false, ending = false, sent = 0, okDone, failed = null;
+    const done = new Promise(a => { okDone = a; });
     const ses = soxOpen(soxKey(), soxNames(hint), {
       text: t => { if (!stopped && t && !document.querySelector('#ptt.far')) show(t); },
       done: t => okDone(t),
       fail: e => {
         failed = e; okDone(null);
-        toast('⚠️ ' + e.message[0].toUpperCase() + e.message.slice(1) + '. Câu này dùng cách nghe cũ.', 5000);
-        if (!stopped) inner = liveStt(R, hint, show);
+        if (!stopped) toast('⚠️ ' + e.message, 5000);
       }
     });
     const push = () => { const a = R.snap(); if (a.length > sent) { const part = a.subarray(sent); sent = a.length; for (let i = 0; i < part.length; i += 16000) ses.send(pcm16(part.subarray(i, i + 16000))); } };
     const tick = () => { if (stopped || failed) return; push(); setTimeout(tick, 150); };
     tick();
     return {
-      stop() { stopped = true; if (inner) inner.stop(); setTimeout(() => { if (!ending) ses.close(); }, 0); },   // không gọi reuse() ngay sau đó nghĩa là huỷ
-      last: () => inner ? inner.last() : ses.text(),
+      stop() { stopped = true; setTimeout(() => { if (!ending) ses.close(); }, 0); },
+      last: () => ses.text(),
       async reuse(total, pcm) {
         ending = true;
         const t1 = performance.now();
         if (!failed) {
-          if (R.ended) await Promise.race([R.ended, new Promise(r => setTimeout(r, 1500))]);   // nhận nốt âm thanh cuối
           push(); ses.send('');
           const t = await Promise.race([done, new Promise(r => setTimeout(r, 4000, undefined))]);
-          if (t != null) { vtime = { model: 'Soniox', stt: performance.now() - t1, kb: Math.round(sent / 512) }; return t || R.draft || ''; }
-          if (!failed) { failed = new Error('Soniox trả lời quá chậm'); ses.close(); if (ses.text()) { vtime = { model: 'Soniox, chưa chốt', stt: performance.now() - t1 }; return ses.text(); } }
+          if (t != null) { vtime = { model: 'Soniox', stt: performance.now() - t1, kb: Math.round(sent / 512) }; return t; }
+          if (!failed) { failed = new Error('Soniox trả lời quá chậm'); ses.close(); }
         }
         const why = failed.message + (failed.detail ? ' (' + failed.detail + ')' : '');
-        let t = null;
-        try {
-          if (!inner) { inner = liveStt(R, hint, () => {}); inner.stop(); }
-          t = await inner.reuse(total, pcm);
-          if (t == null && sellerOn()) t = await transcribeWav(wav16(pcm), hint, show);
-        } catch {}
-        vtime = { ...(sellerOn() ? vtime : {}), sox: why };
-        if (t == null) throw Object.assign(new Error(why), { sox: true });
-        return t;
+        if (!sellerOn()) throw Object.assign(new Error(why), { sox: true });
+        return null;
       }
     };
   }
@@ -4967,42 +5130,35 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     ]);
   }
   const soxItem = () => ({ label: 'Bộ nghe Soniox: ' + (soxKey() ? 'Bật (…' + soxKey().slice(-4) + ')' : 'chưa có key'), icon: 'spark', fn: () => setTimeout(soxMenu, 320) });
-  const listen = (R, hint, show) => { vtime = {}; return (soxKey() ? soxLive : liveStt)(R, hint, show); };
-  /* Chốt câu vừa nói: trả về chữ, bộ nghe đã chép ra chữ đó (src) và lý do nếu phải dùng chữ của iPhone (why) */
+  const serverVoice = () => !!(gptVoiceKey || soxKey() || sellerOn());
+  function voiceError(e) {
+    if (e.sox) return e.message;
+    if (e.status === 401 || e.status === 403) return 'Key của bộ nghe bị từ chối. Kiểm tra quyền chép âm thanh.';
+    if (e.status === 429 || e.status === 402) return 'Bộ nghe đã hết hạn mức hoặc đang bận.';
+    if (e.status === 0) return 'Không kết nối được bộ nghe. Kiểm tra mạng và địa chỉ máy chủ.';
+    if (e.status) return 'Bộ nghe không xử lý được âm thanh (' + e.status + ').';
+    return e.message || 'Không chép được câu vừa nói.';
+  }
+  function listen(R, hint, show) {
+    vtime = {};
+    if (!gptVoiceKey && soxKey()) return soxLive(R, hint, show);
+    // Một bản chép cho cả câu. Bản nháp của Apple không tham gia quyết định lệnh.
+    return R.ended ? nativePreview(R, show) : liveStt(R, hint, show);
+  }
+  async function finishAudio(R) {
+    R.close();
+    if (R.ended) await Promise.race([R.ended, new Promise(resolve => setTimeout(resolve, 1900))]);
+    return R.snap();
+  }
+  /* Chỉ trả kết quả đã chốt của bộ nghe được chọn. */
   async function hear(live, R, total, pcm, hint, onPart) {
     let text = await live.reuse(total, pcm);
     if (text == null) text = await transcribeWav(wav16(pcm), hint, onPart);
     text = String(text || '').trim();
-    const v = vtime, d = String(R.draft || '').trim();
-    const phone = !!text && text === d && !/^Soniox/.test(v.model || '') && v.stt == null && text !== String(live.last() || '').trim();
-    const src = phone ? 'iPhone' : /^Soniox/.test(v.model || '') ? v.model : 'người bán, ' + (v.model || 'chưa rõ model');
-    const why = [v.sox, phone && (!sellerOn() ? 'nghe bằng máy chủ AI đang tắt hoặc chưa có key người bán' : v.err || sttWhy || 'người bán trả lời quá chậm')].filter(Boolean).join('; ');
-    return { text, src, phone, why, kb: v.kb };
+    const v = vtime;
+    const src = /^(Soniox|OpenAI)/.test(v.model || '') ? v.model : 'người bán, ' + (v.model || 'chưa rõ model');
+    return { text, src, kb: v.kb };
   }
-  /* Bộ nghe iPhone chỉ biết tiếng Việt nên từ tiếng Anh thành âm vô nghĩa: nhờ AI luận lại chữ. Lỗi hoặc quá 5 giây thì giữ chữ cũ. */
-  async function fixText(text, hint) {
-    if (!text || !apiKey()) return text;
-    const names = voiceNames(hint);
-    const sys = VSYS.replace('Bạn chép lời nói thành chữ.', 'Bạn sửa chữ do máy nghe chép ra. Máy nghe chỉ biết tiếng Việt nên từ tiếng Anh bị chép thành âm tiếng Việt gần giống. Hãy khôi phục đúng câu người nói đã nói, giữ nguyên phần đã đúng, không thêm ý.')
-      + (names ? '\nTên file và thư mục đang có (ưu tiên khi nghe gần giống): ' + names : '');
-    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 5000);
-    try {
-      const P = prov(), mdl = P.vmodel || P.model, msg = [{ role: 'user', content: 'Chữ máy chép: ' + text }];
-      let r;
-      if (!custom()) {
-        const m = await (await getClient()).messages.create({ model: 'claude-haiku-5-5', max_tokens: 1000, system: sys, messages: msg, output_config: { effort: 'low' } }, { signal: ac.signal });
-        r = { text: m.content.filter(b => b.type === 'text').map(b => b.text).join(''), usage: {} };
-      } else if (oai()) {
-        const body = { model: mdl, max_completion_tokens: 600, reasoning_effort: 'low', messages: [{ role: 'system', content: sys }, ...msg] };
-        try { r = await callOpenAI(body, () => {}, ac.signal); }
-        catch (e) { if (e.status !== 400 && e.status !== 422) throw e; r = await callOpenAI({ model: mdl, messages: body.messages }, () => {}, ac.signal); }
-      } else r = await callAnth({ model: mdl, max_tokens: 600, system: sys, messages: msg }, () => {}, ac.signal);
-      const t = cleanStt(String(r.text || '').replace(/^Chữ máy chép:\s*/i, ''));
-      return t && !t.includes('\n') && t.length <= text.length * 2 + 20 ? t : text;
-    } catch { return text; }
-    finally { clearTimeout(to); }
-  }
-
   async function toggleSrvVoice() {
     let v = null; try { v = (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' }); } catch {}
     if (v && v.on) { localStorage.setItem('pdfr:vsrv', JSON.stringify({ ...v, on: false })); toast('Đã tắt. Giọng nói dùng lại nhận dạng của máy.'); return; }
@@ -5112,7 +5268,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       const my = ++n; got = false;
       base = input.value.trim(); base = base ? base + ' ' : '';
       let x; try { x = new SR(); } catch { return kb('Không mở được micro. Bấm 🎤 trên bàn phím để nói.'); }
-      r = x; x.lang = 'vi-VN'; x.interimResults = true; x.continuous = true;
+      r = x; x.lang = deviceLanguage(); x.interimResults = true; x.continuous = true;
       const mine = () => (r === x || closing === x) && my === n;
       x.onresult = e => { if (!mine()) return; got = true; clearTimeout(wd); let t = ''; for (const q of e.results) t += q[0].transcript; set(base + t.trim()); };
       x.onerror = e => {
@@ -5141,36 +5297,41 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       if (ending) { const x = ending, t0 = Date.now(); const w = setInterval(() => { if (ending !== x || Date.now() - t0 > 2500) { clearInterval(w); if (down) start(); else ui(''); } }, 100); } else start();
     }
     /* "Nghe bằng máy chủ AI" đang bật: tự ghi âm khi giữ, nhả ra thì gửi đoạn ghi âm đi chuyển thành chữ */
-    const srvOn = () => { if (soxKey()) return { on: true }; try { const v = (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' }); return v && v.on && custom() && !!apiKey() ? v : null; } catch { return null; } };
+    let recordingId = 0;
     let mr = null, ms = null, recWant = false, discard = false;
     const cw = waveUI($('#cwave')), cbox = root.querySelector('.cbox');
     const waveOff = () => { cw.stop(); cbox.classList.remove('rec'); };
     const dropMic = () => { if (ms) { ms.getTracks().forEach(t => t.stop()); ms = null; } };
-    async function recStart(v) {
+    async function recStart() {
+      const current = ++recordingId;
       recWant = true; discard = false; ui('wait'); input.blur();
       base = input.value.trim(); base = base ? base + ' ' : '';
       let R;
       try { R = pcmRec(); await R.ready; }
-      catch { if (R) R.close(); if (!recWant) { ui(''); return; } recWant = false; return kb('App chưa được phép dùng micro. Vào Cài đặt iPhone › Safari › Micro để cho phép.'); }
-      if (!recWant) { R.close(); ui(''); return; }
+      catch { if (R) R.close(); if (current !== recordingId) return; if (!recWant) { ui(''); return; } recWant = false; return kb('Không mở được micro. Kiểm tra quyền Micro trong Cài đặt của thiết bị.'); }
+      if (!recWant || current !== recordingId) { R.close(); if (current === recordingId) ui(''); return; }
       const hint = cur ? cur.name.replace(/\.pdf$/i, '') : '';
       const live = listen(R, hint, t => { if (mr) set(base + t); });
       mr = { state: 'recording', stop: async () => {
-        mr = null; live.stop();
-        const total = R.seconds(), pcm = R.snap(); R.close();
-        if (discard) { set(base.trim()); ui(''); waveOff(); return; }
-        if (total < 0.4) { ui(''); waveOff(); return toast('Chưa nghe thấy gì. Giữ micro và nói.', 2500); }
+        mr = null; recWant = false;
+        if (discard) { live.stop(); R.close(); set(base.trim()); ui(''); waveOff(); return; }
         ui('wait'); mic.disabled = true; cw.busy('Đang chép chữ…');
         try {
-          const t0 = performance.now(), h = await hear(live, R, total, pcm, hint, t => set(base + t));
-          let t = h.text;
+          const pcm = await finishAudio(R);
+          live.stop();
+          if (current !== recordingId) return;
+          const total = pcm.length / 16000;
+          if (total < 0.25 || !pcm.some(v => Math.abs(v) > 0.004)) { set(base.trim()); return toast('Chưa nghe thấy gì. Giữ micro và nói.', 2500); }
+          const t0 = performance.now(), h = await hear(live, R, total, pcm, hint);
+          if (current !== recordingId) return;
+          const t = h.text;
           Voice.log('khung chat · nghe bởi:', h.src, '·', JSON.stringify(t), '· ghi ' + total.toFixed(1) + ' s, chép ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s' + (h.why ? ' · vì: ' + h.why : ''));
-          if (h.phone) { set(base + t); cw.busy('Đang luận lại chữ…'); const f = await fixText(t, hint); if (f !== t) { Voice.log('AI luận lại:', JSON.stringify(f)); t = f; } }
-          if (t) { set(base + t); input.focus({ preventScroll: true }); } else toast('Chưa nghe rõ. Giữ micro và nói lại.', 2500);
+          if (t) { set(base + t); input.focus({ preventScroll: true }); } else { set(base.trim()); toast('Chưa nghe rõ. Giữ micro và nói lại.', 2500); }
         } catch (e) {
           Voice.log('khung chat · chép chữ lỗi', e.status || '', e.message);
-          if ([400, 404, 405, 415, 422].includes(e.status)) { try { localStorage.setItem('pdfr:vsrv', JSON.stringify({ on: false, model: 'whisper-1', auto: true })); } catch {} toast('⚠️ Model của người bán không nhận âm thanh. Đã chuyển về nhận dạng của iPhone, giữ micro để nói lại.', 6000); }
-          else toast('⚠️ Không chuyển được giọng nói thành chữ: ' + (e.sox ? e.message : oaiErr(e)), 5000);
+          if (current !== recordingId) return;
+          set(base + (R.draft || ''));
+          toast(voiceError(e) + (R.draft ? ' Kiểm tra chữ nháp trước khi gửi.' : ''), 6500);
         }
         finally { mic.disabled = false; ui(''); waveOff(); }
       } };
@@ -5181,8 +5342,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       e.preventDefault(); if (pid !== null) return;
       if (mr) { recStop(); return; }   // thao tác giữ trước bị ngắt: chạm là dừng ghi âm
       if (r) { finish(); return; }   // đang nghe (thao tác giữ trước bị ngắt): chạm là dừng
-      const v = srvOn();
-      if (v && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { pid = e.pointerId; try { mic.setPointerCapture(pid); } catch {} down = performance.now(); recStart(v); return; }
+      if (serverVoice() && canRecord()) { pid = e.pointerId; try { mic.setPointerCapture(pid); } catch {} down = performance.now(); recStart(); return; }
       pid = e.pointerId; try { mic.setPointerCapture(pid); } catch {}
       down = performance.now(); begin();
     });
@@ -5220,7 +5380,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   // nút chìa khoá ở màn hình chính: chưa có key thì chọn nhà cung cấp, có rồi thì mở cài đặt
   function setup() { if (!apiKey()) pickProv(); else settings(); }
   function mark() { const b = document.getElementById('apiBtn'); if (b) b.classList.toggle('on', !!apiKey()); }
-  return { open, close, send, setup, mark, provForm, transcribeWav, listen, hear, fixText, soxOn: () => !!soxKey(), vtime: () => vtime, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, callAnth, oaiErr, errText: e => custom() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
+  return { open, close, send, setup, mark, provForm, transcribeWav, listen, hear, serverVoice, voiceMenu, voiceSource, voiceError, finishAudio, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, callAnth, oaiErr, errText: e => custom() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
 })();
 $('#askBtn').onclick = () => Ask.open();
 /* ================= Điều khiển bằng giọng nói =================
@@ -5278,7 +5438,7 @@ Mỗi thao tác có đủ các trường op, file, folder, page, text; trường
 - move_file: chuyển file (file "" là file đang đọc) vào folder (folder "" là bỏ khỏi thư mục).
 - delete_file: xoá file (file "" là file đang đọc). delete_folder: xoá thư mục folder. App sẽ hỏi lại người dùng trước khi xoá.
 - ask_document: câu hỏi về nội dung file đang đọc (text là câu hỏi, viết lại cho rõ). Nếu chưa mở file nào thì open_file trước.
-- night_mode: bật/tắt chế độ ban đêm.
+- night_mode: text là "on" khi bật, "off" khi tắt, "toggle" khi muốn đảo trạng thái.
 - none: không làm gì (câu không phải lệnh, hoặc không chắc). Khi không chắc file nào, đừng đoán: dùng none và hỏi lại trong reply, nêu 2-3 file gần nhất.
 Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22", "P&ID".`;
 
@@ -5330,7 +5490,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   const pickDir = q => pick(Folders.list, f => f.name, q) || pick(Folders.list, f => Folders.label(f.id), q);
   const THIS = /^(file |ban ve |tai lieu )?(nay|dang doc|hien tai)$/;
   function named(raw) {
-    const s0 = strip(raw);
+    const s0 = strip(raw.normalize('NFC').replace(/\bsáu\b/giu, '6'));
     const rw = raw.replace(/[^\p{L}\p{N}%& -]+/gu, ' ').replace(/\s+/g, ' ').trim().split(' ');
     if (rw.length !== s0.split(' ').length) return null;
     const words = (m, k) => { const [a, b] = m.indices[k]; const ws = s0.slice(0, a).split(' ').length - (a ? 1 : 0) + (a && s0[a - 1] !== ' ' ? 0 : 0); const st = a ? s0.slice(0, a).trim().split(' ').length : 0; return rw.slice(st, st + s0.slice(a, b).split(' ').length).join(' '); };
@@ -5370,7 +5530,9 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   /* Lệnh tiếng Anh hoặc trộn: đổi phần từ khoá lệnh sang tiếng Việt không dấu để dùng chung bộ nhận lệnh nhanh ở trên.
      Chỉ đổi từ khoá ở đầu câu (và "to", "in", "page" đúng vị trí), tên file, thư mục giữ nguyên. Không khớp thì trả lại câu cũ. */
   function enCmd(raw) {
-    const t = String(raw || '').trim().replace(/[.!?。]+$/, '').replace(/\s+/g, ' ');
+    const numbers = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+    const t = String(raw || '').trim().replace(/[.!?。]+$/, '').replace(/\s+/g, ' ')
+      .replace(/(\bpage |trang )(zero|one|two|three|four|five|six|seven|eight|nine|ten)$/i, (_, prefix, number) => prefix + numbers.indexOf(number.toLowerCase()));
     const self = x => /^(this|this file|current file|this document|cái này|file này)$/i.test(x.trim()) ? 'file nay' : x;
     const R1 = [
       [/^(?:go to |goto |jump to |go )?next(?: page)?$/i, 'trang sau'],
@@ -5382,7 +5544,9 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       [/^(?:go )?back (\d+) pages?$/i, 'lui $1 trang'],
       [/^fit(?: to)?(?: the)? (?:width|screen|page)$|^fit$|^reset zoom$/i, 'vua khung'],
       [/^(?:go )?back to (?:the )?(?:library|home(?: screen)?)$|^(?:go home|home|close(?: the)?(?: file| document| drawing)?|exit(?: file)?)$/i, 've thu vien'],
-      [/^(?:turn on |turn off |toggle |enable |disable )?(?:night|dark) mode(?: on| off)?$/i, 'che do ban dem'],
+      [/^(?:turn on |enable )(?:night|dark) mode$|^(?:night|dark) mode on$/i, 'bat che do ban dem'],
+      [/^(?:turn off |disable )(?:night|dark) mode$|^(?:night|dark) mode off$/i, 'tat che do ban dem'],
+      [/^(?:toggle )?(?:night|dark) mode$/i, 'che do ban dem'],
       [/^zoom(?: in)?(?: to)? (\d+) ?(?:%|percent)$/i, 'zoom $1%'],
       [/^zoom in(?: a bit| more)?$/i, 'phong to'], [/^zoom out(?: a bit| more)?$/i, 'thu nho'],
       [/^(?:show )?all(?: files)?$/i, 'tat ca']
@@ -5398,9 +5562,11 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     if ((m = /^delete(?: the)?(?: file)?\s+(.+)$/i.exec(t))) return 'xoa ' + self(m[1]);
     if ((m = /^(?:open|show|read)(?: the)?(?: file| document| drawing)?\s+(.+?)(?:,?\s+(?:page|trang)\s+(\d+))?$/i.exec(t))) return 'mo ' + m[1] + (m[2] ? ' trang ' + m[2] : '');
     // trộn: "mở file X page 5", "sang page 5"
-    return t.replace(/\s+page\s+(\d+)$/i, ' trang $1').replace(/^(sang|qua|tới|toi|đến|den) page (\d+)$/i, '$1 trang $2');
+    return t.replace(/,?\s+page\s+(\d+)$/i, ' trang $1').replace(/^(sang|qua|tới|toi|đến|den) page (\d+)$/i, '$1 trang $2');
   }
   function quick(raw) {
+    // "sáu" và "sau" chỉ khác dấu. Phân biệt trước khi chuẩn hoá lệnh.
+    raw = raw.normalize('NFC').replace(/\bsáu\b/giu, '6');
     const t0 = strip(raw).replace(/ ?phan tram/g, '%'), t = nums(t0), R = inReader();
     const n = (t.match(/\d+/) || [])[0] | 0;
     if (R) {
@@ -5419,16 +5585,9 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       if (/^(vua|lam vua|dua ve vua|ve|cho vua|zoom vua) ?(khung|man hinh|chieu ngang|trang|kho)$|^(vua khung|ve 100%|zoom 100%|binh thuong|co mac dinh)$/.test(t)) return [{ op: 'fit_width' }];
       if (/^(ve|quay ve|tro ve|quay lai|thoat|dong file|dong|thoat file|dong ban ve|dong tai lieu|ra ngoai)( ra)?( thu vien| bau troi| man hinh chinh| trang chu)?$/.test(t0)) return [{ op: 'back_to_library' }];
     }
-    if (/^(bat |tat |mo |doi )?(che do )?(ban dem|toi|dem)$/.test(t) && /dem|toi/.test(t)) return [{ op: 'night_mode' }];
+    if (/^(bat |tat |mo |doi )?(che do )?(ban dem|toi|dem)$/.test(t) && /dem|toi/.test(t)) return [{ op: 'night_mode', text: /^tat /.test(t) ? 'off' : /^(bat|mo) /.test(t) ? 'on' : 'toggle' }];
     if (!R && /^(ve |mo )?(bau troi|tat ca|tong)$/.test(t)) return [{ op: 'open_folder' }];
     return null;
-  }
-
-  // lệnh app tự làm mà có chữ tự do (tên thư mục mới, từ cần tìm): chữ sai là làm sai, nên phải luận lại trước.
-  // Lệnh trang, zoom hay mở đúng tên có sẵn thì chạy ngay; lệnh khác đằng nào cũng qua AI.
-  function freeText(q) {
-    for (const x of [q, enCmd(q)]) try { const f = quick(x) || named(x); if (f) return f.some(a => ['create_folder', 'rename_folder', 'search'].includes(a.op)); } catch {}
-    return false;
   }
 
   async function run(q, alts) {
@@ -5453,7 +5612,11 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       }
       return;
     }
-    if (!Ask.hasKey()) { close(); toast('Cần dán API key trước: mở một file, bấm ✦ rồi Dán API key', 4000); return; }
+    if (!Ask.hasKey()) {
+      inp.value = q;
+      say.textContent = 'Bạn có thể sửa lệnh ở ô bên dưới. Để hỏi về nội dung, hãy cấu hình trợ lý bằng nút chìa khoá.';
+      sync(); return;
+    }
     stop(); busy = true; root.classList.add('busy');
     say.textContent = '“' + q + '”'; inp.value = ''; sync();
     const cat = catalog(q);
@@ -5515,7 +5678,6 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const inReader = () => !$('#reader').classList.contains('hidden');
-  async function ready() { for (let i = 0; i < 80 && !(pdf && els.length); i++) await sleep(100); await sleep(150); }
   async function toLibrary() { if (inReader()) { $('#backBtn').click(); await sleep(380); } }
   async function act(a, cat) {
     const file = a.file ? cat.fmap.get(a.file) : (inReader() ? cur : null);
@@ -5524,7 +5686,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       case 'open_file':
         if (!file) return toast('Không tìm thấy file đó'), false;
         if (inReader() && cur === file) return;
-        await toLibrary(); openReader(file); await ready(); return;
+        await toLibrary(); await openReader(file); return cur === file && !!pdf && els.length > 0;
       case 'goto_page': if (!inReader()) return false; goTo(a.page); await sleep(300); return;
       case 'next_page': if (inReader()) goTo(curPage + 1); return;
       case 'prev_page': if (inReader()) goTo(curPage - 1); return;
@@ -5543,7 +5705,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       }
       case 'delete_folder': if (!folder) return toast('Không tìm thấy thư mục đó'), false; await Folders.remove(folder); return;
       case 'ask_document': if (!inReader()) return false; Ask.open(); await sleep(450); Ask.send(a.text); return;
-      case 'night_mode': toggleNight(); return;
+      case 'night_mode': toggleNight(a.text === 'on' ? true : a.text === 'off' ? false : undefined); return;
     }
   }
 
@@ -5557,7 +5719,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   }
   function showLog() {
     stopAll(); sync();
-    const env = (navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'app màn hình chính' : 'trình duyệt') + ' · ' + (SR ? 'có' : 'không có') + ' nhận giọng nói của máy · ' + (Ask.soxOn() ? 'đang nghe bằng Soniox' : srv() ? 'đang nghe bằng máy chủ' : 'đang nghe bằng máy') + ' · ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90);
+    const env = (navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'app màn hình chính' : 'trình duyệt') + ' · ' + (SR ? 'có' : 'không có') + ' nhận giọng nói của máy · ' + ('Bộ nghe · ' + Ask.voiceSource()) + ' · ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90);
     say.innerHTML = '<div class="vlog"><pre></pre><div class="vlogb"><button data-a="copy">Sao chép</button><button data-a="clear">Xoá nhật ký</button></div></div>';
     say.querySelector('pre').textContent = env + '\n' + (vlog.slice(-40).join('\n') || '(trống)');
     say.querySelector('[data-a=copy]').onclick = async () => { try { await navigator.clipboard.writeText(env + '\n' + vlog.join('\n')); toast('Đã sao chép nhật ký'); } catch { toast('Không sao chép được, bạn chụp màn hình giúp nhé'); } };
@@ -5591,6 +5753,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     say.append(b);
   }
   function listen(isRetry) {
+    $('#voiceMode').textContent = 'Bộ nghe Việt – Anh · ' + Ask.voiceSource();
     if (srv()) return record();
     if (!SR) { inp.focus(); say.textContent = 'Máy này chưa nhận giọng nói trực tiếp. Bấm 🎤 trên bàn phím để nói, rồi bấm gửi. Hoặc bật “Nghe bằng máy chủ AI” trong nút chìa khoá.'; log('không có SpeechRecognition'); return; }
     stopAll();
@@ -5610,7 +5773,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     let r;
     try { r = new SR(); } catch (e) { log('tạo SR lỗi', e.message); listening = false; sync(); say.textContent = 'Không mở được nhận giọng nói. Bấm 🎤 trên bàn phím để nói.'; return; }
     rec = r; heard = ''; alts = []; gotAny = false; tSpeak = 0;
-    r.lang = 'vi-VN'; r.interimResults = true; r.continuous = holding; r.maxAlternatives = 5;
+    r.lang = deviceLanguage(); r.interimResults = true; r.continuous = holding; r.maxAlternatives = 5;
     const mine = () => my === sid && rec === r;
     const hung = () => {
         log('#' + my, 'phiên treo: đã mở nhưng không trả chữ');
@@ -5706,7 +5869,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     if (!root.classList.contains('show')) { warm(); root.classList.remove('hidden'); requestAnimationFrame(() => root.classList.add('show')); }
     inp.blur();
     listen();
-    if (!srv()) say.textContent = 'Đang nghe… nhả tay để chạy lệnh';
+    if (!srv()) say.textContent = 'Đang nghe bằng ' + Ask.voiceSource() + ' · Nhả tay để chạy lệnh';
   }
   function holdHint(far) { if (holding) say.textContent = far ? 'Nhả tay để huỷ' : (heard || 'Đang nghe… nhả tay để chạy lệnh'); }
   function holdLoose() {   // thao tác giữ bị ngắt (hộp xin quyền micro…): nghe tiếp như chế độ chạm, ngừng nói là tự chạy
@@ -5742,21 +5905,17 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   }
 
   /* ----- nghe bằng máy chủ AI: thu âm rồi gửi máy chủ chuyển thành chữ (tự bật, tốn tiền) ----- */
-  const SRVK = 'pdfr:vsrv';
-  const srv = () => { if (Ask.soxOn()) return { on: true }; try { const v = (JSON.parse(localStorage.getItem(SRVK) || 'null') || { on: true, model: 'whisper-1' }); return v && v.on && Ask.custom() && Ask.hasKey() ? v : null; } catch { return null; } };
+  const srv = Ask.serverVoice;
   let mrec = null, mstream = null, actx = null;
   const vw = waveUI($('#vwave'));
-  // model của người bán không nhận âm thanh: tự chuyển về nhận dạng của máy để không bị kẹt
-  const audioUnsupported = e => [400, 404, 405, 415, 422].includes(e.status);
-  const srvOff = () => { try { localStorage.setItem(SRVK, JSON.stringify({ on: false, model: 'whisper-1', auto: true })); } catch {} };
   async function record() {
     stopAll();
     const my = ++sid;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say.textContent = 'Máy này không thu âm được. Bấm 🎤 trên bàn phím để nói.'; log('không có getUserMedia'); return; }
+    if (!canRecord()) { say.textContent = 'Máy này không thu âm được. Bấm 🎤 trên bàn phím để nói.'; log('không có getUserMedia'); return; }
     listening = true; sync();
     let R;
     try { R = pcmRec(); await R.ready; }
-    catch (e) { if (R) R.close(); listening = false; sync(); if (my !== sid) return; log('micro bị chặn', e.name || e.message); say.textContent = 'App chưa được phép dùng micro. Vào Cài đặt iPhone › Safari › Micro để cho phép.'; return; }
+    catch (e) { if (R) R.close(); if (my !== sid) return; listening = false; sync(); log('micro bị chặn', e.name || e.message); say.textContent = 'Không mở được micro. Kiểm tra quyền Micro trong Cài đặt của thiết bị.'; return; }
     if (my !== sid) { R.close(); return; }
     const t0 = performance.now();
     const hint = [...Folders.list.map(f => f.name), ...library.slice(0, 40).map(r => r.name.replace(/\.pdf$/i, ''))].join(', ').slice(0, 600);
@@ -5764,32 +5923,33 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     const live = Ask.listen(R, hint, t => { if (my === sid && mrec) say.textContent = t; });
     log('#' + my, 'bắt đầu ghi âm', Math.round(R.stream && R.stream.getAudioTracks()[0] ? 1 : 0));
     const end = async keep => {
-      live.stop();
-      const total = R.seconds(), pcm = R.snap(); R.close();
       listening = false; sync();
-      if (!keep) { vw.stop(); return; }
-      log('#' + my, 'thu xong', total.toFixed(1) + 's');
-      if (total < 0.4) { vw.stop(); say.textContent = 'Chưa nghe thấy gì. Giữ nút micro và nói.'; return; }
+      if (!keep) { live.stop(); R.close(); vw.stop(); return; }
       vw.busy('Đang chép chữ…');
       const tA = performance.now(), sec = x => (x / 1000).toFixed(1).replace('.', ',') + ' s';
       try {
-        const h = await Ask.hear(live, R, total, pcm, hint, t => { if (my === sid) say.textContent = t; });
-        let text = h.text;
+        const pcm = await Ask.finishAudio(R);
+        live.stop();
+        if (my !== sid) return;
+        const total = pcm.length / 16000;
+        if (total < 0.25 || !pcm.some(v => Math.abs(v) > 0.004)) { vw.stop(); say.textContent = 'Chưa nghe thấy gì. Giữ nút micro và nói.'; return; }
+        log('#' + my, 'thu xong', total.toFixed(1) + 's');
+        const h = await Ask.hear(live, R, total, pcm, hint);
+        if (my !== sid) return;
+        const text = h.text;
         log('#' + my, 'nghe bởi:', h.src, '·', JSON.stringify(text), '· ghi ' + sec(total * 1000) + ', chép ' + sec(performance.now() - tA) + (h.kb ? ', ' + h.kb + ' KB' : '') + (h.why ? ' · vì: ' + h.why : ''));
-        if (my === sid && h.phone && freeText(text)) {
-          say.textContent = text; vw.busy('Đang luận lại chữ…');
-          const f = await Ask.fixText(text, hint);
-          if (f !== text) { log('#' + my, 'AI luận lại:', JSON.stringify(f)); text = f; }
-        }
-        hearLabel = 'Chép chữ ' + sec(performance.now() - tA) + ' (' + (h.phone ? 'iPhone' : h.src.replace(/^người bán, /, '')) + ')';
+        hearLabel = 'Chép chữ ' + sec(performance.now() - tA) + ' (' + h.src.replace(/^người bán, /, '') + ')';
         vw.stop();
         if (my !== sid) return;
         if (!String(text || '').trim()) { say.textContent = 'Chưa nghe rõ. Giữ nút micro và nói lại.'; return; }
+        say.textContent = text;
         run(text);
       } catch (e) {
+        if (my !== sid) return;
         vw.stop(); log('#' + my, 'chuyển chữ lỗi', e.status || '', e.message);
-        if (audioUnsupported(e)) { srvOff(); say.textContent = '⚠️ Model của người bán không nhận âm thanh (' + Ask.oaiErr(e) + '). App đã chuyển về nhận dạng của iPhone, giữ micro để nói lại. Bật lại được trong nút chìa khoá › Nghe bằng máy chủ AI.'; }
-        else say.textContent = '⚠️ Không chuyển được giọng nói thành chữ: ' + (e.sox ? e.message : Ask.oaiErr(e));
+        inp.value = R.draft || '';
+        say.textContent = Ask.voiceError(e) + (inp.value ? ' Kiểm tra chữ nháp rồi bấm gửi.' : ' Hãy thử lại.');
+        sync();
       }
     };
     // giống MediaRecorder để các chỗ khác (nhả tay, huỷ) gọi được: stop() là chốt, đặt onstop = null trước khi stop() là huỷ
@@ -5836,6 +5996,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   root.querySelector('.vback').onclick = close;
   $('#vclose').onclick = close;
   $('#vlogBtn').onclick = showLog;
+  $('#voiceMode').onclick = () => { stopAll(); sync(); Ask.voiceMenu(); };
   return { open, close, log, run: typed, enCmd, holdStart, holdEnd, holdHint, holdLoose };
 })();
 $('#apiBtn').onclick = () => Ask.setup();
