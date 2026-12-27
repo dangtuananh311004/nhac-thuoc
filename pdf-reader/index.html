@@ -1845,6 +1845,11 @@ function onLongPress(el, fn) {
   el.addEventListener('touchend', () => clearTimeout(t));
   el.addEventListener('touchcancel', () => clearTimeout(t));
   el.addEventListener('contextmenu', e => { e.preventDefault(); clearTimeout(t); if (!longPressed) fn(); longPressed = false; });
+  // giữ chuột trái trên máy tính cũng mở menu; lần nhả chuột sau đó không tính là bấm
+  el.addEventListener('mousedown', e => { if (e.button !== 0) return; x0 = e.clientX; y0 = e.clientY; longPressed = false; clearTimeout(t); t = setTimeout(() => { longPressed = true; fn(); }, 520); });
+  el.addEventListener('mousemove', e => { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 10) clearTimeout(t); });
+  el.addEventListener('mouseup', () => clearTimeout(t));
+  el.addEventListener('mouseleave', () => clearTimeout(t));
 }
 // Chế độ chọn nhiều file để xoá hoặc chuyển thư mục
 const Select = (() => {
@@ -4761,7 +4766,9 @@ $('#micBtn').onclick = () => Voice.open();
 $('#apiBtn').onclick = () => Ask.setup();
 Ask.mark(); setInterval(Ask.mark, 2000);
 $('#rmicBtn').onclick = () => Voice.open();
-$('#syncBtn').onclick = () => { if (longPressed) { longPressed = false; return; } Sync.tap(); };
+// máy tính (có chuột): bấm là mở menu Drive (Đồng bộ ngay, Chia sẻ…); điện thoại: chạm để đồng bộ, giữ lâu để mở menu
+const fineMouse = matchMedia('(hover: hover) and (pointer: fine)');
+$('#syncBtn').onclick = () => { if (longPressed) { longPressed = false; return; } fineMouse.matches ? Sync.menu() : Sync.tap(); };
 onLongPress($('#syncBtn'), () => Sync.menu());
 setTool('hand');
 loadLibrary().then(() => Sync.init());

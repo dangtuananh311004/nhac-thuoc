@@ -14,7 +14,7 @@ Vào https://console.cloud.google.com, chọn đúng dự án có Client ID củ
 
 ## 2. Mở chia sẻ trong app (chủ thư mục làm)
 
-1. Bấm nút đồng bộ (giữ lâu), chọn **Chia sẻ cho người khác**.
+1. Mở menu Google Drive: **trên máy tính** bấm nút đồng bộ (nút đầu tiên bên phải icon app); **trên điện thoại** giữ lâu nút đó. Chọn **Chia sẻ cho người khác**.
 2. Lần đầu, app xin quyền Drive đầy đủ để thấy file người khác thêm vào. Bạn đăng nhập lại.
 3. Mở lại **Chia sẻ cho người khác**, chọn **Ai có link cũng vào được**.
 4. App hiện mã thư mục. Gửi mã này cho Claude để gắn vào app. Từ lúc đó, ai mở link app và đăng nhập Google đều được hỏi có vào thư mục chung không.
