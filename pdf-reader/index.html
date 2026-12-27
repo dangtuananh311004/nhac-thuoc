@@ -649,6 +649,7 @@ body.sky #home{overflow:hidden!important}
 #cmic svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:2}
 #cmic.on{background:#ff5a6a;border-color:#ff5a6a;animation:cmicP 1.1s ease-in-out infinite alternate}
 #cmic.wait{opacity:.6}
+#cmic{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
 @keyframes cmicP{from{box-shadow:0 0 0 0 rgba(255,90,106,.5)}to{box-shadow:0 0 0 9px rgba(255,90,106,0)}}
 #csend{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#ffd166;color:#11142e;box-shadow:0 0 16px -4px rgba(255,209,102,.8)}
 #csend svg{width:22px;height:22px;stroke:#11142e;stroke-width:2.6}
@@ -700,7 +701,16 @@ body.night .fhl i{mix-blend-mode:screen}
 #vgo{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#ffd166;box-shadow:0 0 16px -4px rgba(255,209,102,.8)}
 #vgo svg{width:22px;height:22px;stroke:#11142e;stroke-width:2.6}
 #vgo:disabled{background:rgba(255,255,255,.14);box-shadow:none}#vgo:disabled svg{stroke:rgba(255,255,255,.5)}
-#micBtn svg,#rmicBtn svg{fill:none}
+#ptt{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:calc(env(safe-area-inset-bottom) + 14px);z-index:21;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;color:#ffd166;background:rgba(18,21,48,.82);border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 26px -10px rgba(0,0,0,.7),0 0 20px -8px rgba(255,209,102,.5);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .18s,background .18s,opacity .2s}
+#ptt svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;pointer-events:none}
+#ptt.on{transform:scale(1.14);background:#ff5a6a;color:#fff;border-color:#ff5a6a;animation:cmicP 1.1s ease-in-out infinite alternate}
+#ptt.on.far{background:#5b5f78;border-color:#5b5f78;animation:none;transform:scale(1)}
+body:has(#chat.show) #ptt,body:has(#modal.show) #ptt{opacity:0;pointer-events:none}
+body:has(#reader:not(.hidden)) #ptt{width:48px;height:48px;bottom:calc(env(safe-area-inset-bottom) + 8px)}
+body:has(#reader:not(.hidden)) #ptt svg{width:22px;height:22px}
+body:has(#reader:not(.hidden)) #navRow .row{padding-left:58px}
+body.sky #cont{left:86px}
+#voice .cin{padding-left:84px!important}
 </style>
 </head>
 <body class="sky">
@@ -751,7 +761,6 @@ body.night .fhl i{mix-blend-mode:screen}
         <div class="acts">
           <button class="hbtn" id="syncBtn" aria-label="Đồng bộ Google Drive"><svg class="i"><use href="#i-sync"/></svg><i class="sdot"></i></button>
           <button class="hbtn" id="apiBtn" aria-label="API key và model AI"><svg class="i"><use href="#i-key"/></svg><i class="adot"></i></button>
-          <button class="hbtn" id="micBtn" aria-label="Điều khiển bằng giọng nói"><svg class="i"><use href="#i-mic"/></svg></button>
           <button class="hbtn" id="searchBtn" aria-label="Tìm tài liệu"><svg class="i"><use href="#i-search"/></svg></button>
           <button class="hbtn add" id="addBtn" aria-label="Thêm PDF"><svg class="i"><use href="#i-plus"/></svg></button>
         </div>
@@ -792,7 +801,6 @@ body.night .fhl i{mix-blend-mode:screen}
   <div class="bar" id="top">
     <button class="ib" id="backBtn" aria-label="Về thư viện"><svg class="i"><use href="#i-back"/></svg></button>
     <div id="title"></div>
-    <button class="ib" id="rmicBtn" aria-label="Điều khiển bằng giọng nói"><svg class="i"><use href="#i-mic"/></svg></button>
     <button class="ib" id="askBtn" aria-label="Hỏi Claude"><svg class="i"><use href="#i-spark"/></svg></button>
     <button class="editbtn" id="editBtn"><svg class="i"><use href="#i-pen"/></svg><span>Sửa</span></button>
     <button class="ib" id="findBtn" aria-label="Tìm trong file"><svg class="i"><use href="#i-search"/></svg></button>
@@ -834,6 +842,7 @@ body.night .fhl i{mix-blend-mode:screen}
 <div class="toast hidden" id="toast"></div>
 
 <!-- ===== Giọng nói ===== -->
+<button id="ptt" aria-label="Giữ để ra lệnh bằng giọng nói"><svg class="i"><use href="#i-mic"/></svg></button>
 <div id="voice" class="hidden">
   <div class="vback"></div>
   <section class="vsheet" role="dialog" aria-label="Điều khiển bằng giọng nói">
@@ -3973,7 +3982,7 @@ const Ask = (() => {
     const w = document.createElement('div');
     w.className = 'cwel';
     w.innerHTML = `<div class="cav"><svg class="i"><use href="#i-spark"/></svg></div><b>Hỏi gì về tài liệu này cũng được</b>
-      <span>Trợ lý xem ${scope === 'page' ? 'trang bạn đang đọc' : 'toàn bộ tài liệu'} để trả lời. Bấm micro để nói câu hỏi.</span><div class="cchips"></div>`;
+      <span>Trợ lý xem ${scope === 'page' ? 'trang bạn đang đọc' : 'toàn bộ tài liệu'} để trả lời. Giữ micro để nói câu hỏi.</span><div class="cchips"></div>`;
     const ideas = scope === 'page'
       ? ['Tóm tắt trang này', 'Giải thích các ký hiệu trên trang này', 'Liệt kê thiết bị và thông số ở trang này', 'Dịch trang này sang tiếng Việt']
       : ['Tóm tắt cả tài liệu', 'Tài liệu này gồm những phần nào?', 'Liệt kê các ý chính cần nhớ', 'Tìm các chỗ có ghi chú hoặc sửa đổi'];
@@ -4661,37 +4670,59 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   (() => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('#cmic');
     const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    let r = null, ending = null, base = '', wd = 0, got = false, n = 0;
+    let r = null, closing = null, ending = null, base = '', wd = 0, got = false, n = 0, down = 0, pid = null;
     const set = v => { input.value = v; input.dispatchEvent(new Event('input')); };
-    const ui = st => { mic.classList.toggle('on', st === 'on'); mic.classList.toggle('wait', st === 'wait'); mic.setAttribute('aria-label', st === 'on' ? 'Dừng nghe' : 'Nói câu hỏi'); };
+    const ui = st => { mic.classList.toggle('on', st === 'on'); mic.classList.toggle('wait', st === 'wait'); mic.setAttribute('aria-label', st === 'on' ? 'Nhả tay để dừng' : 'Giữ để nói câu hỏi'); };
     const kb = msg => { ui(''); toast(msg, 4500); input.focus(); };
-    function prime(done) { return done(); }
     function start() {
       const my = ++n; got = false;
       base = input.value.trim(); base = base ? base + ' ' : '';
       let x; try { x = new SR(); } catch { return kb('Không mở được micro. Bấm 🎤 trên bàn phím để nói.'); }
-      r = x; x.lang = 'vi-VN'; x.interimResults = true; x.continuous = false;
-      const mine = () => r === x && my === n;
+      r = x; x.lang = 'vi-VN'; x.interimResults = true; x.continuous = true;
+      const mine = () => (r === x || closing === x) && my === n;
       x.onresult = e => { if (!mine()) return; got = true; clearTimeout(wd); let t = ''; for (const q of e.results) t += q[0].transcript; set(base + t.trim()); };
       x.onerror = e => {
-        if (!mine()) return; clearTimeout(wd); r = null; ui('');
+        if (!mine()) return; clearTimeout(wd); r = null; closing = null; ui('');
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') kb('App chưa được phép dùng micro. Vào Cài đặt iPhone › Safari › Micro để cho phép, hoặc bấm 🎤 trên bàn phím.');
-        else if (e.error === 'no-speech') toast('Chưa nghe thấy gì. Bấm micro để nói lại.', 2500);
+        else if (e.error === 'no-speech') toast('Chưa nghe thấy gì. Giữ micro và nói.', 2500);
         else if (e.error !== 'aborted') kb('Nhận giọng nói lỗi (' + e.error + '). Bấm 🎤 trên bàn phím để nói.');
       };
-      x.onend = () => { if (ending === x) ending = null; if (!mine()) return; clearTimeout(wd); r = null; ui(''); if (got) input.focus({ preventScroll: true }); };
+      x.onend = () => { if (ending === x) ending = null; if (closing === x) closing = null; if (r !== x || my !== n) return; clearTimeout(wd); r = null; ui(''); };
       try { x.start(); ui('on'); } catch { r = null; return kb('Micro đang bận. Bấm 🎤 trên bàn phím để nói.'); }
       // không trả chữ trong 4 giây: iPhone đã treo phiên nghe
-      wd = setTimeout(() => { if (mine() && !got) { r = null; ending = x; if (!IOS) try { x.abort(); } catch {} kb('Máy chưa trả chữ. Bấm 🎤 trên bàn phím để nói câu hỏi.'); } }, 4000);
+      wd = setTimeout(() => { if (r === x && my === n && !got) { r = null; ending = x; if (!IOS) try { x.abort(); } catch {} kb('Máy chưa trả chữ. Bấm 🎤 trên bàn phím để nói câu hỏi.'); } }, 4000);
     }
-    mic.onclick = () => {
+    // nhả tay: dừng nghe, chữ nằm trong ô để xem lại và sửa (không tự gửi)
+    function finish(quiet) {
+      if (!r) return;
+      const x = r; r = null; clearTimeout(wd); ui('');
+      if (!IOS) { closing = x; try { x.stop(); } catch {} }
+      else { closing = x; ending = x; setTimeout(() => { if (closing === x) closing = null; }, 700); }   // iPhone: không gọi stop(), nhận thêm chữ cuối một chút
+      if (!quiet) setTimeout(() => { if (input.value.trim()) { input.focus({ preventScroll: true }); const L = input.value.length; try { input.setSelectionRange(L, L); } catch {} } }, IOS ? 700 : 300);
+    }
+    function begin() {
       if (!SR) return kb('Máy này chưa nghe trực tiếp được. Bấm 🎤 trên bàn phím để nói.');
-      if (r) { const x = r; r = null; clearTimeout(wd); ui(''); if (!IOS) { try { x.stop(); } catch {} } else ending = x; return; }
       if (stream) return;
-      ui('wait');
-      const go = () => prime(() => start());
-      if (ending) { const x = ending, t0 = Date.now(); const w = setInterval(() => { if (ending !== x || Date.now() - t0 > 2500) { clearInterval(w); go(); } }, 100); } else go();
+      ui('wait'); input.blur();
+      if (ending) { const x = ending, t0 = Date.now(); const w = setInterval(() => { if (ending !== x || Date.now() - t0 > 2500) { clearInterval(w); if (down) start(); else ui(''); } }, 100); } else start();
+    }
+    mic.addEventListener('pointerdown', e => {
+      e.preventDefault(); if (pid !== null) return;
+      if (r) { finish(); return; }   // đang nghe (thao tác giữ trước bị ngắt): chạm là dừng
+      pid = e.pointerId; try { mic.setPointerCapture(pid); } catch {}
+      down = performance.now(); begin();
+    });
+    const up = loose => {
+      if (pid === null) return; try { mic.releasePointerCapture(pid); } catch {} pid = null;
+      const held = performance.now() - down; down = 0;
+      if (loose) return;   // bị ngắt (hộp xin quyền micro): nghe tiếp, chạm micro để dừng
+      if (held < 320 && !got) { finish(true); ui(''); toast('Giữ micro để nói, nhả ra để xem lại câu hỏi', 2600); return; }
+      finish();
     };
+    mic.addEventListener('pointerup', e => { if (e.pointerId === pid) up(false); });
+    mic.addEventListener('pointercancel', e => { if (e.pointerId === pid) up(true); });
+    mic.addEventListener('contextmenu', e => e.preventDefault());
+    mic.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   })();
   $('#cclose').onclick = close;
   $('#cmore').onclick = settings;
@@ -4735,7 +4766,7 @@ const Voice = (() => {
   };
   const root = $('#voice'), orb = root.querySelector('.vorb'), say = $('#vsay'), inp = $('#vinput'), goB = $('#vgo');
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null, listening = false, busy = false, idle = 0, heard = '';
+  let rec = null, listening = false, busy = false, idle = 0, heard = '', holding = false, commits = 0;
 
   /* ----- danh sách file và thư mục gửi cho Claude, dùng mã ngắn để đỡ tốn token ----- */
   function catalog(q = '') {
@@ -5060,11 +5091,11 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     let r;
     try { r = new SR(); } catch (e) { log('tạo SR lỗi', e.message); listening = false; sync(); say.textContent = 'Không mở được nhận giọng nói. Bấm 🎤 trên bàn phím để nói.'; return; }
     rec = r; heard = ''; alts = []; gotAny = false; tSpeak = 0;
-    r.lang = 'vi-VN'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 5;
+    r.lang = 'vi-VN'; r.interimResults = true; r.continuous = holding; r.maxAlternatives = 5;
     const mine = () => my === sid && rec === r;
     const hung = () => {
         log('#' + my, 'phiên treo: đã mở nhưng không trả chữ');
-        dead++; rec = null; release(r); listening = false; lastStop = performance.now(); sync();
+        dead++; rec = null; release(r); listening = false; holding = false; lastStop = performance.now(); sync();
         kbFallback(IOS ? 'iPhone đang không trả chữ (lỗi của iOS, hay gặp sau vài lần nói). Chạm vòng tròn để thử lại, hoặc nói qua bàn phím:' : 'Nhận giọng nói không trả chữ. Chạm vòng tròn để thử lại, hoặc nói qua bàn phím:');
     };
     let spoke = false;
@@ -5083,6 +5114,8 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       heard = (fin || tmp).trim(); say.textContent = heard || 'Đang nghe…';
       if (heard && !tSpeak) tSpeak = performance.now();
       clearTimeout(idle);
+      // đang giữ nút: chưa chốt, đợi người dùng nhả tay
+      if (holding) return log('#' + my, 'đang giữ, nghe:', JSON.stringify(heard));
       if (fin) { log('#' + my, 'chốt câu:', JSON.stringify(heard), alts.length ? 'khác: ' + JSON.stringify(alts.slice(0, 3)) : ''); return commit(my); }
       log('#' + my, 'đang nghe:', JSON.stringify(heard));
       // tự chốt câu khi chữ đứng yên: chỉ với lệnh ngắn đã rõ; câu còn đang nói dở thì đợi lâu hơn
@@ -5105,7 +5138,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         setTimeout(() => { if (my === sid && root.classList.contains('show')) listen(true); }, 300);
         return;
       }
-      listening = false; rec = null; lastStop = performance.now(); sync();
+      listening = false; rec = null; holding = false; lastStop = performance.now(); sync();
       say.textContent = e.error === 'not-allowed' || e.error === 'service-not-allowed'
         ? 'App chưa được phép dùng micro hoặc nhận giọng nói. Vào Cài đặt iPhone › Safari › Micro (và Nhận dạng giọng nói) để cho phép, hoặc bật “Nghe bằng máy chủ AI” trong nút chìa khoá.'
         : e.error === 'no-speech' ? 'Chưa nghe thấy gì. Chạm vòng tròn để nói lại.'
@@ -5119,6 +5152,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       clearTimeout(wd);
       log('#' + my, 'kết thúc phiên', heard ? 'có chữ' : 'không có chữ');
       listening = false; rec = null; lastStop = performance.now(); sync();
+      if (heard && holding) { log('#' + my, 'phiên tự kết thúc khi còn giữ, đợi nhả tay'); say.textContent = heard; return; }
       if (heard && !busy) { clearTimeout(idle); commit(my); }
       else if (!gotAny && !busy && root.classList.contains('show') && !/lỗi|phép|nghe lại|thử|mạng/i.test(say.textContent)) say.textContent = 'Chưa nghe thấy gì. Chạm vòng tròn để nói lại.';
     };
@@ -5129,7 +5163,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       wd = setTimeout(() => {
         if (!mine() || gotAny) return;
         log('#' + my, 'phiên không mở được micro sau 3 giây');
-        dead++; rec = null; release(r); listening = false; lastStop = performance.now(); sync();
+        dead++; rec = null; release(r); listening = false; holding = false; lastStop = performance.now(); sync();
         if (dead >= 2 || IOS) kbFallback('Nhận giọng nói của máy đang không phản hồi. Chạm vòng tròn để thử lại, hoặc nói qua bàn phím:');
         else say.textContent = 'Micro chưa mở được. Chạm vòng tròn để nói lại.';
       }, 3000);
@@ -5143,7 +5177,40 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     // chốt câu xong thì tắt phiên ngay để nhả micro; sự kiện đến sau của phiên này bị bỏ qua
     if (rec) { const r = rec; rec = null; release(r); listening = false; lastStop = performance.now(); log('#' + my, IOS ? 'chốt câu, để phiên tự kết thúc' : 'tắt phiên sau khi chốt câu'); sync(); }
     if (!q) return;
+    commits++;
     run(q, a);
+  }
+  /* ----- giữ để nói (nút micro nổi) ----- */
+  function holdStart() {
+    if (busy) return;
+    holding = true;
+    if (!root.classList.contains('show')) { warm(); root.classList.remove('hidden'); requestAnimationFrame(() => root.classList.add('show')); }
+    inp.blur();
+    listen();
+    if (!srv()) say.textContent = 'Đang nghe… nhả tay để chạy lệnh';
+  }
+  function holdHint(far) { if (holding) say.textContent = far ? 'Nhả tay để huỷ' : (heard || 'Đang nghe… nhả tay để chạy lệnh'); }
+  function holdLoose() {   // thao tác giữ bị ngắt (hộp xin quyền micro…): nghe tiếp như chế độ chạm, ngừng nói là tự chạy
+    if (!holding) return; holding = false;
+    log('thao tác giữ bị ngắt, nghe tiếp như chế độ chạm');
+    say.textContent = heard || 'Cứ nói lệnh, ngừng nói là app tự chạy';
+  }
+  function holdEnd(how, quiet) {
+    if (!holding) return; holding = false;
+    if (how === 'cancel') { log('huỷ lệnh đang nói'); stopAll(); sync(); heard = ''; if (quiet) close(); else { say.textContent = 'Đã huỷ.'; setTimeout(() => { if (!listening && !busy) close(); }, 700); } return; }
+    if (mrec) { log('nhả tay, dừng thu âm'); return mrec.stop(); }
+    const my = sid, c0 = commits;
+    const none = () => { if (my === sid && commits === c0 && !busy) { stopAll(); sync(); say.textContent = 'Chưa nghe thấy gì. Giữ nút micro, nói xong mới nhả.'; } };
+    if (!rec) { if (heard) commit(my); else none(); return; }
+    log('nhả tay, chốt câu');
+    if (!IOS) {
+      // máy khác: stop() để nhận nốt chữ cuối, kết quả cuối hoặc onend sẽ chốt câu
+      try { rec.stop(); } catch {}
+      setTimeout(() => { if (my === sid && commits === c0) { if (heard) commit(my); else none(); } }, 1500);
+    } else {
+      // iPhone: không gọi stop() (dễ làm phiên sau treo), đợi chữ cuối về một chút rồi chốt; commit tự để phiên kết thúc
+      setTimeout(() => { if (my === sid && commits === c0) { if (heard) commit(my); else none(); } }, 600);
+    }
   }
   function stop() { stopAll(); }
   function stopAll() {
@@ -5197,8 +5264,8 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         if (my !== sid || !mrec) return;
         an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
         const rms = Math.sqrt(sum / buf.length), now = performance.now();
-        if (rms > 6) { spoke = true; quietSince = 0; } else if (spoke) { quietSince = quietSince || now; if (now - quietSince > 1200) return mrec.stop(); }
-        if (now - t0 > 12000) return mrec.stop();
+        if (rms > 6) { spoke = true; quietSince = 0; } else if (spoke && !holding) { quietSince = quietSince || now; if (now - quietSince > 1200) return mrec.stop(); }
+        if (now - t0 > (holding ? 40000 : 12000)) return mrec.stop();
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
@@ -5231,12 +5298,39 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   root.querySelector('.vback').onclick = close;
   $('#vclose').onclick = close;
   $('#vlogBtn').onclick = showLog;
-  return { open, close, run: typed };
+  return { open, close, run: typed, holdStart, holdEnd, holdHint, holdLoose };
 })();
-$('#micBtn').onclick = () => Voice.open();
 $('#apiBtn').onclick = () => Ask.setup();
 Ask.mark(); setInterval(Ask.mark, 2000);
-$('#rmicBtn').onclick = () => Voice.open();
+/* Nút micro nổi ở góc trái dưới, có ở mọi màn: giữ để nói, nhả ra là chạy lệnh.
+   Trượt ngón tay ra xa rồi nhả để huỷ; chạm nhanh thì nhắc giữ để nói. */
+(() => {
+  const b = $('#ptt'); let pid = null, sx = 0, sy = 0, far = false, t0 = 0;
+  const end = how => {
+    if (pid === null) return;
+    try { b.releasePointerCapture(pid); } catch {}
+    pid = null; b.classList.remove('on', 'far');
+    if (how === 'loose') return Voice.holdLoose();
+    if (how === 'up' && performance.now() - t0 < 320) { Voice.holdEnd('cancel', true); toast('Giữ nút micro để nói, nhả ra để chạy lệnh', 2600); return; }
+    Voice.holdEnd(how === 'up' && !far ? 'go' : 'cancel');
+  };
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (pid !== null) return;
+    pid = e.pointerId; try { b.setPointerCapture(pid); } catch {}
+    sx = e.clientX; sy = e.clientY; far = false; t0 = performance.now();
+    b.classList.add('on'); Voice.holdStart();
+  });
+  b.addEventListener('pointermove', e => {
+    if (e.pointerId !== pid) return;
+    const f = Math.hypot(e.clientX - sx, e.clientY - sy) > 90;
+    if (f !== far) { far = f; b.classList.toggle('far', far); Voice.holdHint(far); }
+  });
+  b.addEventListener('pointerup', e => { if (e.pointerId === pid) end('up'); });
+  // iPhone huỷ thao tác giữ khi hiện hộp xin quyền micro: vẫn nghe tiếp, ngừng nói là app tự chạy lệnh
+  b.addEventListener('pointercancel', e => { if (e.pointerId === pid) end('loose'); });
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+})();
 // máy tính (có chuột): bấm là mở menu Drive (Đồng bộ ngay, Chia sẻ…); điện thoại: chạm để đồng bộ, giữ lâu để mở menu
 const fineMouse = matchMedia('(hover: hover) and (pointer: fine)');
 $('#syncBtn').onclick = () => { if (longPressed) { longPressed = false; return; } fineMouse.matches ? Sync.menu() : Sync.tap(); };
