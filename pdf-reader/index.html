@@ -589,6 +589,16 @@ body.sky #home{overflow:hidden!important}
 .pform label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;opacity:.85}
 .pform input{font:inherit;font-size:16px;font-weight:400;padding:10px 12px;border-radius:12px;border:0;outline:none;background:rgba(127,127,140,.16);color:inherit;box-shadow:inset 0 0 0 1px rgba(127,127,140,.25)}
 .pform .pseg{margin:0}
+#modal.top:has(.pform){padding-top:calc(env(safe-area-inset-top) + 10px)}
+#modal.top .panel:has(.pform){max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.prow{display:flex;gap:8px}.prow input{flex:1;min-width:0}
+.ppick{flex:none;padding:0 14px;border-radius:12px;font-weight:700;font-size:14px;color:#11142e;background:#ffd166}
+.plist{display:none;max-height:240px;overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:12px;background:rgba(127,127,140,.12);box-shadow:inset 0 0 0 1px rgba(127,127,140,.22);margin-top:-4px}
+.plist.open{display:block}
+.plist .pg{padding:8px 12px 2px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;opacity:.55}
+.plist .pmsg{padding:10px 12px;font-size:12.5px;line-height:1.4;opacity:.7}
+.plist button{display:flex;flex-direction:column;align-items:flex-start;width:100%;padding:8px 12px;text-align:left;color:inherit;border-top:1px solid rgba(127,127,140,.14)}
+.plist button b{font-size:14.5px;font-weight:600;font-family:ui-monospace,Menlo,monospace}.plist button small{font-size:12px;opacity:.6}
 .pnote{font-size:12.5px;line-height:1.45;opacity:.65}
 .ptest{font-size:13px;line-height:1.4;min-height:0}.ptest.ok{color:#7dffb0}.ptest.bad{color:#ff8a80}
 .dbtns .tst{flex:0 0 auto;padding:0 16px}
@@ -3825,8 +3835,10 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
           <div class="cseg pseg"><button data-f="openai">Kiểu OpenAI</button><button data-f="anthropic">Kiểu Anthropic</button></div>
           <label>Địa chỉ máy chủ<input name="base" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/v1"></label>
           <label>API key<input name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-          <label>Tên model<input name="model" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ví dụ: gpt-4o, claude-sonnet-4-5"></label>
-          <label>Model cho giọng nói (không bắt buộc)<input name="vmodel" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Để trống thì dùng model trên"></label>
+          <label>Tên model<span class="prow"><input name="model" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Bấm Chọn hoặc gõ tên"><button type="button" class="ppick" data-for="model">Chọn</button></span></label>
+          <div class="plist" data-for="model"></div>
+          <label>Model cho giọng nói (không bắt buộc)<span class="prow"><input name="vmodel" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Để trống thì dùng model trên"><button type="button" class="ppick" data-for="vmodel">Chọn</button></span></label>
+          <div class="plist" data-for="vmodel"></div>
           <div class="pnote">Người bán sẽ cho bạn địa chỉ máy chủ và tên model. Key chỉ lưu trên máy này. Nội dung trang và câu hỏi sẽ đi qua máy chủ của người bán.</div>
           <div class="ptest"></div></div>
           <div class="dbtns"><button class="no">Huỷ</button><button class="tst">Thử</button><button class="ok">Lưu</button></div>`);
@@ -3841,6 +3853,24 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         const okb = p.querySelector('.ok'), tst = p.querySelector('.tst');
         const sync = () => { const v = read(); okb.disabled = tst.disabled = !(/^https?:\/\/\S+$/.test(v.base) && v.model && v.key); };
         p.querySelectorAll('input').forEach(i => i.addEventListener('input', sync)); sync();
+        // danh sách model: ưu tiên lấy từ máy chủ người bán, không được thì dùng danh sách có sẵn
+        p.querySelectorAll('.ppick').forEach(btn => btn.onclick = async () => {
+          const name = btn.dataset.for, box = p.querySelector(`.plist[data-for="${name}"]`);
+          if (box.classList.contains('open')) { box.classList.remove('open'); return; }
+          p.querySelectorAll('.plist').forEach(x => x.classList.remove('open'));
+          box.innerHTML = '<div class="pmsg">Đang lấy danh sách từ máy chủ…</div>'; box.classList.add('open');
+          const v = read();
+          let ids = [];
+          try { ids = await listModels(v); } catch {}
+          const known = fmt === 'anthropic' ? [...KNOWN.anthropic, ...KNOWN.openai] : [...KNOWN.openai, ...KNOWN.anthropic];
+          const groups = ids.length
+            ? [['Model máy chủ này có (' + ids.length + ')', ids.map(id => [id, (known.find(k => k[0] === id) || [])[1] || ''])]]
+            : [['OpenAI', KNOWN.openai], ['Anthropic (Claude)', KNOWN.anthropic]];
+          if (fmt === 'anthropic' && !ids.length) groups.reverse();
+          box.innerHTML = (ids.length ? '' : '<div class="pmsg">Máy chủ không trả danh sách, đây là các model chính hiện có. Người bán có thể đặt tên khác, khi đó hãy gõ tay.</div>') +
+            groups.map(([g, list]) => `<div class="pg">${esc(g)}</div>` + list.map(([id, note]) => `<button type="button" data-id="${esc(id)}"><b>${esc(id)}</b>${note ? `<small>${esc(note)}</small>` : ''}</button>`).join('')).join('');
+          box.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => { q(name).value = b.dataset.id; box.classList.remove('open'); sync(); });
+        });
         const save = v => { const { key, ...rest } = v; localStorage.setItem(PKEY, JSON.stringify(rest)); localStorage.setItem(CKEY, key); client = null; };
         tst.onclick = async () => {
           const v = read(), keep = { p: localStorage.getItem(PKEY), k: localStorage.getItem(CKEY) };
@@ -3859,6 +3889,25 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       });
       pending = v => { if (v) { toast('Đã lưu máy chủ khác'); render(); } res(v); };
     });
+  }
+  // các model chính (theo tài liệu chính thức của hai hãng, cập nhật 12/2026)
+  const KNOWN = {
+    openai: [['gpt-6.3-astra', 'Mạnh nhất, suy luận phức tạp'], ['gpt-6.2-sol', 'Cân bằng thông minh và giá'], ['gpt-6.1-terra', 'Nhanh, giỏi đọc hình'], ['gpt-6-luna', 'Rẻ nhất']],
+    anthropic: [['claude-opus-5-6', 'Opus 5.6, thông minh nhất'], ['claude-sonnet-5-6', 'Sonnet 5.6, nhanh, rẻ hơn'], ['claude-haiku-5-5', 'Haiku 5.5, rất nhanh, rẻ nhất'], ['claude-fable-5-2', 'Fable 5.2, mạnh nhất, đắt'], ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5']]
+  };
+  async function listModels(v) {
+    if (!/^https?:\/\/\S+$/.test(v.base) || !v.key) return [];
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+    try {
+      const anth = v.fmt === 'anthropic';
+      const url = anth ? v.base.replace(/\/v1$/, '') + '/v1/models?limit=1000' : v.base + '/models';
+      const headers = anth ? { 'x-api-key': v.key, Authorization: 'Bearer ' + v.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } : { Authorization: 'Bearer ' + v.key };
+      const r = await fetch(url, { headers, signal: ctl.signal });
+      if (!r.ok) return [];
+      const j = await r.json();
+      const arr = Array.isArray(j) ? j : (j.data || j.models || []);
+      return [...new Set(arr.map(x => typeof x === 'string' ? x : x.id || x.name).filter(Boolean))].sort();
+    } finally { clearTimeout(t); }
   }
   async function ping() {
     if (oai()) return (await callOpenAI({ model: model(), max_tokens: 20, messages: [{ role: 'user', content: 'Trả lời đúng một từ: OK' }] }, () => {}, undefined)).text || '(trống)';
