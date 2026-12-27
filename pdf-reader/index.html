@@ -712,7 +712,7 @@ body.night .fhl i{mix-blend-mode:screen}
 .wave.busy .wtime{color:rgba(233,236,255,.65)}
 #vwave{width:min(86%,360px);padding:2px 0}
 .cbox .wave{padding:7px 10px 3px;min-height:38px}
-.cbox.rec #cinput{display:none}
+
 #ptt svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;pointer-events:none}
 #ptt.on{transform:scale(1.14);background:#ff5a6a;color:#fff;border-color:#ff5a6a;animation:cmicP 1.1s ease-in-out infinite alternate}
 #ptt.on.far{background:#5b5f78;border-color:#5b5f78;animation:none;transform:scale(1)}
@@ -3865,6 +3865,87 @@ function waveUI(host, n = 32) {
     stop() { mode = ''; if (raf) cancelAnimationFrame(raf); raf = 0; this.release(); host.classList.remove('on', 'busy'); }
   };
 }
+/* Ghi âm thô bằng Web Audio (không qua MediaRecorder): lấy được đoạn đã ghi bất cứ lúc nào để chép chữ dần trong lúc nói. */
+function pcmRec() {
+  const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+  try { ac.resume(); } catch {}
+  let stream = null, src = null, sp = null, an = null, bufs = [], n = 0, dead = false;
+  const rate = ac.sampleRate;
+  const ready = (async () => {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (dead) { stream.getTracks().forEach(t => t.stop()); throw new Error('aborted'); }
+    src = ac.createMediaStreamSource(stream); an = ac.createAnalyser(); an.fftSize = 1024;
+    sp = ac.createScriptProcessor(4096, 1, 1);
+    const mute = ac.createGain(); mute.gain.value = 0;
+    src.connect(an); src.connect(sp); sp.connect(mute); mute.connect(ac.destination);
+    sp.onaudioprocess = e => { if (dead) return; const d = e.inputBuffer.getChannelData(0); bufs.push(new Float32Array(d)); n += d.length; };
+    if (ac.state !== 'running') await ac.resume();
+  })();
+  return {
+    ready, get an() { return an; }, get stream() { return stream; },
+    seconds: () => n / rate,
+    snap() {   // toàn bộ đoạn đã ghi, đổi về 16 kHz
+      const all = new Float32Array(n); let o = 0; for (const b of bufs) { all.set(b, o); o += b.length; }
+      if (rate === 16000) return all;
+      const k = rate / 16000, m = Math.floor(n / k), out = new Float32Array(m);
+      for (let i = 0; i < m; i++) { const x = i * k, j = Math.floor(x), f = x - j; out[i] = all[j] * (1 - f) + (all[j + 1] || 0) * f; }
+      return out;
+    },
+    close() {
+      dead = true;
+      try { sp && sp.disconnect(); src && src.disconnect(); } catch {}
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      try { ac.close(); } catch {}
+    }
+  };
+}
+// PCM 16 kHz -> wav 16-bit: cắt khoảng lặng đầu cuối, khuếch đại khi nói nhỏ
+function wav16(pcm) {
+  { let a = 0, z = pcm.length - 1; const th = 0.015;
+    while (a < z && Math.abs(pcm[a]) < th) a++; while (z > a && Math.abs(pcm[z]) < th) z--;
+    a = Math.max(0, a - 4000); z = Math.min(pcm.length, z + 4000);
+    if (z - a > 3200) pcm = pcm.subarray(a, z); }
+  if (pcm.length > 16000 * 60) pcm = pcm.subarray(pcm.length - 16000 * 60);
+  let peak = 0; for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs(pcm[i]));
+  const g = peak > 0.001 && peak < 0.5 ? 0.9 / peak : 1;
+  const dv = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+  const ws = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+  ws(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i] * g)) * 0x7fff, true);
+  return new Uint8Array(dv.buffer);
+}
+/* Chép chữ dần trong lúc đang giữ: cứ khi lượt trước xong là gửi lại cả đoạn từ đầu tới lúc đó
+   (gửi cả đoạn nên chữ không nhảy, không mất từ ở chỗ cắt; mỗi lúc chỉ một yêu cầu để máy chủ không chặn). */
+function liveStt(R, hint, show) {
+  let stopped = false, seq = 0, shownSeq = 0, inflight = null, inLen = 0, doneLen = 0, doneText = '';
+  const tick = () => {
+    if (stopped) return;
+    const sec = R.seconds();
+    if (!inflight && sec > 0.9 && sec - doneLen > 0.5 && sec < 45) {
+      const my = ++seq, len = sec;
+      inLen = len;
+      inflight = Ask.transcribeWav(wav16(R.snap()), hint).then(t => {
+        if (my > shownSeq) { shownSeq = my; doneText = t; doneLen = len; if (!stopped && t) show(t); }
+        return { t, len };
+      }).catch(() => null).finally(() => { inflight = null; });
+    }
+    setTimeout(tick, 250);
+  };
+  setTimeout(tick, 700);
+  return {
+    stop() { stopped = true; },
+    // lúc nhả tay: lượt đang chạy (hoặc vừa xong) đã gần trọn đoạn thì dùng luôn, khỏi gửi lại
+    // hoặc phần nói thêm sau lượt đó chỉ là im lặng
+    async reuse(total, pcm) {
+      const quietAfter = len => { if (!pcm) return false; const a = Math.floor(len * 16000); let pk = 0; for (let i = a; i < pcm.length; i++) pk = Math.max(pk, Math.abs(pcm[i])); return pk < 0.03; };
+      if (inflight && (inLen >= total - 0.35 || quietAfter(inLen))) { const r = await inflight; if (r && r.t) return r.t; }
+      if (doneText && (doneLen >= total - 0.35 || quietAfter(doneLen))) return doneText;
+      return null;
+    },
+    last: () => doneText
+  };
+}
 const Ask = (() => {
   const KEY = 'pdfr:akey', MKEY = 'pdfr:amodel', EKEY = 'pdfr:aeffort';
   // các model Claude hiện ra, giống màn "Mô hình" của app Claude (mã gửi đi theo tài liệu chính thức)
@@ -4642,30 +4723,6 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     }
     throw last || new OAIError(0, '');
   }
-  async function toWav16k(blob) {
-    const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
-    let buf;
-    try { const ab = await blob.arrayBuffer(); buf = await new Promise((res, rej) => { const p = ac.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }); }
-    finally { try { ac.close(); } catch {} }
-    const sec = Math.min(buf.duration, 40), OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const oc = new OC(1, Math.max(1, Math.ceil(sec * 16000)), 16000);
-    const src = oc.createBufferSource(); src.buffer = buf; src.connect(oc.destination); src.start(0);
-    let pcm = (await oc.startRendering()).getChannelData(0);
-    // cắt khoảng lặng đầu và cuối (giữ lại 0,25 giây) cho đoạn gửi đi ngắn hơn
-    { let a = 0, z = pcm.length - 1; const th = 0.015;
-      while (a < z && Math.abs(pcm[a]) < th) a++; while (z > a && Math.abs(pcm[z]) < th) z--;
-      a = Math.max(0, a - 4000); z = Math.min(pcm.length, z + 4000);
-      if (z - a > 3200) pcm = pcm.subarray(a, z); }
-    // âm lượng nhỏ thì khuếch đại lên cho dễ nghe
-    let peak = 0; for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs(pcm[i]));
-    const g = peak > 0.001 && peak < 0.5 ? 0.9 / peak : 1;
-    const dv = new DataView(new ArrayBuffer(44 + pcm.length * 2));
-    const ws = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
-    ws(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
-    dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, pcm.length * 2, true);
-    for (let i = 0; i < pcm.length; i++) dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i] * g)) * 0x7fff, true);
-    return new Uint8Array(dv.buffer);
-  }
   const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
   async function audioModel() {
     const P = prov(), isG = id => id && pretty(id).kind === 'gpt';
@@ -4679,10 +4736,9 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     return m;
   }
   let vtime = {};
-  async function chatAudio(blob, hint, onPart) {
-    const tW = performance.now();
-    const data = b64(await toWav16k(blob));
-    vtime.wav = performance.now() - tW; vtime.kb = Math.round(data.length * 3 / 4 / 1024);
+  async function chatAudio(u8, hint, onPart) {
+    const data = b64(u8);
+    vtime.kb = Math.round(u8.length / 1024);
     const sys = 'Chép lại đúng lời nói tiếng Việt trong đoạn ghi âm (có thể lẫn mã, số, chữ tiếng Anh), có dấu. Chỉ trả về câu đã nói, không thêm gì, không trả lời câu đó. Không nghe rõ thì trả về chuỗi rỗng.'
       + (hint ? '\nTên có thể được nhắc tới: ' + hint : '');
     const model = await audioModel();
@@ -4700,17 +4756,18 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     vtime.stt = performance.now() - tS; vtime.model = model;
     return String(r.text || acc || '').trim().replace(/^["“'«]+|["”'»]+$/g, '').trim();
   }
-  async function transcribe(blob, mdl, hint, onPart) {
+  async function transcribeWav(u8, hint, onPart) {
     vtime = {};
     const meth = localStorage.getItem(VMK);
     if (meth !== 'chat') {
-      try { const t = await sttCall(blob, mdl); localStorage.setItem(VMK, 'stt'); return t; }
+      try { const t0 = performance.now(); const t = await sttCall(new Blob([u8], { type: 'audio/wav' }), 'whisper-1'); vtime.stt = performance.now() - t0; vtime.model = 'whisper'; localStorage.setItem(VMK, 'stt'); if (onPart && t) onPart(t); return t; }
       catch (e) { if (e.status === 401 || e.status === 402 || e.status === 429) throw e; }
     }
-    const t = await chatAudio(blob, hint, onPart);
+    const t = await chatAudio(u8, hint, onPart);
     localStorage.setItem(VMK, 'chat');
     return t;
   }
+
   async function toggleSrvVoice() {
     let v = null; try { v = (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' }); } catch {}
     if (v && v.on) { localStorage.setItem('pdfr:vsrv', JSON.stringify({ ...v, on: false })); toast('Đã tắt. Giọng nói dùng lại nhận dạng của máy.'); return; }
@@ -4857,29 +4914,29 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     async function recStart(v) {
       recWant = true; discard = false; ui('wait'); input.blur();
       base = input.value.trim(); base = base ? base + ' ' : '';
-      try { ms = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-      catch { recWant = false; return kb('App chưa được phép dùng micro. Vào Cài đặt iPhone › Safari › Micro để cho phép.'); }
-      if (!recWant) { dropMic(); ui(''); return; }
-      const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
-      const chunks = [], m = type ? new MediaRecorder(ms, { mimeType: type }) : new MediaRecorder(ms);
-      mr = m; m.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
-      m.onstop = async () => {
-        mr = null; dropMic();
-        const blob = new Blob(chunks, { type: m.mimeType || type || 'audio/webm' });
-        if (discard) { ui(''); waveOff(); return; }
-        if (blob.size < 2000) { ui(''); waveOff(); return toast('Chưa nghe thấy gì. Giữ micro và nói.', 2500); }
+      let R;
+      try { R = pcmRec(); await R.ready; }
+      catch { if (R) R.close(); if (!recWant) { ui(''); return; } recWant = false; return kb('App chưa được phép dùng micro. Vào Cài đặt iPhone › Safari › Micro để cho phép.'); }
+      if (!recWant) { R.close(); ui(''); return; }
+      const hint = cur ? cur.name.replace(/\.pdf$/i, '') : '';
+      const live = liveStt(R, hint, t => { if (mr) set(base + t); });
+      mr = { state: 'recording', stop: async () => {
+        mr = null; live.stop();
+        const total = R.seconds(), pcm = R.snap(); R.close();
+        if (discard) { set(base.trim()); ui(''); waveOff(); return; }
+        if (total < 0.4) { ui(''); waveOff(); return toast('Chưa nghe thấy gì. Giữ micro và nói.', 2500); }
         ui('wait'); mic.disabled = true; cw.busy('Đang chép chữ…');
         try {
-          const hint = cur ? cur.name.replace(/\.pdf$/i, '') : '';
-          const t = await transcribe(blob, v.model, hint, t => set(base + t));
+          let t = await live.reuse(total, pcm);
+          if (t == null) t = await transcribeWav(wav16(pcm), hint, t => set(base + t));
           if (t) { set(base + t); input.focus({ preventScroll: true }); } else toast('Chưa nghe rõ. Giữ micro và nói lại.', 2500);
         } catch (e) {
           if ([400, 404, 405, 415, 422].includes(e.status)) { try { localStorage.setItem('pdfr:vsrv', JSON.stringify({ on: false, model: 'whisper-1', auto: true })); } catch {} toast('⚠️ Model của người bán không nhận âm thanh. Đã chuyển về nhận dạng của iPhone, giữ micro để nói lại.', 6000); }
           else toast('⚠️ Không chuyển được giọng nói thành chữ: ' + oaiErr(e), 5000);
         }
         finally { mic.disabled = false; ui(''); waveOff(); }
-      };
-      m.start(); ui('on'); cbox.classList.add('rec'); cw.rec(ms);
+      } };
+      ui('on'); cbox.classList.add('rec'); cw.rec(R.stream, R.an);
     }
     function recStop(cancel) { recWant = false; discard = !!cancel; if (mr && mr.state !== 'inactive') { try { mr.stop(); } catch {} } else if (!mr) ui(''); }
     mic.addEventListener('pointerdown', e => {
@@ -4887,7 +4944,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       if (mr) { recStop(); return; }   // thao tác giữ trước bị ngắt: chạm là dừng ghi âm
       if (r) { finish(); return; }   // đang nghe (thao tác giữ trước bị ngắt): chạm là dừng
       const v = srvOn();
-      if (v && navigator.mediaDevices && window.MediaRecorder) { pid = e.pointerId; try { mic.setPointerCapture(pid); } catch {} down = performance.now(); recStart(v); return; }
+      if (v && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { pid = e.pointerId; try { mic.setPointerCapture(pid); } catch {} down = performance.now(); recStart(v); return; }
       pid = e.pointerId; try { mic.setPointerCapture(pid); } catch {}
       down = performance.now(); begin();
     });
@@ -4925,7 +4982,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   // nút chìa khoá ở màn hình chính: chưa có key thì chọn nhà cung cấp, có rồi thì mở cài đặt
   function setup() { if (!apiKey()) pickProv(); else settings(); }
   function mark() { const b = document.getElementById('apiBtn'); if (b) b.classList.toggle('on', !!apiKey()); }
-  return { open, close, send, setup, mark, provForm, transcribe, vtime: () => vtime, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, callAnth, oaiErr, errText: e => custom() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
+  return { open, close, send, setup, mark, provForm, transcribeWav, vtime: () => vtime, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, callAnth, oaiErr, errText: e => custom() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
 })();
 $('#askBtn').onclick = () => Ask.open();
 /* ================= Điều khiển bằng giọng nói =================
@@ -5413,34 +5470,35 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   async function record() {
     stopAll();
     const my = ++sid;
-    if (!navigator.mediaDevices || !window.MediaRecorder) { say.textContent = 'Máy này không thu âm được. Tắt “Nghe bằng máy chủ AI” hoặc bấm 🎤 trên bàn phím.'; log('không có MediaRecorder'); return; }
-    try { mstream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-    catch (e) { log('micro bị chặn', e.name); say.textContent = 'App chưa được phép dùng micro. Vào Cài đặt iPhone › Safari › Micro để cho phép.'; return; }
-    if (my !== sid) { mstream.getTracks().forEach(t => t.stop()); mstream = null; return; }
-    const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
-    const chunks = [];
-    mrec = type ? new MediaRecorder(mstream, { mimeType: type }) : new MediaRecorder(mstream);
-    mrec.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say.textContent = 'Máy này không thu âm được. Bấm 🎤 trên bàn phím để nói.'; log('không có getUserMedia'); return; }
+    listening = true; sync();
+    let R;
+    try { R = pcmRec(); await R.ready; }
+    catch (e) { if (R) R.close(); listening = false; sync(); if (my !== sid) return; log('micro bị chặn', e.name || e.message); say.textContent = 'App chưa được phép dùng micro. Vào Cài đặt iPhone › Safari › Micro để cho phép.'; return; }
+    if (my !== sid) { R.close(); return; }
     const t0 = performance.now();
-    mrec.onstop = async () => {
-      const mt = (mrec && mrec.mimeType) || type || 'audio/webm';
-      mrec = null; if (mstream) { mstream.getTracks().forEach(t => t.stop()); mstream = null; } if (actx) { try { actx.close(); } catch {} actx = null; }
+    const hint = [...Folders.list.map(f => f.name), ...library.slice(0, 40).map(r => r.name.replace(/\.pdf$/i, ''))].join(', ').slice(0, 600);
+    // chữ hiện dần trong lúc nói
+    const live = liveStt(R, hint, t => { if (my === sid && mrec) say.textContent = t; });
+    log('#' + my, 'bắt đầu ghi âm', Math.round(R.stream && R.stream.getAudioTracks()[0] ? 1 : 0));
+    const end = async keep => {
+      live.stop();
+      const total = R.seconds(), pcm = R.snap(); R.close();
       listening = false; sync();
-      const blob = new Blob(chunks, { type: mt });
+      if (!keep) { vw.stop(); return; }
+      log('#' + my, 'thu xong', total.toFixed(1) + 's');
+      if (total < 0.4) { vw.stop(); say.textContent = 'Chưa nghe thấy gì. Giữ nút micro và nói.'; return; }
       vw.busy('Đang chép chữ…');
-      log('#' + my, 'thu xong', Math.round((performance.now() - t0) / 100) / 10 + 's', Math.round(blob.size / 1024) + 'KB');
-      if (blob.size < 2000) { vw.stop(); say.textContent = 'Chưa nghe thấy gì. Giữ nút micro và nói.'; return; }
-      say.textContent = '';
-      const tA = performance.now();
+      const tA = performance.now(), sec = x => (x / 1000).toFixed(1).replace('.', ',') + ' s';
       try {
-        const hint = [...Folders.list.map(f => f.name), ...library.slice(0, 40).map(r => r.name.replace(/\.pdf$/i, ''))].join(', ').slice(0, 600);
-        const text = await Ask.transcribe(blob, srv().model, hint, t => { if (my === sid) say.textContent = t; });
-        const vt = Ask.vtime(), sec = x => (x / 1000).toFixed(1).replace('.', ',') + ' s';
-        const full = 'ghi ' + sec(tA - t0) + (vt.wav != null ? ' · nén ' + Math.round(vt.wav) + ' ms, ' + vt.kb + ' KB' : '') + ' · chép ' + sec(vt.stt != null ? vt.stt : performance.now() - tA) + (vt.model ? ' (' + vt.model + ')' : '');
+        let text = await live.reuse(total, pcm), how = 'dùng lượt chép dần';
+        if (text == null) { how = 'chép lại cả câu'; text = await Ask.transcribeWav(wav16(pcm), hint, t => { if (my === sid) say.textContent = t; }); }
+        const vt = Ask.vtime();
         hearLabel = 'Chép chữ ' + sec(performance.now() - tA);
-        log('#' + my, 'máy chủ nghe ra:', JSON.stringify(text), full);
+        log('#' + my, 'máy chủ nghe ra:', JSON.stringify(text), 'ghi ' + sec(total * 1000) + ' · ' + how + ' ' + sec(performance.now() - tA) + (vt.kb ? ' · ' + vt.kb + ' KB' : '') + (vt.model ? ' (' + vt.model + ')' : ''));
         vw.stop();
-        if (!text.trim()) { say.textContent = 'Chưa nghe rõ. Giữ nút micro và nói lại.'; return; }
+        if (my !== sid) return;
+        if (!String(text || '').trim()) { say.textContent = 'Chưa nghe rõ. Giữ nút micro và nói lại.'; return; }
         run(text);
       } catch (e) {
         vw.stop(); log('#' + my, 'chuyển chữ lỗi', e.status || '', e.message);
@@ -5448,19 +5506,18 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         else say.textContent = '⚠️ Không chuyển được giọng nói thành chữ: ' + Ask.oaiErr(e);
       }
     };
-    mrec.start(); listening = true; sync(); say.textContent = holding ? 'Đang nghe… nhả tay để chạy lệnh' : 'Đang nghe… nói xong ngừng một chút'; log('#' + my, 'bắt đầu thu âm', type || 'mặc định');
-    // tự dừng khi im lặng 1,2 giây sau khi đã nói, tối đa 12 giây
+    // giống MediaRecorder để các chỗ khác (nhả tay, huỷ) gọi được: stop() là chốt, đặt onstop = null trước khi stop() là huỷ
+    mrec = { onstop: true, stop() { const keep = !!this.onstop; if (mrec === this) mrec = null; end(keep); } };
+    say.textContent = holding ? 'Nhả tay để chạy lệnh' : 'Nói xong ngừng một chút';
     try {
-      actx = new (window.AudioContext || window.webkitAudioContext)();
-      const an = actx.createAnalyser(); an.fftSize = 1024; actx.createMediaStreamSource(mstream).connect(an);
-      const buf = new Uint8Array(an.fftSize); let spoke = false, quietSince = 0;
-      vw.rec(mstream, an); say.textContent = holding ? 'Nhả tay để chạy lệnh' : 'Nói xong ngừng một chút';
+      const an = R.an, buf = new Uint8Array(an.fftSize); let spoke = false, quietSince = 0;
+      vw.rec(R.stream, an);
       const tick = () => {
         if (my !== sid || !mrec) return;
         an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
         const rms = Math.sqrt(sum / buf.length), now = performance.now();
         if (rms > 6) { spoke = true; quietSince = 0; } else if (spoke && !holding) { quietSince = quietSince || now; if (now - quietSince > 1200) return mrec.stop(); }
-        if (now - t0 > (holding ? 40000 : 12000)) return mrec.stop();
+        if (now - t0 > (holding ? 60000 : 12000)) return mrec.stop();
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
