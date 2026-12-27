@@ -595,7 +595,29 @@ body.sky #home{overflow:hidden!important}
 #csend.stop svg{fill:#11142e;stroke:none}
 #csend:disabled{background:rgba(255,255,255,.14);box-shadow:none}#csend:disabled svg{stroke:rgba(255,255,255,.5)}
 #askBtn svg{color:#ffd166}
-#title{max-width:calc(100% - 222px)}
+#title{max-width:calc(100% - 274px)}
+/* ===== Giọng nói ===== */
+#voice{position:fixed;inset:0;z-index:19}
+#voice.hidden{display:none}
+#voice .vback{position:absolute;inset:0;background:rgba(3,4,14,.5);opacity:0;transition:opacity .3s}
+#voice.show .vback{opacity:1}
+.vsheet{position:absolute;left:0;right:0;bottom:0;margin:0 auto;width:min(100%,560px);display:flex;flex-direction:column;align-items:center;gap:14px;padding:26px 0 calc(env(safe-area-inset-bottom) + 6px);color:#e9ecff;background:linear-gradient(180deg,rgba(22,26,60,.93),rgba(8,10,28,.97));-webkit-backdrop-filter:blur(26px) saturate(170%);backdrop-filter:blur(26px) saturate(170%);border:1px solid rgba(255,255,255,.12);border-bottom:0;border-radius:28px 28px 0 0;transform:translateY(105%);transition:transform .45s cubic-bezier(.2,.9,.25,1)}
+#voice.show .vsheet{transform:none}
+#vclose{position:absolute;top:12px;right:12px}
+.vorb{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;color:#11142e;background:radial-gradient(circle at 35% 30%,#fff3c4,#ffd166 55%,#e8a93c);box-shadow:0 0 30px -6px rgba(255,209,102,.8)}
+.vorb svg{width:34px;height:34px;stroke:#11142e;stroke-width:2.2;fill:none}
+#voice.on .vorb{animation:vpulse 1.3s ease-in-out infinite}
+@keyframes vpulse{0%,100%{box-shadow:0 0 0 0 rgba(255,209,102,.55),0 0 30px -6px rgba(255,209,102,.8)}50%{box-shadow:0 0 0 18px rgba(255,209,102,0),0 0 40px -4px rgba(255,209,102,.9)}}
+#voice.busy .vorb{animation:vspin 1s linear infinite;opacity:.8}
+@keyframes vspin{to{transform:rotate(360deg)}}
+#vsay{min-height:44px;max-width:88%;text-align:center;font-size:15.5px;line-height:1.45;color:rgba(233,236,255,.85)}
+#voice .cin{width:100%;box-sizing:border-box}
+#vinput{flex:1;border:0;outline:none;font:inherit;font-size:16px;padding:10px 14px;border-radius:21px;background:rgba(255,255,255,.08);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+#vinput::placeholder{color:rgba(233,236,255,.45)}
+#vgo{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#ffd166;box-shadow:0 0 16px -4px rgba(255,209,102,.8)}
+#vgo svg{width:22px;height:22px;stroke:#11142e;stroke-width:2.6}
+#vgo:disabled{background:rgba(255,255,255,.14);box-shadow:none}#vgo:disabled svg{stroke:rgba(255,255,255,.5)}
+#micBtn svg,#rmicBtn svg{fill:none}
 </style>
 </head>
 <body class="sky">
@@ -606,6 +628,7 @@ body.sky #home{overflow:hidden!important}
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></symbol>
@@ -645,6 +668,7 @@ body.sky #home{overflow:hidden!important}
         <div class="acts">
           <button class="hbtn" id="syncBtn" aria-label="Đồng bộ Google Drive"><svg class="i"><use href="#i-sync"/></svg><i class="sdot"></i></button>
           <button class="hbtn add" id="addBtn" aria-label="Thêm PDF"><svg class="i"><use href="#i-plus"/></svg></button>
+          <button class="hbtn" id="micBtn" aria-label="Điều khiển bằng giọng nói"><svg class="i"><use href="#i-mic"/></svg></button>
           <button class="hbtn" id="searchBtn" aria-label="Tìm tài liệu"><svg class="i"><use href="#i-search"/></svg></button>
         </div>
       </div>
@@ -683,6 +707,7 @@ body.sky #home{overflow:hidden!important}
   <div class="bar" id="top">
     <button class="ib" id="backBtn" aria-label="Về thư viện"><svg class="i"><use href="#i-back"/></svg></button>
     <div id="title"></div>
+    <button class="ib" id="rmicBtn" aria-label="Điều khiển bằng giọng nói"><svg class="i"><use href="#i-mic"/></svg></button>
     <button class="ib" id="askBtn" aria-label="Hỏi Claude"><svg class="i"><use href="#i-spark"/></svg></button>
     <button class="editbtn" id="editBtn"><svg class="i"><use href="#i-pen"/></svg><span>Sửa</span></button>
     <button class="ib" id="menuBtn" aria-label="Thêm"><svg class="i"><use href="#i-more"/></svg></button>
@@ -722,6 +747,16 @@ body.sky #home{overflow:hidden!important}
 <div id="modal"><div class="panel" id="panel"></div></div>
 <div class="toast hidden" id="toast"></div>
 
+<!-- ===== Giọng nói ===== -->
+<div id="voice" class="hidden">
+  <div class="vback"></div>
+  <section class="vsheet" role="dialog" aria-label="Điều khiển bằng giọng nói">
+    <button class="cib" id="vclose" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button>
+    <button class="vorb" aria-label="Nói"><svg class="i"><use href="#i-mic"/></svg></button>
+    <div id="vsay"></div>
+    <div class="cin"><input id="vinput" type="text" placeholder="Hoặc gõ lệnh…" enterkeyhint="send" autocomplete="off"><button id="vgo" aria-label="Làm"><svg class="i"><use href="#i-send"/></svg></button></div>
+  </section>
+</div>
 <!-- ===== Hỏi Claude ===== -->
 <div id="chat" class="hidden">
   <div class="cback"></div>
@@ -3717,9 +3752,167 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     if (n >= 1 && n <= els.length) { close(); setTimeout(() => goTo(n), 250); }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('show') && !modal.classList.contains('show')) close(); });
-  return { open, close, get isOpen() { return root.classList.contains('show'); } };
+  return { open, close, send, client: getClient, errText: e => sdk ? errText(e) : '', count: (u, m) => { const c = costOf(u, m); addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
 })();
 $('#askBtn').onclick = () => Ask.open();
+/* ================= Điều khiển bằng giọng nói =================
+   Nói (hoặc gõ) một câu tiếng Việt; Claude Haiku đọc danh sách file/thư mục hiện có, hiểu ý
+   và trả về các thao tác. App tự làm các thao tác đó; xoá luôn hỏi lại trước. */
+const Voice = (() => {
+  const OPS = ['open_file', 'goto_page', 'next_page', 'prev_page', 'zoom', 'fit_width', 'search', 'open_folder', 'back_to_library',
+    'create_folder', 'rename_folder', 'move_file', 'delete_file', 'delete_folder', 'ask_document', 'night_mode', 'none'];
+  const SCHEMA = {
+    type: 'object', additionalProperties: false, required: ['reply', 'actions'],
+    properties: {
+      reply: { type: 'string' },
+      actions: { type: 'array', items: {
+        type: 'object', additionalProperties: false, required: ['op', 'file', 'folder', 'page', 'text'],
+        properties: { op: { type: 'string', enum: OPS }, file: { type: 'string' }, folder: { type: 'string' }, page: { type: 'integer' }, text: { type: 'string' } }
+      } }
+    }
+  };
+  const root = $('#voice'), orb = root.querySelector('.vorb'), say = $('#vsay'), inp = $('#vinput'), goB = $('#vgo');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, listening = false, busy = false, idle = 0, heard = '';
+
+  /* ----- danh sách file và thư mục gửi cho Claude, dùng mã ngắn để đỡ tốn token ----- */
+  function catalog() {
+    const fmap = new Map(), dmap = new Map();
+    const dl = Folders.list.map((f, i) => { const k = 'd' + (i + 1); dmap.set(k, f); return `${k} | ${Folders.label(f.id)}`; });
+    const fl = library.map((r, i) => { const k = 'f' + (i + 1); fmap.set(k, r); const f = r.folder && Folders.byId(r.folder); return `${k} | ${r.name} | ${f ? Folders.label(f.id) : 'chưa xếp'} | ${r.pages || '?'} trang`; });
+    const dk = f => f ? [...dmap].find(([, v]) => v === f)?.[0] || '' : '';
+    const fk = r => r ? [...fmap].find(([, v]) => v === r)?.[0] || '' : '';
+    const inReader = !$('#reader').classList.contains('hidden');
+    const state = inReader && cur
+      ? `Đang đọc file ${fk(cur)} ("${cur.name}"), trang ${curPage}/${els.length}, zoom ${Math.round(zoom * 100)}%.`
+      : `Đang ở màn hình thư viện (bầu trời sao)${Folders.sel && Folders.byId(Folders.sel) ? ', đang mở thư mục ' + dk(Folders.byId(Folders.sel)) : ''}.`;
+    return { fmap, dmap, text: `THƯ MỤC (mã | đường dẫn):\n${dl.join('\n') || '(chưa có)'}\n\nFILE (mã | tên | thư mục | số trang):\n${fl.join('\n') || '(chưa có)'}\n\nTRẠNG THÁI: ${state}` };
+  }
+  const SYSTEM = `Bạn điều khiển một app đọc PDF trên điện thoại bằng lời nói tiếng Việt của người dùng. Câu nói đến từ nhận giọng nói nên có thể sai chính tả, thiếu dấu, nghe nhầm số hay mã (ví dụ "lô hai hai" là "Lô 22", "ca em" là "KM", "e lê" là "ELE").
+Hãy hiểu ý và trả về JSON gồm "reply" (một câu tiếng Việt ngắn nói bạn làm gì, hoặc hỏi lại nếu không rõ) và "actions" (danh sách thao tác theo thứ tự).
+Mỗi thao tác có đủ các trường op, file, folder, page, text; trường không dùng thì để "" hoặc 0. "file" và "folder" là MÃ trong danh sách (f12, d3), không phải tên.
+- open_file: mở file (file). Có thể kèm goto_page sau đó.
+- goto_page: tới trang (page). next_page / prev_page: trang sau / trước.
+- zoom: phóng to đến page phần trăm (ví dụ 200). fit_width: vừa khung.
+- search: tìm file theo chữ (text).
+- open_folder: mở thư mục (folder); folder "" là về bầu trời tổng.
+- back_to_library: đóng file đang đọc, về thư viện.
+- create_folder: tạo thư mục tên text, nằm trong folder (folder "" là thư mục gốc).
+- rename_folder: đổi tên folder thành text.
+- move_file: chuyển file (file "" là file đang đọc) vào folder (folder "" là bỏ khỏi thư mục).
+- delete_file: xoá file (file "" là file đang đọc). delete_folder: xoá thư mục folder. App sẽ hỏi lại người dùng trước khi xoá.
+- ask_document: câu hỏi về nội dung file đang đọc (text là câu hỏi, viết lại cho rõ). Nếu chưa mở file nào thì open_file trước.
+- night_mode: bật/tắt chế độ ban đêm.
+- none: không làm gì (câu không phải lệnh, hoặc không chắc). Khi không chắc file nào, đừng đoán: dùng none và hỏi lại trong reply, nêu 2-3 file gần nhất.
+Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22", "P&ID".`;
+
+  async function run(q) {
+    q = (q || '').trim();
+    if (!q || busy) return;
+    if (!localStorage.getItem('pdfr:akey')) { close(); toast('Cần dán API key trước: mở một file, bấm ✦ rồi Dán API key', 4000); return; }
+    stop(); busy = true; root.classList.add('busy');
+    say.textContent = '“' + q + '”'; inp.value = ''; sync();
+    const cat = catalog();
+    try {
+      const cl = await Ask.client();
+      const res = await cl.messages.create({
+        model: 'claude-haiku-5-5',
+        max_tokens: 2000,
+        system: [{ type: 'text', text: SYSTEM }, { type: 'text', text: cat.text, cache_control: { type: 'ephemeral' } }],
+        messages: [{ role: 'user', content: q }],
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } }
+      });
+      Ask.count(res.usage || {}, res.model || 'claude-haiku-5-5');
+      if (res.stop_reason === 'refusal') throw new Error('Claude không thực hiện lệnh này.');
+      const txt = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+      let plan; try { plan = JSON.parse(txt); } catch { throw new Error('Không hiểu được lệnh, bạn nói lại giúp nhé.'); }
+      busy = false; root.classList.remove('busy');
+      const acts = (plan.actions || []).filter(a => a.op && a.op !== 'none');
+      if (!acts.length) { say.textContent = plan.reply || 'Mình chưa hiểu, bạn nói lại nhé.'; return; }
+      close();
+      if (plan.reply) toast(plan.reply, 2200);
+      for (const a of acts) { if ((await act(a, cat)) === false) break; }
+    } catch (e) {
+      busy = false; root.classList.remove('busy');
+      say.textContent = '⚠️ ' + (Ask.errText(e) || e.message || String(e));
+    } finally { busy = false; root.classList.remove('busy'); sync(); }
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const inReader = () => !$('#reader').classList.contains('hidden');
+  async function ready() { for (let i = 0; i < 80 && !(pdf && els.length); i++) await sleep(100); await sleep(150); }
+  async function toLibrary() { if (inReader()) { $('#backBtn').click(); await sleep(700); } }
+  async function act(a, cat) {
+    const file = a.file ? cat.fmap.get(a.file) : (inReader() ? cur : null);
+    const folder = a.folder ? cat.dmap.get(a.folder) : null;
+    switch (a.op) {
+      case 'open_file':
+        if (!file) return toast('Không tìm thấy file đó'), false;
+        if (inReader() && cur === file) return;
+        await toLibrary(); openReader(file); await ready(); return;
+      case 'goto_page': if (!inReader()) return false; goTo(a.page); await sleep(300); return;
+      case 'next_page': if (inReader()) goTo(curPage + 1); return;
+      case 'prev_page': if (inReader()) goTo(curPage - 1); return;
+      case 'zoom': if (inReader() && a.page > 0) { setZoom(Math.min(10, Math.max(0.25, a.page / 100))); await sleep(400); } return;
+      case 'fit_width': if (inReader()) { setZoom(1); await sleep(300); } return;
+      case 'search': await toLibrary(); setSearch(true); $('#q').value = a.text; renderLibrary(); return;
+      case 'open_folder': await toLibrary(); Folders.setSel(folder ? folder.id : ''); renderLibrary(); return;
+      case 'back_to_library': await toLibrary(); return;
+      case 'create_folder': if (!a.text) return; await Folders.create(a.text, folder ? folder.id : ''); toast('Đã tạo thư mục “' + a.text + '”'); return;
+      case 'rename_folder': if (!folder || !a.text) return toast('Không tìm thấy thư mục đó'), false; await Folders.rename(folder, a.text); toast('Đã đổi tên thành “' + a.text + '”'); return;
+      case 'move_file': if (!file) return toast('Không tìm thấy file đó'), false; await Folders.move(file, folder ? folder.id : ''); return;
+      case 'delete_file': {
+        if (!file) return toast('Không tìm thấy file đó'), false;
+        if (inReader() && cur === file) { await deleteOpen(); return false; }
+        return (await deleteFile(file)) ? undefined : false; // hộp xác nhận nằm trong deleteFile
+      }
+      case 'delete_folder': if (!folder) return toast('Không tìm thấy thư mục đó'), false; await Folders.remove(folder); return;
+      case 'ask_document': if (!inReader()) return false; Ask.open(); await sleep(450); Ask.send(a.text); return;
+      case 'night_mode': toggleNight(); return;
+    }
+  }
+
+  /* ----- nghe ----- */
+  function listen() {
+    if (!SR) { inp.focus(); say.textContent = 'Máy này chưa nhận giọng nói trực tiếp. Bấm 🎤 trên bàn phím để nói, rồi bấm gửi.'; return; }
+    try {
+      rec = new SR(); rec.lang = 'vi-VN'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+      heard = '';
+      rec.onresult = e => {
+        let fin = '', tmp = '';
+        for (const r of e.results) (r.isFinal ? (fin += r[0].transcript) : (tmp += r[0].transcript));
+        heard = (fin || tmp).trim(); say.textContent = heard || 'Đang nghe…';
+        clearTimeout(idle);
+        if (fin) idle = setTimeout(() => run(heard), 500);
+      };
+      rec.onerror = e => {
+        listening = false; sync();
+        const msg = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'App chưa được phép dùng micro. Bạn có thể bấm 🎤 trên bàn phím để nói.'
+          : e.error === 'no-speech' ? 'Chưa nghe thấy gì. Chạm vào vòng tròn để nói lại.' : 'Nhận giọng nói lỗi (' + e.error + '). Bấm 🎤 trên bàn phím để nói.';
+        say.textContent = msg;
+        if (e.error !== 'no-speech') inp.focus();
+      };
+      rec.onend = () => { listening = false; sync(); if (heard && !busy) { clearTimeout(idle); run(heard); } };
+      rec.start(); listening = true; say.textContent = 'Đang nghe…'; sync();
+    } catch { listening = false; sync(); inp.focus(); }
+  }
+  function stop() { clearTimeout(idle); if (rec) { const r = rec; rec = null; r.onend = null; try { r.abort(); } catch {} } listening = false; }
+  function sync() { root.classList.toggle('on', listening); goB.disabled = busy || !inp.value.trim(); }
+  function open() {
+    root.classList.remove('hidden'); requestAnimationFrame(() => root.classList.add('show'));
+    say.textContent = 'Ví dụ: “mở bản vẽ Lô 22 trang 5”, “chuyển file này vào Điện”, “tạo thư mục Bơm trong KMDD”';
+    listen();
+  }
+  function close() { stop(); inp.blur(); root.classList.remove('show'); setTimeout(() => { if (!root.classList.contains('show')) root.classList.add('hidden'); }, 350); }
+  orb.onclick = () => { if (listening) { stop(); sync(); if (heard) run(heard); } else listen(); };
+  goB.onclick = () => run(inp.value);
+  inp.addEventListener('input', () => { if (listening) { stop(); } sync(); });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(inp.value); } if (e.key === 'Escape') close(); });
+  root.querySelector('.vback').onclick = close;
+  $('#vclose').onclick = close;
+  return { open, close, run };
+})();
+$('#micBtn').onclick = () => Voice.open();
+$('#rmicBtn').onclick = () => Voice.open();
 $('#syncBtn').onclick = () => { if (longPressed) { longPressed = false; return; } Sync.tap(); };
 onLongPress($('#syncBtn'), () => Sync.menu());
 setTool('hand');
