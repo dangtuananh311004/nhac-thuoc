@@ -621,6 +621,7 @@ body.sky #home{overflow:hidden!important}
 #csend.stop svg{fill:#11142e;stroke:none}
 #csend:disabled{background:rgba(255,255,255,.14);box-shadow:none}#csend:disabled svg{stroke:rgba(255,255,255,.5)}
 #askBtn svg{color:#ffd166}
+.act .al{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left}.act .al small.asub{font-size:12.5px;line-height:1.3;opacity:.62;font-weight:400}
 #title{max-width:calc(100% - 326px)}
 @media (max-width:400px){#top{gap:6px}#reader .ib,#reader .editbtn{width:40px;height:40px}#title{max-width:calc(100% - 290px);padding:0 10px}}
 /* ===== Tìm trong file ===== */
@@ -1005,6 +1006,7 @@ function actionSheet(title, items, opt = {}) {
         b.className = 'act' + (it.danger ? ' danger' : '');
         b.innerHTML = `<span class="ai" style="--t:${TINT[it.icon] || '#8e8e93'}">${icon(it.icon || 'more')}</span><span class="al"><span></span></span>${it.chev ? '<svg class="i chev"><use href="#i-back"/></svg>' : ''}`;
         b.querySelector('.al span').textContent = it.label;
+        if (opt.subs && it.sub) { const sm = document.createElement('small'); sm.className = 'asub'; sm.textContent = it.sub; b.querySelector('.al').appendChild(sm); }
         b.onclick = run(it); g.appendChild(b);
       }
       p.appendChild(g);
@@ -3774,11 +3776,29 @@ const Trans = (() => {
    Key chỉ nằm trong localStorage của máy này: không có trong mã nguồn, không đồng bộ lên Drive. */
 const Ask = (() => {
   const KEY = 'pdfr:akey', MKEY = 'pdfr:amodel', EKEY = 'pdfr:aeffort';
+  // các model Claude hiện ra, giống màn "Mô hình" của app Claude (mã gửi đi theo tài liệu chính thức)
   const MODELS = [
-    ['claude-opus-5-6', 'Opus 5.6', 'Thông minh nhất'],
-    ['claude-sonnet-5-6', 'Sonnet 5.6', 'Nhanh, rẻ hơn'],
-    ['claude-haiku-5-5', 'Haiku 5.5', 'Rất nhanh, rẻ nhất']
+    ['claude-opus-5-6', 'Opus 5.6', 'Dành cho công việc phức tạp và tác vụ hằng ngày'],
+    ['claude-sonnet-5-6', 'Sonnet 5.6', 'Hiệu quả nhất cho tác vụ đơn giản hơn'],
+    ['claude-fable-5-2', 'Fable 5.2', 'Dành cho thử thách khó nhất của bạn'],
+    ['claude-haiku-5-5', 'Haiku 5.5', 'Nhanh nhất cho câu trả lời tức thì']
   ];
+  /* Tên gọn cho mã model: "claude-opus-5-6" → "Opus 5.6", "gpt-6.2-sol" → "GPT-6.2 Sol".
+     Bỏ tiền tố của người bán (anthropic/, openai/, us.anthropic.…); phần đuôi khác (ngày, -v1:0…) trả về riêng để phân biệt. */
+  function pretty(id) {
+    const raw = String(id || '').trim(); let t = raw.split('/').pop();
+    t = t.replace(/^(?:(?:us|eu|apac|global)\.)?(?:anthropic|openai)\./i, '');
+    let m = /^claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?![\d])(.*)$/i.exec(t);
+    if (m) { const fam = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); return { name: fam + ' ' + m[2] + (m[3] ? '.' + m[3] : ''), base: ('claude-' + m[1] + '-' + m[2] + (m[3] ? '-' + m[3] : '')).toLowerCase(), extra: m[4].replace(/^[-_@:.]+/, ''), kind: 'claude' }; }
+    m = /^gpt-?(\d+(?:\.\d+)?[a-z]?)(.*)$/i.exec(t);
+    if (m) { let tail = m[2], date = ''; const dm = /[-_](\d{4}-\d{2}-\d{2}|\d{8}|\d{4})$/.exec(tail); if (dm) { date = dm[1]; tail = tail.slice(0, dm.index); }
+      const rest = tail.split(/[-_]+/).filter(Boolean);
+      return { name: 'GPT-' + m[1] + (rest.length ? ' ' + rest.map(w => w[0].toUpperCase() + w.slice(1)).join(' ') : ''), base: ('gpt-' + m[1] + (rest.length ? '-' + rest.join('-') : '')).toLowerCase(), extra: date, kind: 'gpt' }; }
+    m = /^(o\d+)(.*)$/i.exec(t);
+    if (m) { const rest = m[2].split(/[-_]+/).filter(Boolean); return { name: m[1].toLowerCase() + (rest.length ? ' ' + rest.map(w => w[0].toUpperCase() + w.slice(1)).join(' ') : ''), base: t.toLowerCase(), extra: '', kind: 'gpt' }; }
+    return { name: raw, base: raw.toLowerCase(), extra: '', kind: 'other' };
+  }
+  const prettyName = id => pretty(id).name;
   const EFFORTS = [
     ['low', 'Nhanh', 'Trả lời ngay, ít suy nghĩ'],
     ['medium', 'Vừa', 'Cân bằng tốc độ và độ kỹ'],
@@ -3790,6 +3810,7 @@ const Ask = (() => {
      API key thường không đọc được số dư thật, nên app tự cộng chi phí theo số token mỗi câu trả lời
      (giá USD cho 1 triệu token, theo trang giá chính thức) và trừ dần từ số dư bạn nhập. */
   const PRICE = [
+    ['claude-fable-5-2', 8, 40], ['claude-fable-5', 10, 50],
     ['claude-opus-5-6', 4, 20], ['claude-opus-5-5', 4, 20], ['claude-opus-5', 5, 25], ['claude-opus-4', 5, 25],
     ['claude-sonnet-5', 2, 10], ['claude-sonnet-4', 3, 15],
     ['claude-haiku-5-5', 0.1, 0.5], ['claude-haiku-4', 1, 5]
@@ -3825,7 +3846,7 @@ const Ask = (() => {
   const apiKey = () => localStorage.getItem(custom() ? CKEY : KEY) || '';
   const model = () => { if (custom()) return prov().model || ''; const m = localStorage.getItem(MKEY); return MODELS.some(x => x[0] === m) ? m : MODELS[0][0]; };
   const effort = () => { const e = localStorage.getItem(EKEY); return EFFORTS.some(x => x[0] === e) ? e : custom() ? 'high' : 'medium'; };
-  const modelName = () => custom() ? (prov().model || 'chưa đặt model') : MODELS.find(m => m[0] === model())[1];
+  const modelName = () => custom() ? (prov().model ? prettyName(prov().model) : 'chưa đặt model') : MODELS.find(m => m[0] === model())[1];
   // khi máy chủ người bán chặn CORS: gọi qua trạm trung chuyển của riêng bạn (Cloudflare Worker), trạm chuyển tiếp tới máy chủ
   const baseOf = () => String(prov().relay || prov().base || '').trim().replace(/\/+$/, '');
   // địa chỉ nhập có hay không có /v1 đều chạy: thử cả hai, nhớ lại cách nào được
@@ -4189,7 +4210,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         const u = oaiUsage(r.usage); const tok = u.input_tokens + u.output_tokens;
         addUsage({ tok, usd: 0 });
         const said = String(r.model || '').trim();
-        am.meta = [tok ? num(tok) + ' token' : '', said ? 'máy chủ báo model: ' + said + (said.toLowerCase().includes(m.toLowerCase()) ? '' : ' (khác model đã chọn: ' + m + ')') : 'máy chủ không báo model'].filter(Boolean).join(' · ');
+        am.meta = [tok ? num(tok) + ' token' : '', said ? 'máy chủ báo model: ' + prettyName(said) + (said.toLowerCase().includes(m.toLowerCase()) ? '' : ' (khác model đã chọn: ' + prettyName(m) + ')') : 'máy chủ không báo model'].filter(Boolean).join(' · ');
         am.text = text; delete am.live;
         ab.innerHTML = md(text) + (am.meta ? `<div class="cmeta">${esc(am.meta)}</div>` : '');
         list.scrollTop = list.scrollHeight;
@@ -4273,7 +4294,10 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     toast('Đã lưu API key trên máy này'); render();
     setTimeout(() => input.focus(), 300);
   }
-  const pickModel = () => actionSheet('Model', MODELS.map(([id, name, sub]) => ({ label: (model() === id ? '✓ ' : '') + name + ' · ' + sub, icon: 'spark', fn: () => { localStorage.setItem(MKEY, id); updateIn(); } })));
+  const pickModel = () => {
+    if (custom()) return provForm();
+    actionSheet('Mô hình', MODELS.map(([id, name, sub]) => ({ label: name + (model() === id ? '  ✓' : ''), sub, icon: 'spark', fn: () => { localStorage.setItem(MKEY, id); updateIn(); } })), { subs: true });
+  };
   const pickEffort = () => actionSheet('Mức suy nghĩ', EFFORTS.map(([id, name, sub]) => ({ label: (effort() === id ? '✓ ' : '') + name + ' · ' + sub, icon: 'spark', fn: () => { localStorage.setItem(EKEY, id); updateIn(); } })));
   function settings() {
     const rec = cur;
@@ -4337,13 +4361,10 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
           const v = read();
           let ids = [];
           try { ids = await listModels({ ...v, base: v.relay || v.base }); } catch {}
-          const known = fmt === 'anthropic' ? [...KNOWN.anthropic, ...KNOWN.openai] : [...KNOWN.openai, ...KNOWN.anthropic];
-          const groups = ids.length
-            ? [['Model máy chủ này có (' + ids.length + ')', ids.map(id => [id, (known.find(k => k[0] === id) || [])[1] || ''])]]
-            : [['OpenAI', KNOWN.openai], ['Anthropic (Claude)', KNOWN.anthropic]];
-          if (fmt === 'anthropic' && !ids.length) groups.reverse();
-          box.innerHTML = (ids.length ? '' : '<div class="pmsg">Máy chủ không trả danh sách, đây là các model chính hiện có. Người bán có thể đặt tên khác, khi đó hãy gõ tay.</div>') +
-            groups.map(([g, list]) => `<div class="pg">${esc(g)}</div>` + list.map(([id, note]) => `<button type="button" data-id="${esc(id)}"><b>${esc(id)}</b>${note ? `<small>${esc(note)}</small>` : ''}</button>`).join('')).join('');
+          box.innerHTML = '';
+          const groups = modelGroups(ids, fmt);
+          box.innerHTML = (ids.length ? '' : '<div class="pmsg">Máy chủ không trả danh sách, đây là các model chính hiện có. Người bán có thể đặt tên khác, khi đó hãy gõ tay vào ô trên.</div>') +
+            groups.map(([g, list]) => `<div class="pg">${esc(g)}</div>` + list.map(([id, nm, note]) => `<button type="button" data-id="${esc(id)}"${q(name).value === id ? ' class="on"' : ''}><b>${esc(nm)}${q(name).value === id ? ' ✓' : ''}</b>${note ? `<small>${esc(note)}</small>` : ''}</button>`).join('')).join('');
           box.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => { q(name).value = b.dataset.id; box.classList.remove('open'); sync(); });
         });
         const save = v => { const { key, ...rest } = v; localStorage.setItem(PKEY, JSON.stringify(rest)); localStorage.setItem(CKEY, key); localStorage.removeItem(GKEY); client = null; };
@@ -4370,6 +4391,31 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     openai: [['gpt-6.3-astra', 'Mạnh nhất, suy luận phức tạp'], ['gpt-6.2-sol', 'Cân bằng thông minh và giá'], ['gpt-6.1-terra', 'Nhanh, giỏi đọc hình'], ['gpt-6-luna', 'Rẻ nhất']],
     anthropic: [['claude-opus-5-6', 'Opus 5.6, thông minh nhất'], ['claude-sonnet-5-6', 'Sonnet 5.6, nhanh, rẻ hơn'], ['claude-haiku-5-5', 'Haiku 5.5, rất nhanh, rẻ nhất'], ['claude-fable-5-2', 'Fable 5.2, mạnh nhất, đắt'], ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5']]
   };
+  /* Nhóm danh sách model cho dễ chọn: Claude chỉ 4 bản của màn chính (bản nào máy chủ có), GPT gọn tên, còn lại để "Khác".
+     Hai mã cùng tên gọn (khác ngày, khác tiền tố) thì ghi thêm phần khác nhau ở dòng nhỏ. */
+  function modelGroups(ids, fmt) {
+    const desc = new Map([...MODELS.map(m => [m[0], m[2]]), ...KNOWN.openai]);
+    const rows = (ids.length ? ids : [...KNOWN.openai.map(k => k[0]), ...MODELS.map(m => m[0])]).map(id => ({ id, ...pretty(id) }));
+    const claude = [], gpt = [], other = [];
+    for (const r of rows) {
+      if (/embed|whisper|transcri|tts|speech|dall-e|image|moderation|realtime|audio/i.test(r.id)) continue;   // không phải model trò chuyện
+      if (r.kind === 'claude') { if (MODELS.some(m => m[0] === r.base)) claude.push(r); }
+      else if (r.kind === 'gpt') gpt.push(r); else other.push(r);
+    }
+    claude.sort((a, b) => MODELS.findIndex(m => m[0] === a.base) - MODELS.findIndex(m => m[0] === b.base) || a.id.length - b.id.length);
+    const ord = new Map(KNOWN.openai.map((k, i) => [k[0], i]));
+    gpt.sort((a, b) => (ord.has(a.base) ? ord.get(a.base) : 99) - (ord.has(b.base) ? ord.get(b.base) : 99) || b.name.localeCompare(a.name, undefined, { numeric: true }) || a.id.length - b.id.length);
+    const fmtRows = list => list.map(r => {
+      const dup = list.filter(x => x.name === r.name).length > 1;
+      const note = [desc.get(r.base) || '', dup ? (r.extra || r.id) : ''].filter(Boolean).join(' · ');
+      return [r.id, r.name, note];
+    });
+    const out = [];
+    const c = ['Claude', fmtRows(claude)], g = ['GPT (OpenAI)', fmtRows(gpt)];
+    if (fmt === 'anthropic') out.push(c, g); else out.push(g, c);
+    if (other.length) out.push(['Khác', other.map(r => [r.id, r.name, ''])]);
+    return out.filter(x => x[1].length);
+  }
   async function listModels(v) {
     if (!/^https?:\/\/\S+$/.test(v.base) || !v.key) return [];
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
@@ -4499,7 +4545,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   input.addEventListener('focus', () => setTimeout(() => { fit(); list.scrollTop = list.scrollHeight; }, 350));
   sendB.onclick = () => { if (stream) stream.abort(); else send(); };
   /* Nói câu hỏi: chữ nghe được điền vào ô để xem, sửa rồi mới gửi (không tự gửi, tránh tốn token khi nghe sai mã thiết bị).
-     iPhone (lỗi WebKit 321436): đọc câu nhắc ngắn trước khi mở micro, để phiên tự kết thúc, phiên treo thì chuyển sang micro bàn phím. */
+     iPhone (lỗi WebKit 321436): để phiên tự kết thúc, phiên treo thì chuyển sang micro bàn phím. */
   (() => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('#cmic');
     const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -4507,12 +4553,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     const set = v => { input.value = v; input.dispatchEvent(new Event('input')); };
     const ui = st => { mic.classList.toggle('on', st === 'on'); mic.classList.toggle('wait', st === 'wait'); mic.setAttribute('aria-label', st === 'on' ? 'Dừng nghe' : 'Nói câu hỏi'); };
     const kb = msg => { ui(''); toast(msg, 4500); input.focus(); };
-    function prime(done) {
-      const ss = window.speechSynthesis;
-      if (!IOS || !ss || !window.SpeechSynthesisUtterance) return done();
-      let f = false; const go = () => { if (!f) { f = true; setTimeout(done, 400); } };
-      try { ss.cancel(); const u = new SpeechSynthesisUtterance('Mời bạn nói'); u.lang = 'vi-VN'; u.rate = 1.1; u.volume = 0.6; u.onend = u.onerror = go; ss.speak(u); setTimeout(go, 2500); } catch { go(); }
-    }
+    function prime(done) { return done(); }
     function start() {
       const my = ++n; got = false;
       base = input.value.trim(); base = base ? base + ' ' : '';
@@ -4528,8 +4569,8 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       };
       x.onend = () => { if (ending === x) ending = null; if (!mine()) return; clearTimeout(wd); r = null; ui(''); if (got) input.focus({ preventScroll: true }); };
       try { x.start(); ui('on'); } catch { r = null; return kb('Micro đang bận. Bấm 🎤 trên bàn phím để nói.'); }
-      // không trả chữ trong 8 giây: iPhone đã treo phiên nghe
-      wd = setTimeout(() => { if (mine() && !got) { r = null; ending = x; if (!IOS) try { x.abort(); } catch {} kb('Máy chưa trả chữ. Bấm 🎤 trên bàn phím để nói câu hỏi.'); } }, 8000);
+      // không trả chữ trong 4 giây: iPhone đã treo phiên nghe
+      wd = setTimeout(() => { if (mine() && !got) { r = null; ending = x; if (!IOS) try { x.abort(); } catch {} kb('Máy chưa trả chữ. Bấm 🎤 trên bàn phím để nói câu hỏi.'); } }, 4000);
     }
     mic.onclick = () => {
       if (!SR) return kb('Máy này chưa nghe trực tiếp được. Bấm 🎤 trên bàn phím để nói.');
@@ -4865,8 +4906,8 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   // để không làm tắt phiên mới, không chạy lại câu cũ, không hiện lỗi "aborted".
   let sid = 0, lastStop = 0, retried = false, gotAny = false, dead = 0, wd = null;
   // iPhone/iPad (lỗi WebKit 321436, iOS 27): sau một hai lần nghe, phiên mới "mở" nhưng không trả chữ, không báo lỗi, không kết thúc.
-  // Cách người dùng khác báo là đỡ được: không cắt ngang phiên bằng stop()/abort() mà để phiên tự kết thúc; trước mỗi lần nghe
-  // đọc một câu ngắn bằng giọng đọc của máy rồi mới mở micro; không tự nghe lại; phiên treo thì báo ngay và đưa sang micro bàn phím.
+  // Cách người dùng khác báo là đỡ được: không cắt ngang phiên bằng stop()/abort() mà để phiên tự kết thúc;
+  // không tự nghe lại; phiên treo thì báo ngay và đưa sang micro bàn phím.
   let drainR = null, drainT = 0, drainWait = [];
   function release(r) {
     if (!IOS) { try { r.abort(); } catch {} return; }
@@ -4875,18 +4916,9 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   }
   function drained(r) { if (drainR !== r) return; drainR = null; clearTimeout(drainT); const w = drainWait; drainWait = []; w.forEach(f => f()); }
   const afterDrain = f => drainR ? drainWait.push(f) : f();
-  // câu nhắc ngắn bằng giọng đọc của máy; xong mới mở micro
-  function prime(done) {
-    const ss = window.speechSynthesis;
-    if (!ss || !window.SpeechSynthesisUtterance) return done();
-    let fired = false; const go = () => { if (fired) return; fired = true; setTimeout(done, 400); };
-    try {
-      ss.cancel();
-      const u = new SpeechSynthesisUtterance('Mời bạn nói'); u.lang = 'vi-VN'; u.rate = 1.1; u.volume = 0.6;
-      u.onend = go; u.onerror = go; ss.speak(u);
-      setTimeout(go, 2500);
-    } catch { go(); }
-  }
+  // không phát câu nhắc nữa (người dùng muốn bấm là nghe ngay): mở micro luôn
+  function prime(done) { return done(); }
+
   const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function kbFallback(msg) {
     say.innerHTML = '';
@@ -4922,10 +4954,12 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         dead++; rec = null; release(r); listening = false; lastStop = performance.now(); sync();
         kbFallback(IOS ? 'iPhone đang không trả chữ (lỗi của iOS, hay gặp sau vài lần nói). Chạm vòng tròn để thử lại, hoặc nói qua bàn phím:' : 'Nhận giọng nói không trả chữ. Chạm vòng tròn để thử lại, hoặc nói qua bàn phím:');
     };
-    const alive = () => { if (mine()) { clearTimeout(wd); wd = setTimeout(() => { if (mine() && !gotAny) hung(); }, 8000); } };
+    let spoke = false;
+    // đã mở mà 4 giây không có tiếng nói hay chữ nào: coi như phiên treo (lỗi iOS) và báo ngay
+    const alive = () => { if (mine() && !spoke) { clearTimeout(wd); wd = setTimeout(() => { if (mine() && !gotAny) hung(); }, 4000); } };
     r.onstart = () => { if (mine()) { log('#' + my, 'bắt đầu nghe'); alive(); } };
     r.onaudiostart = () => { if (mine()) { log('#' + my, 'micro mở'); alive(); } };
-    r.onspeechstart = () => { if (mine()) { log('#' + my, 'có tiếng nói'); alive(); } };
+    r.onspeechstart = () => { if (mine()) { log('#' + my, 'có tiếng nói'); clearTimeout(wd); spoke = true; wd = setTimeout(() => { if (mine() && !gotAny) hung(); }, 6000); } };
     r.onresult = e => {
       if (!mine()) return log('#' + my, 'bỏ kết quả của phiên cũ');
       gotAny = true; clearTimeout(wd); dead = 0;
