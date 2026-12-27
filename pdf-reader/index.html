@@ -1303,7 +1303,12 @@ const Sky = (() => {
     for (const p of node.lay) c.kids.push(placeNode(p, x + p.x, y + p.y, depth + 1, c));
     return c;
   }
+  // chỉ dựng lại khi thư mục hoặc file thật sự đổi (gõ tìm, đổi thư mục đang xem thì không cần)
+  let sig = '';
   function build() {
+    const k = Folders.list.map(f => f.id + ':' + (f.parent || '') + ':' + f.name).join('|') + '#' + library.map(r => { const p = progressOf(r); return r.id + ':' + (r.folder || '') + ':' + (r.added || 0) + ':' + (r.opened || 0) + ':' + (p.pct || 0); }).join('|');
+    if (built && k === sig) return;
+    sig = k;
     colorMap = new Map(Folders.list.map(f => [f.id, colorOf(f.id)]));
     const known = new Set(Folders.list.map(f => f.id));
     const tops = Folders.tops().map(f => sizeOf(f, 0));
