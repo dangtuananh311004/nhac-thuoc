@@ -4411,7 +4411,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       { label: 'Nhà cung cấp: ' + (custom() ? 'máy chủ khác' : 'Claude'), icon: 'sync', fn: () => setTimeout(pickProv, 320) },
       ...(custom() ? [{ label: 'Máy chủ, key và model', icon: 'key', fn: () => setTimeout(provForm, 320) },
         { label: 'Đo tốc độ, chọn model cho giọng nói', icon: 'spark', fn: () => setTimeout(speedTest, 320) },
-        ...(oai() ? [{ label: 'Nghe bằng máy chủ AI: ' + ((() => { try { return JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null')?.on; } catch { return false; } })() ? 'Bật' : 'Tắt'), icon: 'spark', fn: () => setTimeout(toggleSrvVoice, 320) }] : []),
+        ...([{ label: 'Nghe bằng máy chủ AI: ' + ((() => { try { return JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null')?.on; } catch { return false; } })() ? 'Bật' : 'Tắt'), icon: 'spark', fn: () => setTimeout(toggleSrvVoice, 320) }]),
         ...(oai() ? [{ label: 'Mức suy luận: ' + effortName(), icon: 'spark', fn: () => setTimeout(pickEffort, 320) }] : [])] : [
         { label: 'Model: ' + modelName(), icon: 'spark', fn: () => setTimeout(pickModel, 320) },
         { label: 'Mức suy nghĩ: ' + effortName(), icon: 'spark', fn: () => setTimeout(pickEffort, 320) },
@@ -4574,11 +4574,15 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     } finally { clearTimeout(t); }
   }
   /* chuyển giọng nói thành chữ qua máy chủ người bán (/audio/transcriptions) */
-  async function transcribe(blob, mdl) {
+  /* Chuyển giọng nói thành chữ qua máy chủ người bán.
+     Có /audio/transcriptions (whisper…) thì dùng; không có (như CLIProxyAPI) thì gửi đoạn ghi âm cho model GPT qua /chat/completions
+     (phần input_audio, dạng wav 16 kHz) và nhờ chép lại. Cách nào chạy được thì nhớ lại cho lần sau. */
+  const VMK = 'pdfr:vmeth';
+  async function sttCall(blob, mdl) {
     let last;
     for (const b of bases(baseOf())) {
       const fd = new FormData();
-      fd.append('file', blob, 'voice.' + (/mp4|m4a/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : 'webm'));
+      fd.append('file', blob, 'voice.' + (/mp4|m4a/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : /wav/.test(blob.type) ? 'wav' : 'webm'));
       fd.append('model', mdl || 'whisper-1'); fd.append('language', 'vi');
       let res;
       try { res = await fetch(b + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + apiKey() }, body: fd }); }
@@ -4590,13 +4594,64 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     }
     throw last || new OAIError(0, '');
   }
+  async function toWav16k(blob) {
+    const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+    let buf;
+    try { const ab = await blob.arrayBuffer(); buf = await new Promise((res, rej) => { const p = ac.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }); }
+    finally { try { ac.close(); } catch {} }
+    const sec = Math.min(buf.duration, 40), OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const oc = new OC(1, Math.max(1, Math.ceil(sec * 16000)), 16000);
+    const src = oc.createBufferSource(); src.buffer = buf; src.connect(oc.destination); src.start(0);
+    const pcm = (await oc.startRendering()).getChannelData(0);
+    // âm lượng nhỏ thì khuếch đại lên cho dễ nghe
+    let peak = 0; for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs(pcm[i]));
+    const g = peak > 0.001 && peak < 0.5 ? 0.9 / peak : 1;
+    const dv = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    const ws = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+    ws(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i] * g)) * 0x7fff, true);
+    return new Uint8Array(dv.buffer);
+  }
+  const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  async function audioModel() {
+    const P = prov(), isG = id => id && pretty(id).kind === 'gpt';
+    if (isG(P.vmodel)) return P.vmodel;
+    if (isG(P.model)) return P.model;
+    const c = localStorage.getItem('pdfr:vgpt'); if (c) return c;
+    const ids = await listModels({ ...P, base: P.relay || P.base, key: apiKey() }).catch(() => []);
+    const g = modelGroups(ids, 'openai').find(x => x[0].startsWith('GPT'));
+    const m = (g && (g[1].find(r => /sol/i.test(r[0])) || g[1][0])[0]) || 'gpt-6.2-sol';
+    try { localStorage.setItem('pdfr:vgpt', m); } catch {}
+    return m;
+  }
+  async function chatAudio(blob, hint) {
+    const data = b64(await toWav16k(blob));
+    const sys = 'Bạn là bộ chép lời. Nghe đoạn ghi âm tiếng Việt (có thể lẫn mã, số, chữ tiếng Anh) và viết lại đúng câu người dùng nói, có dấu, không thêm lời nào khác, không trả lời câu đó. Không nghe rõ gì thì trả về chuỗi rỗng.'
+      + (hint ? '\nCác tên có thể được nhắc tới (dùng đúng cách viết này nếu nghe giống): ' + hint : '');
+    const body = { model: await audioModel(), max_completion_tokens: 400, messages: [{ role: 'system', content: sys }, { role: 'user', content: [{ type: 'text', text: 'Chép lại lời nói trong đoạn ghi âm.' }, { type: 'input_audio', input_audio: { data, format: 'wav' } }] }] };
+    let r;
+    try { r = await callOpenAI(body, () => {}); }
+    catch (e) { if (e.status !== 400 && e.status !== 422) throw e; delete body.max_completion_tokens; body.max_tokens = 400; r = await callOpenAI(body, () => {}); }
+    return String(r.text || '').trim().replace(/^["“'«]+|["”'»]+$/g, '').trim();
+  }
+  async function transcribe(blob, mdl, hint) {
+    const meth = localStorage.getItem(VMK);
+    if (meth !== 'chat') {
+      try { const t = await sttCall(blob, mdl); localStorage.setItem(VMK, 'stt'); return t; }
+      catch (e) { if (e.status === 401 || e.status === 402 || e.status === 429) throw e; }
+    }
+    const t = await chatAudio(blob, hint);
+    localStorage.setItem(VMK, 'chat');
+    return t;
+  }
   async function toggleSrvVoice() {
     let v = null; try { v = JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null'); } catch {}
     if (v && v.on) { localStorage.setItem('pdfr:vsrv', JSON.stringify({ ...v, on: false })); toast('Đã tắt. Giọng nói dùng lại nhận dạng của máy.'); return; }
     const P = prov();
     const ids = await listModels({ ...P, base: P.relay || P.base, key: apiKey() }).catch(() => []);
     const m = ids.find(x => /mini-transcribe/i.test(x)) || ids.find(x => /transcribe/i.test(x)) || ids.find(x => /whisper/i.test(x)) || 'whisper-1';
-    const ok = await confirmBox('Nghe bằng máy chủ AI?', 'Giọng nói sẽ được thu lại và gửi lên máy chủ của người bán để chuyển thành chữ, bằng model ' + m + '. Cách này ổn định hơn nhận dạng của máy, nhưng mỗi lệnh tốn thêm tiền và giọng nói của bạn đi qua máy chủ người bán.', 'Bật', { danger: false, icon: 'spark' });
+    const ok = await confirmBox('Nghe bằng máy chủ AI?', 'Khi giữ nút micro, app tự ghi âm rồi gửi đoạn ghi âm lên máy chủ người bán để chuyển thành chữ. Cách này không dùng nhận dạng của iPhone nên ổn định hơn, nhưng mỗi lệnh tốn thêm một ít tiền và giọng nói của bạn đi qua máy chủ người bán.', 'Bật', { danger: false, icon: 'spark' });
     if (!ok) return;
     localStorage.setItem('pdfr:vsrv', JSON.stringify({ on: true, model: m }));
     toast('Đã bật nghe bằng máy chủ AI (' + m + ')', 3000);
@@ -4727,9 +4782,41 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       ui('wait'); input.blur();
       if (ending) { const x = ending, t0 = Date.now(); const w = setInterval(() => { if (ending !== x || Date.now() - t0 > 2500) { clearInterval(w); if (down) start(); else ui(''); } }, 100); } else start();
     }
+    /* "Nghe bằng máy chủ AI" đang bật: tự ghi âm khi giữ, nhả ra thì gửi đoạn ghi âm đi chuyển thành chữ */
+    const srvOn = () => { try { const v = JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null'); return v && v.on && custom() && !!apiKey() ? v : null; } catch { return null; } };
+    let mr = null, ms = null, recWant = false, discard = false;
+    const dropMic = () => { if (ms) { ms.getTracks().forEach(t => t.stop()); ms = null; } };
+    async function recStart(v) {
+      recWant = true; discard = false; ui('wait'); input.blur();
+      base = input.value.trim(); base = base ? base + ' ' : '';
+      try { ms = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+      catch { recWant = false; return kb('App chưa được phép dùng micro. Vào Cài đặt iPhone › Safari › Micro để cho phép.'); }
+      if (!recWant) { dropMic(); ui(''); return; }
+      const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+      const chunks = [], m = type ? new MediaRecorder(ms, { mimeType: type }) : new MediaRecorder(ms);
+      mr = m; m.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
+      m.onstop = async () => {
+        mr = null; dropMic();
+        const blob = new Blob(chunks, { type: m.mimeType || type || 'audio/webm' });
+        if (discard) { ui(''); return; }
+        if (blob.size < 2000) { ui(''); return toast('Chưa nghe thấy gì. Giữ micro và nói.', 2500); }
+        ui('wait'); mic.disabled = true;
+        try {
+          const hint = cur ? cur.name.replace(/\.pdf$/i, '') : '';
+          const t = await transcribe(blob, v.model, hint);
+          if (t) { set(base + t); input.focus({ preventScroll: true }); } else toast('Chưa nghe rõ. Giữ micro và nói lại.', 2500);
+        } catch (e) { toast('⚠️ Máy chủ không chuyển được giọng nói: ' + oaiErr(e), 5000); }
+        finally { mic.disabled = false; ui(''); }
+      };
+      m.start(); ui('on');
+    }
+    function recStop(cancel) { recWant = false; discard = !!cancel; if (mr && mr.state !== 'inactive') { try { mr.stop(); } catch {} } else if (!mr) ui(''); }
     mic.addEventListener('pointerdown', e => {
       e.preventDefault(); if (pid !== null) return;
+      if (mr) { recStop(); return; }   // thao tác giữ trước bị ngắt: chạm là dừng ghi âm
       if (r) { finish(); return; }   // đang nghe (thao tác giữ trước bị ngắt): chạm là dừng
+      const v = srvOn();
+      if (v && navigator.mediaDevices && window.MediaRecorder) { pid = e.pointerId; try { mic.setPointerCapture(pid); } catch {} down = performance.now(); recStart(v); return; }
       pid = e.pointerId; try { mic.setPointerCapture(pid); } catch {}
       down = performance.now(); begin();
     });
@@ -4737,6 +4824,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       if (pid === null) return; try { mic.releasePointerCapture(pid); } catch {} pid = null;
       const held = performance.now() - down; down = 0;
       if (loose) return;   // bị ngắt (hộp xin quyền micro): nghe tiếp, chạm micro để dừng
+      if (recWant || mr) { if (held < 320) { recStop(true); toast('Giữ micro để nói, nhả ra để xem lại câu hỏi', 2600); } else recStop(); return; }
       if (held < 320 && !got) { finish(true); ui(''); toast('Giữ micro để nói, nhả ra để xem lại câu hỏi', 2600); return; }
       finish();
     };
@@ -5245,7 +5333,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
 
   /* ----- nghe bằng máy chủ AI: thu âm rồi gửi máy chủ chuyển thành chữ (tự bật, tốn tiền) ----- */
   const SRVK = 'pdfr:vsrv';
-  const srv = () => { try { const v = JSON.parse(localStorage.getItem(SRVK) || 'null'); return v && v.on && Ask.custom() && Ask.oai() ? v : null; } catch { return null; } };
+  const srv = () => { try { const v = JSON.parse(localStorage.getItem(SRVK) || 'null'); return v && v.on && Ask.custom() && Ask.hasKey() ? v : null; } catch { return null; } };
   let mrec = null, mstream = null, actx = null;
   async function record() {
     stopAll();
@@ -5269,13 +5357,14 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       say.textContent = 'Đang chuyển giọng nói thành chữ…';
       const tA = performance.now();
       try {
-        const text = await Ask.transcribe(blob, srv().model);
+        const hint = [...Folders.list.map(f => f.name), ...library.map(r => r.name.replace(/\.pdf$/i, ''))].join(', ').slice(0, 1500);
+        const text = await Ask.transcribe(blob, srv().model, hint);
         log('#' + my, 'máy chủ nghe ra:', JSON.stringify(text), Math.round(performance.now() - tA) + 'ms');
         if (!text.trim()) { say.textContent = 'Chưa nghe rõ. Chạm vòng tròn để nói lại.'; return; }
         tSpeak = t0; run(text);
       } catch (e) { log('#' + my, 'chuyển chữ lỗi', e.status || '', e.message); say.textContent = '⚠️ Máy chủ không chuyển được giọng nói (' + (e.status || e.message) + '). Có thể người bán không có model chuyển giọng nói; tắt chế độ này trong nút chìa khoá.'; }
     };
-    mrec.start(); listening = true; sync(); say.textContent = 'Đang nghe (máy chủ AI)… nói xong ngừng một chút, hoặc chạm vòng tròn'; log('#' + my, 'bắt đầu thu âm', type || 'mặc định');
+    mrec.start(); listening = true; sync(); say.textContent = holding ? 'Đang nghe… nhả tay để chạy lệnh' : 'Đang nghe… nói xong ngừng một chút'; log('#' + my, 'bắt đầu thu âm', type || 'mặc định');
     // tự dừng khi im lặng 1,2 giây sau khi đã nói, tối đa 12 giây
     try {
       actx = new (window.AudioContext || window.webkitAudioContext)();
