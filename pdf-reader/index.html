@@ -507,6 +507,8 @@ html:has(body.in-reader),body.in-reader{background:#070818!important}
 #reader #scrub{accent-color:#ffd166}
 #reader .bubble{background:#ffd166;color:#11142e}
 #pill{background:rgba(18,21,48,.7)!important;color:#ffd166!important;border:1px solid rgba(255,255,255,.12)!important;top:calc(64px + env(safe-area-inset-top))}
+/* ô % thu phóng nằm ngay dưới ô số trang, không đè lên nhau (ô số trang cao khoảng 28px, tính từ 64px) */
+#zhud{top:calc(env(safe-area-inset-top) + 122px)}
 #zhud{background:rgba(18,21,48,.8)!important;color:#ffd166!important;border:1px solid rgba(255,255,255,.14)!important}
 #loading{color:rgba(220,225,255,.75)}
 /* chế độ Sửa: dụng cụ chỉ có hình, nhấn vàng */
