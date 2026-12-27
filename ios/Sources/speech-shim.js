@@ -6,11 +6,12 @@
   if (!port) return;
   window.__docpdfApp = true;
 
-  // Lần đầu mở bản cài: dùng bộ nghe của Apple thay vì gửi âm thanh cho máy chủ. Người dùng vẫn bật lại được.
+  // Bản 1.0 tắt việc nhờ máy chủ AI chép chữ. Từ 1.1 bật lại một lần (máy chủ hiểu câu trộn Việt – Anh);
+  // sau đó người dùng tự bật tắt trong nút chìa khoá.
   try {
-    if (!localStorage.getItem('pdfr:nativeSpeech')) {
-      localStorage.setItem('pdfr:nativeSpeech', '1');
-      localStorage.setItem('pdfr:vsrv', JSON.stringify({ on: false, model: 'whisper-1' }));
+    if (localStorage.getItem('pdfr:nativeSpeech') !== '2') {
+      localStorage.setItem('pdfr:nativeSpeech', '2');
+      localStorage.removeItem('pdfr:vsrv');
     }
   } catch {}
 
@@ -50,6 +51,7 @@
   window.__nativeSpeech = (id, type, data) => {
     const r = live.get(id);
     if (!r) return;
+    if (r._native) return r._native(type, data);
     if (type === 'result') {
       if (!data.final && !r.interimResults) return;
       const alts = data.alts.slice(0, Math.max(1, r.maxAlternatives)).map(t => ({ transcript: t, confidence: data.final ? 0.9 : 0 }));
@@ -69,7 +71,7 @@
   const up = e => {
     fingers = Math.max(0, fingers - 1);
     // Thao tác bị hệ thống ngắt: trang nghe tiếp như chế độ chạm, để bộ nghe tự dừng khi ngừng nói
-    for (const r of live.values()) if (r._held) {
+    for (const r of live.values()) if (r._held) {   // chỉ phiên SpeechRecognition; phiên thu âm do trang tự dừng
       r._held = false;
       port.postMessage({ cmd: e.type === 'pointerup' ? 'stop' : 'auto', id: r._id });
     }
@@ -79,4 +81,90 @@
   addEventListener('pointercancel', up, true);
 
   window.SpeechRecognition = window.webkitSpeechRecognition = SpeechRecognition;
+
+  /* ===== Thu âm rồi nhờ máy chủ AI chép chữ =====
+     Thay pcmRec và liveStt của trang: app thu âm bằng micro gốc, bộ nghe của Apple cho chữ nháp ngay lúc đang nói,
+     máy chủ AI chép lại cho đúng câu trộn Việt – Anh. Máy chủ lỗi hay quá chậm thì dùng chữ nháp. */
+  const RATE = 16000;
+  let serverDeaf = false;   // model của người bán không nhận âm thanh
+
+  function nativeRec() {
+    const id = ++seq;
+    let chunks = [], n = 0, last = new Float32Array(0), text = '', onText = null, closed = false;
+    let ok, bad, over;
+    const ready = new Promise((a, b) => { ok = a; bad = b; });
+    const ended = new Promise(a => { over = a; });
+    live.set(id, { _native(type, d) {
+      if (type === 'audiostart') ok();
+      else if (type === 'pcm') {
+        const raw = atob(d.b64), len = raw.length >> 1, f = new Float32Array(len);
+        for (let i = 0; i < len; i++) { const v = raw.charCodeAt(2 * i) | (raw.charCodeAt(2 * i + 1) << 8); f[i] = (v > 32767 ? v - 65536 : v) / 32768; }
+        chunks.push(f); n += len; last = f;
+      } else if (type === 'result') { if (d.alts[0]) { text = d.alts[0]; if (onText) onText(text); } }
+      else if (type === 'error') bad(new Error(d.message || d.error));
+      else if (type === 'end') { live.delete(id); bad(new Error('aborted')); over(); }
+    } });
+    port.postMessage({ cmd: 'start', id, lang: 'vi-VN', continuous: true, record: true, hints: hints() });
+    const an = { fftSize: 1024, getByteTimeDomainData(buf) {
+      const o = Math.max(0, last.length - buf.length);
+      for (let i = 0; i < buf.length; i++) buf[i] = Math.max(0, Math.min(255, 128 + (last[o + i] || 0) * 384));
+    } };
+    return {
+      ready, an, ended,
+      stream: { getTracks: () => [], getAudioTracks: () => [{}] },
+      seconds: () => n / RATE,
+      snap() { const all = new Float32Array(n); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; } return all; },
+      close() { if (closed) return; closed = true; port.postMessage({ cmd: 'stop', id }); },
+      get draft() { return text; }, set onText(f) { onText = f; }
+    };
+  }
+
+  const words = t => t.split(/\s+/).filter(Boolean);
+  const peak = (a, from = 0) => { let p = 0; for (let i = from; i < a.length; i++) p = Math.max(p, Math.abs(a[i])); return p; };
+  const deaf = e => {
+    if (![400, 404, 405, 415, 422].includes(e && e.status)) return;
+    if (!serverDeaf && typeof toast === 'function') toast('Model của người bán không nhận âm thanh. App đang dùng chữ của bộ nghe iPhone.', 5000);
+    serverDeaf = true;
+  };
+
+  function nativeLive(R, hint, show) {
+    let stopped = false, busy = null, busyLen = 0, doneLen = 0, doneText = '', doneWords = 0;
+    // chữ máy chủ đã chép, nối thêm phần nháp nói sau đó
+    const paint = () => { if (stopped) return; const t = doneText ? [doneText, ...words(R.draft).slice(doneWords)].join(' ') : R.draft; if (t) show(t); };
+    R.onText = paint;
+    const ask = pcm => Ask.transcribeWav(wav16(pcm), hint);
+    const tick = () => {
+      if (stopped) return;
+      const sec = R.seconds();
+      if (!busy && !serverDeaf && R.draft && sec > 0.9 && sec - doneLen > 0.6 && sec < 45) {
+        const len = busyLen = sec, w = words(R.draft).length;
+        busy = ask(R.snap()).then(t => { if (t) { doneText = t; doneLen = len; doneWords = w; paint(); } }).catch(deaf).finally(() => { busy = null; });
+      }
+      setTimeout(tick, 200);
+    };
+    setTimeout(tick, 600);
+    return {
+      stop() { stopped = true; },
+      last: () => doneText,
+      async reuse() {
+        await R.ended;                      // nhận nốt chữ và âm thanh cuối
+        const pcm = R.snap(), total = pcm.length / RATE, loud = peak(pcm);
+        if (loud < 0.004 && !R.draft) return '';
+        const covers = len => len > 0 && (len >= total - 0.3 || peak(pcm, Math.floor(len * RATE)) < Math.max(0.006, loud * 0.1));
+        if (busy && covers(busyLen)) await Promise.race([busy, new Promise(r => setTimeout(r, 8000))]);
+        if (doneText && covers(doneLen)) return doneText;
+        if (!serverDeaf) {
+          const t = await Promise.race([ask(pcm).catch(e => { deaf(e); return ''; }), new Promise(r => setTimeout(r, 12000, ''))]);
+          if (t) return t;
+        }
+        return R.draft;
+      }
+    };
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (typeof pcmRec !== 'function' || typeof liveStt !== 'function' || typeof wav16 !== 'function') return console.warn('Trang đã đổi phần thu âm, dùng cách của trang');
+    window.pcmRec = nativeRec;
+    window.liveStt = nativeLive;
+  });
 })();

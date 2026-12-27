@@ -40,36 +40,36 @@ jobs:
           gh release view ios-v1.1 >/dev/null 2>&1 || gh release create ios-v1.1 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.1" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn."
           gh release upload ios-v1.1 ios/build/DocPDF.ipa --clobber
   thu:
-    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        may: [macos-26, xcode-27]
+    runs-on: ${{ matrix.may }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with: { path: moi }
-      - uses: actions/checkout@v4
-        with: { path: cu, ref: 4e3acd4 }
-      - name: Dựng bản cũ và bản mới, mở máy giả lập
+      - name: Dựng app và mở máy giả lập
+        working-directory: ios
         run: |
           brew install xcodegen >/dev/null
-          SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS-27' in k for x in d[k] if 'Pro Max' in x['name']][-1])")
+          SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) for x in d[k] if 'Pro Max' in x['name']][-1])")
           echo "SIM=$SIM" >> "$GITHUB_ENV"
-          xcrun simctl list devices | grep "$SIM"
           xcrun simctl boot "$SIM"
-          for v in cu moi; do
-            (cd $v/ios && xcodegen generate -q && xcodebuild -project DocPDF.xcodeproj -scheme DocPDF -configuration Debug -sdk iphonesimulator \
-              -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build)
-          done
+          xcodegen generate -q
+          xcodebuild -project DocPDF.xcodeproj -scheme DocPDF -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
           xcrun simctl bootstatus "$SIM" -b | tail -2
       - name: Mở thử và in ảnh
+        working-directory: ios
         run: |
-          for v in cu moi; do
-            xcrun simctl uninstall "$SIM" com.docpdf.reader || true
-            xcrun simctl install "$SIM" $v/ios/build/Build/Products/Debug-iphonesimulator/DocPDF.app
-            xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES || true
-            sleep 30
-            xcrun simctl io "$SIM" screenshot --type=jpeg $v.jpg
-            sips -Z 900 -s formatOptions 60 $v.jpg --out $v-nho.jpg >/dev/null
-            echo "SONG-$v: $(xcrun simctl spawn "$SIM" launchctl list | grep com.docpdf.reader || echo da-tat)"
-            base64 -i $v-nho.jpg | fold -w 200 | awk -v v=$v '{print "ANH-" v ":" $0}'
-            xcrun simctl spawn "$SIM" log show --last 1m --style compact --predicate 'process == "DocPDF"' | grep -iE 'DocPDF (lỗi|tải|đã)|DocPDF:|scene|fault| E  |terminat|crash' | cut -c1-300 | tail -40 | awk -v v=$v '{print "LOG-" v ":" $0}' || true
+          xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/DocPDF.app
+          xcrun simctl privacy "$SIM" grant microphone com.docpdf.reader || true
+          xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES
+          for t in 8 45; do
+            sleep $t
+            xcrun simctl io "$SIM" screenshot --type=jpeg a.jpg
+            sips -Z 900 -s formatOptions 60 a.jpg --out b.jpg >/dev/null
+            base64 -i b.jpg | fold -w 200 | awk -v v=$t '{print "ANH-" v ":" $0}'
           done
-          ls ~/Library/Logs/DiagnosticReports | head
+          echo "SONG: $(xcrun simctl spawn "$SIM" launchctl list | grep com.docpdf.reader || echo da-tat)"
+          xcrun simctl spawn "$SIM" log show --last 3m --style compact --predicate 'process == "DocPDF" AND eventMessage CONTAINS "DocPDF"' | cut -c1-500 | grep -E 'DocPDF (TUTEST|lỗi|tải|đã)|DocPDF:' | awk '{print "LOG:" $0}' || true

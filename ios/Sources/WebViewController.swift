@@ -56,7 +56,7 @@ final class WebViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if !UserDefaults.standard.bool(forKey: "skipPermissions") { SpeechBridge.requestPermissions { _ in } }
+        if !UserDefaults.standard.bool(forKey: "skipPermissions") { SpeechBridge.requestPermissions { _, _ in } }
     }
 
     private func loadHome(cache: URLRequest.CachePolicy = .useProtocolCachePolicy) {
@@ -176,7 +176,25 @@ extension WebViewController: WKNavigationDelegate {
         watchdog?.invalidate()
         spinner.stopAnimating()
         failure.isHidden = true
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "skipPermissions") { selfTest() }
+        #endif
     }
+
+    #if DEBUG
+    /// Chạy trên máy giả lập khi đóng gói: trang có hiện không, micro gốc có trả âm thanh về trang không.
+    private func selfTest() {
+        webView.callAsyncJavaScript("""
+            const out = { chu: document.body.innerText.length, nut: !!document.querySelector('#ptt'), thuAm: pcmRec.name, lan: [] };
+            for (let i = 0; i < 3; i++) {
+              const R = pcmRec();
+              try { await R.ready; await new Promise(r => setTimeout(r, 1500)); R.close(); await R.ended; const p = R.snap(); out.lan.push(R.seconds().toFixed(2) + 's đỉnh ' + Math.max(...p.slice(0, 60000)).toFixed(3)); }
+              catch (e) { out.lan.push('lỗi ' + e.message); }
+            }
+            return JSON.stringify(out);
+            """, arguments: [:], in: nil, in: .page) { NSLog("DocPDF TUTEST %@", String(describing: $0)) }
+    }
+    #endif
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let e = error as NSError

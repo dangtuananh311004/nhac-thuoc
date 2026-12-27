@@ -12,6 +12,7 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
     private final class Session {
         let id: Int
         var autoStop: Bool
+        let record: Bool        // trang cần cả âm thanh để gửi máy chủ AI chép; bộ nghe của Apple chỉ cho chữ nháp
         let engine = AVAudioEngine()
         let request = SFSpeechAudioBufferRecognitionRequest()
         var task: SFSpeechRecognitionTask?
@@ -20,11 +21,12 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         var boundary = false
         var alternatives: [String] = []
         var stopping = false
+        var canDraft = false
         var audioOn = false
         var silence: Timer?
         var deadline: Timer?
         var text: String { [committed, current].filter { !$0.isEmpty }.joined(separator: " ") }
-        init(id: Int, autoStop: Bool) { self.id = id; self.autoStop = autoStop }
+        init(id: Int, autoStop: Bool, record: Bool) { self.id = id; self.autoStop = autoStop; self.record = record }
     }
     private var session: Session?
 
@@ -37,12 +39,15 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
     }
 
     /// Xin quyền ngay lần mở đầu, để hộp hỏi quyền không cắt ngang thao tác giữ nút.
-    static func requestPermissions(_ done: @escaping (Bool) -> Void) {
-        SFSpeechRecognizer.requestAuthorization { status in
+    static func requestPermissions(_ done: @escaping (_ mic: Bool, _ speech: Bool) -> Void) {
+        let askMic = { (speech: Bool) in
             AVAudioSession.sharedInstance().requestRecordPermission { mic in
-                DispatchQueue.main.async { done(mic && status == .authorized) }
+                DispatchQueue.main.async { done(mic, speech) }
             }
         }
+        // Máy giả lập không có ai bấm hộp hỏi quyền
+        if UserDefaults.standard.bool(forKey: "skipPermissions") { return askMic(false) }
+        SFSpeechRecognizer.requestAuthorization { askMic($0 == .authorized) }
     }
 
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -51,13 +56,16 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
               let cmd = body["cmd"] as? String, let id = body["id"] as? Int else { return }
         if cmd == "start" {
             if let old = session { end(old) }
-            let s = Session(id: id, autoStop: !(body["continuous"] as? Bool ?? false))
+            let s = Session(id: id, autoStop: !(body["continuous"] as? Bool ?? false),
+                            record: body["record"] as? Bool ?? false)
             session = s
             let lang = body["lang"] as? String ?? "vi-VN"
             let hints = body["hints"] as? [String] ?? []
-            Self.requestPermissions { [weak self] ok in
+            Self.requestPermissions { [weak self] mic, speech in
                 guard let self, self.session === s else { return }
-                if ok { self.begin(s, lang: lang, hints: hints) } else { self.denied(s) }
+                s.canDraft = speech
+                // Thu âm cho máy chủ AI chỉ cần micro; chữ nháp thì cần thêm quyền nhận dạng giọng nói.
+                if mic && (speech || s.record) { self.begin(s, lang: lang, hints: hints) } else { self.denied(s) }
             }
             return
         }
@@ -74,13 +82,14 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
 
     private func begin(_ s: Session, lang: String, hints: [String]) {
         if s.stopping { return fail(s, "no-speech") }   // đã nhả tay trước khi micro kịp mở
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang)) else {
-            return fail(s, "iPhone chưa hỗ trợ nghe tiếng Việt")
+        let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang))
+        if !s.record {
+            guard let recognizer else { return fail(s, "iPhone chưa hỗ trợ nghe tiếng Việt") }
+            guard recognizer.isAvailable else { return fail(s, "network") }
         }
-        guard recognizer.isAvailable else { return fail(s, "network") }
         do {
             let audio = AVAudioSession.sharedInstance()
-            try audio.setCategory(.record, mode: .measurement, options: .duckOthers)
+            try audio.setCategory(.record, mode: s.record ? .default : .measurement, options: .duckOthers)
             try audio.setActive(true, options: .notifyOthersOnDeactivation)
             let input = s.engine.inputNode
             let format = input.outputFormat(forBus: 0)
@@ -88,8 +97,14 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             s.request.shouldReportPartialResults = true
             s.request.taskHint = .dictation
             s.request.contextualStrings = hints
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [request = s.request] buffer, _ in
-                request.append(buffer)
+            let pcm = s.record ? PCMConverter(from: format) : nil
+            input.installTap(onBus: 0, bufferSize: s.record ? 4096 : 1024, format: format) { [weak self, weak s, request = s.request] buffer, _ in
+                if s?.canDraft == true { request.append(buffer) }
+                guard let chunk = pcm?.convert(buffer) else { return }
+                DispatchQueue.main.async {
+                    guard let self, let s, self.session === s else { return }
+                    self.send(s, "pcm", ["b64": chunk])
+                }
             }
             s.audioOn = true
             s.engine.prepare()
@@ -97,16 +112,17 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         } catch {
             return fail(s, "audio-capture", error.localizedDescription)
         }
-        s.task = recognizer.recognitionTask(with: s.request) { [weak self, weak s] result, error in
+        if s.canDraft, let recognizer, recognizer.isAvailable { s.task = recognizer.recognitionTask(with: s.request) { [weak self, weak s] result, error in
             DispatchQueue.main.async {
                 guard let self, let s, self.session === s else { return }
                 if let result { self.received(s, result) }
                 if let error, self.session === s { self.failed(s, error as NSError) }
             }
-        }
+        } }
         send(s, "start")
         send(s, "audiostart")
         armSilence(s)
+        if s.record { return }
         // Trang web coi phiên không có gì sau 4 giây là treo; báo "vẫn đang nghe" để người dùng kịp nghĩ.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self, weak s] in
             guard let self, let s, self.session === s, s.text.isEmpty, !s.stopping else { return }
@@ -126,13 +142,23 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             s.alternatives = r.transcriptions.dropFirst().prefix(4).map(\.formattedString)
         }
         if r.speechRecognitionMetadata != nil { s.boundary = true }
-        if r.isFinal { return deliverFinal(s) }
+        if r.isFinal {
+            if s.record && !s.stopping { return draftEnded(s) }
+            return deliverFinal(s)
+        }
         guard !t.isEmpty else { return }
         send(s, "result", ["alts": [s.text], "final": false])
         armSilence(s)
     }
 
+    /// Bộ nghe của Apple dừng trước (lỗi, hết giờ) khi đang thu âm: giữ chữ nháp, vẫn thu tiếp.
+    private func draftEnded(_ s: Session) {
+        s.task = nil
+        if !s.text.isEmpty { send(s, "result", ["alts": [s.text], "final": false]) }
+    }
+
     private func failed(_ s: Session, _ e: NSError) {
+        if s.record { return s.stopping ? deliverFinal(s) : draftEnded(s) }
         if !s.text.isEmpty { return deliverFinal(s) }
         if e.localizedDescription.localizedCaseInsensitiveContains("dictation") {
             return fail(s, "hãy bật Đọc chính tả trong Cài đặt › Cài đặt chung › Bàn phím", e.localizedDescription)
@@ -156,6 +182,17 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
     private func finish(_ s: Session) {
         guard !s.stopping else { return }
         s.stopping = true
+        if s.record {
+            // Thu thêm một chút để không cụt chữ cuối, rồi mới tắt micro.
+            guard s.audioOn else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak s] in
+                guard let self, let s, self.session === s else { return }
+                self.stopAudio(s)
+                // Máy chủ AI mới là bên chép chữ chính, nên không chờ bộ nghe của Apple; để khối âm thanh cuối kịp tới trang.
+                DispatchQueue.main.async { if self.session === s { self.deliverFinal(s) } }
+            }
+            return
+        }
         guard s.task != nil else { return }
         stopAudio(s)
         s.request.endAudio()
@@ -166,7 +203,7 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
     }
 
     private func deliverFinal(_ s: Session) {
-        guard !s.text.isEmpty else { return fail(s, "no-speech") }
+        guard !s.text.isEmpty else { return s.record ? end(s) : fail(s, "no-speech") }
         let alts = s.committed.isEmpty ? s.alternatives : []
         send(s, "result", ["alts": [s.text] + alts, "final": true])
         end(s)
@@ -219,5 +256,33 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         webView?.callAsyncJavaScript("window.__nativeSpeech && window.__nativeSpeech(id, type, data)",
                                      arguments: ["id": s.id, "type": type, "data": data],
                                      in: nil, in: .page, completionHandler: nil)
+    }
+}
+
+/// Đổi âm thanh micro về 16 kHz, một kênh, 16 bit cho máy chủ AI.
+private final class PCMConverter {
+    private let converter: AVAudioConverter
+    private let output: AVAudioFormat
+
+    init?(from input: AVAudioFormat) {
+        guard let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true),
+              let converter = AVAudioConverter(from: input, to: output) else { return nil }
+        self.converter = converter
+        self.output = output
+    }
+
+    func convert(_ buffer: AVAudioPCMBuffer) -> String? {
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * 16000 / buffer.format.sampleRate) + 32
+        guard let out = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return nil }
+        var used = false
+        var error: NSError?
+        converter.convert(to: out, error: &error) { _, status in
+            if used { status.pointee = .noDataNow; return nil }
+            used = true
+            status.pointee = .haveData
+            return buffer
+        }
+        guard error == nil, out.frameLength > 0, let data = out.int16ChannelData else { return nil }
+        return Data(bytes: data[0], count: Int(out.frameLength) * 2).base64EncodedString()
     }
 }
