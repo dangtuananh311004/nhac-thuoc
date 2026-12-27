@@ -584,6 +584,14 @@ body.sky #home{overflow:hidden!important}
 .cwel b{font-size:18px}.cwel>span{color:rgba(233,236,255,.6);font-size:14.5px;max-width:330px}
 .cwel .steps{text-align:left;font-size:14.5px;line-height:1.5;margin:8px 0 12px;padding-left:22px;max-width:360px;color:rgba(233,236,255,.85)}
 .cwel .steps a{color:#ffd166;font-weight:600}
+.cother{margin-top:10px;font-size:14px;font-weight:600;color:#ffd166;text-decoration:underline;text-underline-offset:3px}
+.pform{display:flex;flex-direction:column;gap:10px;text-align:left;margin:4px 0 6px}
+.pform label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;opacity:.85}
+.pform input{font:inherit;font-size:16px;font-weight:400;padding:10px 12px;border-radius:12px;border:0;outline:none;background:rgba(127,127,140,.16);color:inherit;box-shadow:inset 0 0 0 1px rgba(127,127,140,.25)}
+.pform .pseg{margin:0}
+.pnote{font-size:12.5px;line-height:1.45;opacity:.65}
+.ptest{font-size:13px;line-height:1.4;min-height:0}.ptest.ok{color:#7dffb0}.ptest.bad{color:#ff8a80}
+.dbtns .tst{flex:0 0 auto;padding:0 16px}
 .cwel .cbtn{min-width:200px;height:46px;border-radius:99px;background:#ffd166;color:#11142e;font-weight:700;font-size:15.5px;box-shadow:0 0 20px -6px rgba(255,209,102,.8)}
 .cchips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px}
 .cchip{padding:9px 14px;border-radius:99px;font-size:14px;font-weight:500;color:#e9ecff;background:rgba(255,255,255,.07);border:1px solid rgba(255,209,102,.28)}
@@ -3435,17 +3443,25 @@ const Ask = (() => {
   const root = $('#chat'), sheet = root.querySelector('.csheet'), list = $('#clist'), input = $('#cinput'), sendB = $('#csend');
   let sdk = null, client = null, clientKey = '', scope = 'page', stream = null, docFor = null;
   const chats = new Map(); // id tài liệu -> { api: [...], ui: [{role, text}], docSent }
-  const apiKey = () => localStorage.getItem(KEY) || '';
-  const model = () => { const m = localStorage.getItem(MKEY); return MODELS.some(x => x[0] === m) ? m : MODELS[0][0]; };
+  /* Nhà cung cấp: Claude (mặc định) hoặc máy chủ khác do người dùng nhập (kiểu OpenAI hoặc kiểu Anthropic).
+     Key của máy chủ khác lưu riêng, cũng chỉ trên máy này. */
+  const PKEY = 'pdfr:aprov', CKEY = 'pdfr:akey2';
+  const prov = () => readJ(PKEY) || { type: 'claude' };
+  const custom = () => prov().type === 'custom';
+  const oai = () => custom() && prov().fmt !== 'anthropic';
+  const apiKey = () => localStorage.getItem(custom() ? CKEY : KEY) || '';
+  const model = () => { if (custom()) return prov().model || ''; const m = localStorage.getItem(MKEY); return MODELS.some(x => x[0] === m) ? m : MODELS[0][0]; };
   const effort = () => { const e = localStorage.getItem(EKEY); return EFFORTS.some(x => x[0] === e) ? e : 'medium'; };
-  const modelName = () => MODELS.find(m => m[0] === model())[1];
+  const modelName = () => custom() ? (prov().model || 'chưa đặt model') : MODELS.find(m => m[0] === model())[1];
+  const baseOf = () => String(prov().base || '').trim().replace(/\/+$/, '');
   const effortName = () => EFFORTS.find(e => e[0] === effort())[1];
 
   async function getClient() {
     if (!sdk) sdk = await import('./claude-sdk.js');
-    if (!client || clientKey !== apiKey()) {
-      clientKey = apiKey();
-      client = new sdk.default({ apiKey: clientKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
+    const k = apiKey() + '|' + (custom() ? baseOf() : '');
+    if (!client || clientKey !== k) {
+      clientKey = k;
+      client = new sdk.default({ apiKey: apiKey(), dangerouslyAllowBrowser: true, maxRetries: 2, ...(custom() ? { baseURL: baseOf().replace(/\/v1$/, ''), defaultHeaders: { 'x-api-key': apiKey() } } : {}) });
     }
     return client;
   }
@@ -3534,6 +3550,8 @@ const Ask = (() => {
       <ol class="steps"><li>Mở <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> và đăng nhập.</li><li>Bấm <b>Create Key</b>, sao chép key bắt đầu bằng <code>sk-ant-</code>.</li><li>Quay lại đây, bấm nút dưới và dán vào.</li></ol>
       <button class="cbtn" id="ckeyBtn">Dán API key</button>`;
     w.querySelector('#ckeyBtn').onclick = setKey;
+    w.insertAdjacentHTML('beforeend', '<button class="cother" id="cother">Dùng key mua từ người bán khác</button>');
+    w.querySelector('#cother').onclick = provForm;
     return w;
   }
   function updateIn() {
@@ -3543,7 +3561,8 @@ const Ask = (() => {
     sendB.innerHTML = `<svg class="i"><use href="#i-${stream ? 'stop' : 'send'}"/></svg>`;
     sendB.disabled = !has || (!stream && !input.value.trim());
     const l = left();
-    $('#cmodel').textContent = modelName() + ' · ' + effortName() + ' · ' + (scope === 'doc' ? 'cả tài liệu' : 'trang ' + curPage) + (l != null ? ' · còn ~' + money(Math.max(0, l)) : '');
+    root.querySelector('.ctt b').textContent = custom() ? 'Trợ lý' : 'Claude';
+    $('#cmodel').textContent = modelName() + (custom() ? '' : ' · ' + effortName()) + ' · ' + (scope === 'doc' ? 'cả tài liệu' : 'trang ' + curPage) + (l != null && !custom() ? ' · còn ~' + money(Math.max(0, l)) : '');
     root.querySelectorAll('.cseg button').forEach(b => b.classList.toggle('on', b.dataset.s === scope));
   }
 
@@ -3577,6 +3596,81 @@ const Ask = (() => {
     return [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data }, title: rec.name }];
   }
 
+  // kiểu OpenAI không nhận file PDF: gửi chữ của mọi trang
+  async function docText() {
+    const out = [];
+    let n = 0;
+    for (let i = 0; i < els.length && n < 400000; i++) {
+      let t = '';
+      try { t = (await pageProxies[els[i]._idx].getTextContent()).items.map(x => x.str + (x.hasEOL ? '\n' : '')).join('').replace(/[ \t]+/g, ' ').trim(); } catch {}
+      if (t) { out.push(`--- Trang ${i + 1} ---\n${t}`); n += t.length; }
+    }
+    if (!out.length) throw new Error('File này không có lớp chữ (bản scan). Hãy hỏi theo từng trang để gửi ảnh trang.');
+    return [{ type: 'text', text: `[Chữ trích từ toàn bộ tài liệu "${cur.name}"${n >= 400000 ? ', đã cắt bớt vì quá dài' : ''}]\n` + out.join('\n') }];
+  }
+  /* ----- máy chủ kiểu OpenAI (/chat/completions) ----- */
+  function toOpenAI(msgs, system) {
+    const out = system ? [{ role: 'system', content: system }] : [];
+    for (const m of msgs) {
+      if (typeof m.content === 'string') { out.push({ role: m.role, content: m.content }); continue; }
+      if (m.role === 'assistant') { out.push({ role: 'assistant', content: m.content.filter(b => b.type === 'text').map(b => b.text).join('') }); continue; }
+      const parts = [];
+      for (const b of m.content) {
+        if (b.type === 'text') parts.push({ type: 'text', text: b.text });
+        else if (b.type === 'image') parts.push({ type: 'image_url', image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` } });
+      }
+      out.push({ role: 'user', content: parts });
+    }
+    return out;
+  }
+  class OAIError extends Error { constructor(status, body) { super('HTTP ' + status); this.status = status; this.body = body; } }
+  async function callOpenAI(body, onText, signal) {
+    let res;
+    try {
+      res = await fetch(baseOf() + '/chat/completions', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey() }, body: JSON.stringify(body) });
+    } catch (e) { if (e.name === 'AbortError') throw e; throw new OAIError(0, ''); }
+    if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw new OAIError(res.status, t); }
+    if (!body.stream) {
+      const j = await res.json();
+      const ch = j.choices && j.choices[0] || {};
+      return { text: (ch.message && ch.message.content) || '', usage: j.usage || {}, finish: ch.finish_reason, model: j.model };
+    }
+    const rd = res.body.getReader(), dec = new TextDecoder();
+    let buf = '', text = '', usage = {}, finish = null, mdl = '';
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith('data:')) continue;
+        const d = line.slice(5).trim();
+        if (d === '[DONE]') continue;
+        let j; try { j = JSON.parse(d); } catch { continue; }
+        if (j.error) throw new OAIError(400, JSON.stringify(j));
+        if (j.usage) usage = j.usage;
+        if (j.model) mdl = j.model;
+        const ch = j.choices && j.choices[0];
+        if (ch && ch.delta && ch.delta.content) { text += ch.delta.content; onText(ch.delta.content); }
+        if (ch && ch.finish_reason) finish = ch.finish_reason;
+      }
+    }
+    return { text, usage, finish, model: mdl };
+  }
+  const oaiUsage = u => ({ input_tokens: u.prompt_tokens || u.input_tokens || 0, output_tokens: u.completion_tokens || u.output_tokens || 0 });
+  function oaiErr(e) {
+    if (e.name === 'AbortError') return 'Đã dừng.';
+    const b = String(e.body || '');
+    if (e.status === 0) return 'Không kết nối được tới máy chủ. Có thể địa chỉ sai, mạng lỗi, hoặc máy chủ không cho gọi thẳng từ trình duyệt (CORS). Hỏi người bán xem key có dùng được trên web không.';
+    if (e.status === 401 || e.status === 403) return 'Máy chủ từ chối key (' + e.status + '). Kiểm tra lại key.';
+    if (e.status === 402 || /quota|insufficient|balance|credit/i.test(b)) return 'Key đã hết tiền hoặc hết hạn mức. Liên hệ người bán để nạp thêm.';
+    if (e.status === 404) return 'Không tìm thấy (404). Kiểm tra lại địa chỉ máy chủ (thường kết thúc bằng /v1) và tên model.';
+    if (e.status === 429) return 'Đang gửi quá nhanh hoặc hết hạn mức. Thử lại sau ít phút.';
+    let msg = ''; try { const j = JSON.parse(b); msg = (j.error && (j.error.message || j.error)) || j.message || ''; } catch {}
+    return 'Máy chủ báo lỗi ' + e.status + (msg ? ': ' + String(msg).slice(0, 200) : '') + '.';
+  }
+
   /* ----- gửi câu hỏi, nhận câu trả lời dần dần ----- */
   async function send(q) {
     q = (q || input.value).trim();
@@ -3592,7 +3686,7 @@ const Ask = (() => {
     list.scrollTop = list.scrollHeight;
     stream = { abort() { this.stopped = true; } }; updateIn();
     let content;
-    try { content = scope === 'doc' ? (c.docSent ? [] : await docContext(rec)) : await pageContext(); }
+    try { content = scope === 'doc' ? (c.docSent ? [] : oai() ? await docText() : await docContext(rec)) : await pageContext(); }
     catch (e) { return fail(rec, c, um, am, ab, e.message || String(e)); }
     if (stream.stopped) return fail(rec, c, um, am, ab, 'Đã dừng.');
     content.push({ type: 'text', text: q });
@@ -3603,6 +3697,31 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     const m = model();
     let text = '', raf = 0;
     const paint = () => { raf = 0; ab.innerHTML = md(text) || ab.innerHTML; if (list.scrollHeight - list.scrollTop - list.clientHeight < 120) list.scrollTop = list.scrollHeight; };
+    if (!m) return fail(rec, c, um, am, ab, 'Chưa đặt tên model. Bấm ⋯ rồi chọn Nhà cung cấp.');
+    if (oai()) {
+      const ctl = new AbortController();
+      if (stream.stopped) return fail(rec, c, um, am, ab, 'Đã dừng.');
+      stream = { abort: () => ctl.abort() }; updateIn();
+      try {
+        const r = await callOpenAI({ model: m, stream: true, stream_options: { include_usage: true }, max_tokens: 8000, messages: toOpenAI(msgs, system) }, t => { text += t; if (!raf) raf = requestAnimationFrame(paint); }, ctl.signal);
+        if (raf) cancelAnimationFrame(raf);
+        text = r.text || text;
+        if (r.finish === 'length') text += '\n\n_(Câu trả lời dài quá nên bị cắt.)_';
+        const u = oaiUsage(r.usage); const tok = u.input_tokens + u.output_tokens;
+        addUsage({ tok, usd: 0 });
+        am.meta = tok ? num(tok) + ' token' : '';
+        am.text = text; delete am.live;
+        ab.innerHTML = md(text) + (am.meta ? `<div class="cmeta">${esc(am.meta)}</div>` : '');
+        list.scrollTop = list.scrollHeight;
+        if (scope === 'doc') c.docSent = true;
+        c.api.push({ role: 'user', content }, { role: 'assistant', content: text });
+        saveUI(rec, c);
+      } catch (e) {
+        if (raf) cancelAnimationFrame(raf);
+        fail(rec, c, um, am, ab, oaiErr(e), text);
+      } finally { stream = null; updateIn(); }
+      return;
+    }
     try {
       const cl = await getClient();
       const req = {
@@ -3615,8 +3734,10 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         cache_control: { type: 'ephemeral' } // các câu hỏi sau dùng lại phần đã gửi, rẻ hơn
       };
       // Opus/Sonnet: nếu bị từ chối vì bộ lọc an toàn, máy chủ tự chuyển sang model dự phòng
-      if (m !== 'claude-haiku-5-5') { req.betas = ['server-side-fallback-2026-07-01']; req.fallbacks = 'default'; }
-      const s = cl.beta.messages.stream(req);
+      if (!custom() && m !== 'claude-haiku-5-5') { req.betas = ['server-side-fallback-2026-07-01']; req.fallbacks = 'default'; }
+      // máy chủ khác kiểu Anthropic: chỉ gửi các trường cơ bản
+      if (custom()) { delete req.thinking; delete req.output_config; delete req.cache_control; req.max_tokens = 8000; }
+      const s = custom() ? cl.messages.stream(req) : cl.beta.messages.stream(req);
       if (stream.stopped) s.abort();
       stream = s; updateIn();
       s.on('text', t => { text += t; if (!raf) raf = requestAnimationFrame(paint); });
@@ -3625,9 +3746,9 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       if (fin.stop_reason === 'refusal') return fail(rec, c, um, am, ab, 'Claude từ chối trả lời câu này.');
       text = fin.content.filter(b => b.type === 'text').map(b => b.text).join('') || text;
       if (fin.stop_reason === 'max_tokens') text += '\n\n_(Câu trả lời dài quá nên bị cắt.)_';
-      const cost = costOf(fin.usage || {}, fin.model || m);
+      const cost = custom() ? { ...costOf(fin.usage || {}, m), usd: 0 } : costOf(fin.usage || {}, fin.model || m);
       addUsage(cost);
-      am.meta = num(cost.tok) + ' token · ~' + money(cost.usd);
+      am.meta = num(cost.tok) + ' token' + (custom() ? '' : ' · ~' + money(cost.usd));
       am.text = text; delete am.live;
       ab.innerHTML = md(text) + `<div class="cmeta">${esc(am.meta)}</div>`;
       list.scrollTop = list.scrollHeight;
@@ -3643,11 +3764,11 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   function errText(e) {
     if (!sdk) return 'Không tải được bộ kết nối Claude. Hãy kiểm tra mạng.';
     if (e instanceof sdk.APIUserAbortError) return 'Đã dừng.';
-    if (e instanceof sdk.AuthenticationError) return 'API key không đúng hoặc đã bị xoá. Bấm ⋯ rồi chọn Đổi API key.';
+    if (e instanceof sdk.AuthenticationError) return 'API key không đúng hoặc đã bị xoá. Bấm ⋯ rồi chọn ' + (custom() ? 'Nhà cung cấp.' : 'Đổi API key.');
     if (e instanceof sdk.PermissionDeniedError) return 'API key này không có quyền dùng model đã chọn.';
     if (e instanceof sdk.RateLimitError) return 'Đang gửi quá nhanh hoặc tài khoản hết hạn mức. Thử lại sau ít phút.';
     if (e instanceof sdk.BadRequestError) return /credit|balance/i.test(e.message) ? 'Tài khoản API hết tiền. Nạp thêm ở console.anthropic.com, mục Billing.' : 'Yêu cầu không hợp lệ: ' + (e.apiMessage || e.message);
-    if (e instanceof sdk.APIConnectionError) return 'Không kết nối được tới Claude. Kiểm tra mạng rồi thử lại.';
+    if (e instanceof sdk.APIConnectionError) return custom() ? 'Không kết nối được tới máy chủ. Có thể địa chỉ sai, hoặc máy chủ không cho gọi thẳng từ trình duyệt (CORS).' : 'Không kết nối được tới Claude. Kiểm tra mạng rồi thử lại.';
     if (e instanceof sdk.APIError) return 'Claude đang bận hoặc gặp lỗi (' + (e.status || '?') + '). Thử lại sau.';
     return String(e && e.message || e);
   }
@@ -3676,16 +3797,75 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   const pickEffort = () => actionSheet('Mức suy nghĩ', EFFORTS.map(([id, name, sub]) => ({ label: (effort() === id ? '✓ ' : '') + name + ' · ' + sub, icon: 'spark', fn: () => { localStorage.setItem(EKEY, id); updateIn(); } })));
   function settings() {
     const rec = cur;
-    actionSheet('Hỏi Claude', [
-      { label: 'Model: ' + modelName(), icon: 'spark', fn: () => setTimeout(pickModel, 320) },
-      { label: 'Mức suy nghĩ: ' + effortName(), icon: 'spark', fn: () => setTimeout(pickEffort, 320) },
-      { label: 'Chi phí và số dư', icon: 'save', fn: () => setTimeout(costSheet, 320) },
-      { label: apiKey() ? 'Đổi API key' : 'Dán API key', icon: 'key', fn: setKey },
+    actionSheet(custom() ? 'Trợ lý' : 'Hỏi Claude', [
+      { label: 'Nhà cung cấp: ' + (custom() ? 'máy chủ khác' : 'Claude'), icon: 'sync', fn: () => setTimeout(pickProv, 320) },
+      ...(custom() ? [{ label: 'Máy chủ, key và model', icon: 'key', fn: () => setTimeout(provForm, 320) }] : [
+        { label: 'Model: ' + modelName(), icon: 'spark', fn: () => setTimeout(pickModel, 320) },
+        { label: 'Mức suy nghĩ: ' + effortName(), icon: 'spark', fn: () => setTimeout(pickEffort, 320) },
+        { label: 'Chi phí và số dư', icon: 'save', fn: () => setTimeout(costSheet, 320) },
+        { label: apiKey() ? 'Đổi API key' : 'Dán API key', icon: 'key', fn: setKey }]),
       ...(rec && chatOf(rec).ui.length ? [{ label: 'Xoá cuộc trò chuyện', icon: 'trash', danger: true, fn: () => { chats.delete(rec.id); localStorage.removeItem('pdfr:chat:' + rec.id); render(); } }] : []),
-      ...(apiKey() ? [{ label: 'Xoá API key khỏi máy này', icon: 'reset', danger: true, fn: () => { localStorage.removeItem(KEY); client = null; render(); toast('Đã xoá API key'); } }] : [])
+      ...(apiKey() ? [{ label: 'Xoá API key khỏi máy này', icon: 'reset', danger: true, fn: () => { localStorage.removeItem(custom() ? CKEY : KEY); client = null; render(); toast('Đã xoá API key'); } }] : [])
     ]);
   }
 
+  function pickProv() {
+    actionSheet('Nhà cung cấp', [
+      { label: (custom() ? '' : '✓ ') + 'Claude · key mua từ Anthropic', icon: 'spark', fn: () => { localStorage.setItem(PKEY, JSON.stringify({ ...prov(), type: 'claude' })); client = null; render(); } },
+      { label: (custom() ? '✓ ' : '') + 'Máy chủ khác · key mua từ người bán', icon: 'sync', fn: () => setTimeout(provForm, 320) }
+    ]);
+  }
+  // biểu mẫu máy chủ khác: kiểu API, địa chỉ, key, model chat, model cho giọng nói
+  function provForm() {
+    const p0 = prov();
+    return new Promise(res => {
+      showPanel(true, p => {
+        dlgHead(p, 'key', 'Máy chủ khác');
+        p.insertAdjacentHTML('beforeend', `<div class="pform">
+          <div class="cseg pseg"><button data-f="openai">Kiểu OpenAI</button><button data-f="anthropic">Kiểu Anthropic</button></div>
+          <label>Địa chỉ máy chủ<input name="base" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/v1"></label>
+          <label>API key<input name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label>Tên model<input name="model" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ví dụ: gpt-4o, claude-sonnet-4-5"></label>
+          <label>Model cho giọng nói (không bắt buộc)<input name="vmodel" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Để trống thì dùng model trên"></label>
+          <div class="pnote">Người bán sẽ cho bạn địa chỉ máy chủ và tên model. Key chỉ lưu trên máy này. Nội dung trang và câu hỏi sẽ đi qua máy chủ của người bán.</div>
+          <div class="ptest"></div></div>
+          <div class="dbtns"><button class="no">Huỷ</button><button class="tst">Thử</button><button class="ok">Lưu</button></div>`);
+        let fmt = p0.fmt === 'anthropic' ? 'anthropic' : 'openai';
+        const q = n => p.querySelector(`input[name="${n}"]`), segs = p.querySelectorAll('.pseg button'), out = p.querySelector('.ptest');
+        q('base').value = p0.base || ''; q('model').value = p0.model || ''; q('vmodel').value = p0.vmodel || '';
+        const oldKey = localStorage.getItem(CKEY) || '';
+        q('key').placeholder = oldKey ? 'Giữ nguyên key đã lưu (…' + oldKey.slice(-4) + ')' : 'Dán key người bán đưa';
+        const paint = () => segs.forEach(b => b.classList.toggle('on', b.dataset.f === fmt));
+        segs.forEach(b => b.onclick = () => { fmt = b.dataset.f; paint(); }); paint();
+        const read = () => ({ type: 'custom', fmt, base: q('base').value.trim().replace(/\/+$/, ''), model: q('model').value.trim(), vmodel: q('vmodel').value.trim(), key: q('key').value.trim() || oldKey });
+        const okb = p.querySelector('.ok'), tst = p.querySelector('.tst');
+        const sync = () => { const v = read(); okb.disabled = tst.disabled = !(/^https?:\/\/\S+$/.test(v.base) && v.model && v.key); };
+        p.querySelectorAll('input').forEach(i => i.addEventListener('input', sync)); sync();
+        const save = v => { const { key, ...rest } = v; localStorage.setItem(PKEY, JSON.stringify(rest)); localStorage.setItem(CKEY, key); client = null; };
+        tst.onclick = async () => {
+          const v = read(), keep = { p: localStorage.getItem(PKEY), k: localStorage.getItem(CKEY) };
+          save(v); out.className = 'ptest'; out.textContent = 'Đang thử…'; tst.disabled = true;
+          try { const r = await ping(); out.className = 'ptest ok'; out.textContent = '✓ Kết nối được. Model trả lời: “' + r.slice(0, 60) + '”'; }
+          catch (e) { out.className = 'ptest bad'; out.textContent = '⚠️ ' + (oai() ? oaiErr(e) : errText(e)); }
+          finally {
+            if (keep.p == null) localStorage.removeItem(PKEY); else localStorage.setItem(PKEY, keep.p);
+            if (keep.k == null) localStorage.removeItem(CKEY); else localStorage.setItem(CKEY, keep.k);
+            client = null; sync();
+          }
+        };
+        p.querySelector('.no').onclick = () => hidePanel(null);
+        okb.onclick = () => { save(read()); hidePanel(true); };
+        setTimeout(() => (q('base').value ? q('key') : q('base')).focus(), 60);
+      });
+      pending = v => { if (v) { toast('Đã lưu máy chủ khác'); render(); } res(v); };
+    });
+  }
+  async function ping() {
+    if (oai()) return (await callOpenAI({ model: model(), max_tokens: 20, messages: [{ role: 'user', content: 'Trả lời đúng một từ: OK' }] }, () => {}, undefined)).text || '(trống)';
+    const cl = await getClient();
+    const r = await cl.messages.create({ model: model(), max_tokens: 20, messages: [{ role: 'user', content: 'Trả lời đúng một từ: OK' }] });
+    return r.content.filter(b => b.type === 'text').map(b => b.text).join('') || '(trống)';
+  }
   function costSheet() {
     const t = usage(), b = bal(), l = left();
     const d = new Date(t.since).toLocaleDateString('vi-VN');
@@ -3752,7 +3932,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     if (n >= 1 && n <= els.length) { close(); setTimeout(() => goTo(n), 250); }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('show') && !modal.classList.contains('show')) close(); });
-  return { open, close, send, client: getClient, errText: e => sdk ? errText(e) : '', count: (u, m) => { const c = costOf(u, m); addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
+  return { open, close, send, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, oaiErr, errText: e => custom() && oai() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
 })();
 $('#askBtn').onclick = () => Ask.open();
 /* ================= Điều khiển bằng giọng nói =================
@@ -3809,23 +3989,44 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   async function run(q) {
     q = (q || '').trim();
     if (!q || busy) return;
-    if (!localStorage.getItem('pdfr:akey')) { close(); toast('Cần dán API key trước: mở một file, bấm ✦ rồi Dán API key', 4000); return; }
+    if (!Ask.hasKey()) { close(); toast('Cần dán API key trước: mở một file, bấm ✦ rồi Dán API key', 4000); return; }
     stop(); busy = true; root.classList.add('busy');
     say.textContent = '“' + q + '”'; inp.value = ''; sync();
     const cat = catalog();
     try {
-      const cl = await Ask.client();
-      const res = await cl.messages.create({
-        model: 'claude-haiku-5-5',
-        max_tokens: 2000,
-        system: [{ type: 'text', text: SYSTEM }, { type: 'text', text: cat.text, cache_control: { type: 'ephemeral' } }],
-        messages: [{ role: 'user', content: q }],
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } }
-      });
-      Ask.count(res.usage || {}, res.model || 'claude-haiku-5-5');
-      if (res.stop_reason === 'refusal') throw new Error('Claude không thực hiện lệnh này.');
-      const txt = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
-      let plan; try { plan = JSON.parse(txt); } catch { throw new Error('Không hiểu được lệnh, bạn nói lại giúp nhé.'); }
+      let txt;
+      if (Ask.custom()) {
+        // máy chủ khác: không chắc hỗ trợ JSON schema, nên dặn trả JSON và tự bóc ra
+        const P = Ask.prov(), mdl = P.vmodel || P.model;
+        const sys = SYSTEM + '\nChỉ trả về đúng một đối tượng JSON dạng {"reply": "...", "actions": [{"op": "...", "file": "", "folder": "", "page": 0, "text": ""}]}, không viết gì khác.\n\n' + cat.text;
+        if (Ask.oai()) {
+          const body = { model: mdl, max_tokens: 1500, messages: [{ role: 'system', content: sys }, { role: 'user', content: q }], response_format: { type: 'json_object' } };
+          let r;
+          try { r = await Ask.callOpenAI(body, () => {}); }
+          catch (e) { if (e.status !== 400) throw e; delete body.response_format; r = await Ask.callOpenAI(body, () => {}); }
+          Ask.count({ input_tokens: (r.usage.prompt_tokens || 0), output_tokens: (r.usage.completion_tokens || 0) }, '', true);
+          txt = r.text;
+        } else {
+          const cl = await Ask.client();
+          const res = await cl.messages.create({ model: mdl, max_tokens: 1500, system: sys, messages: [{ role: 'user', content: q }] });
+          Ask.count(res.usage || {}, '', true);
+          txt = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+        }
+      } else {
+        const cl = await Ask.client();
+        const res = await cl.messages.create({
+          model: 'claude-haiku-5-5',
+          max_tokens: 2000,
+          system: [{ type: 'text', text: SYSTEM }, { type: 'text', text: cat.text, cache_control: { type: 'ephemeral' } }],
+          messages: [{ role: 'user', content: q }],
+          output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } }
+        });
+        Ask.count(res.usage || {}, res.model || 'claude-haiku-5-5');
+        if (res.stop_reason === 'refusal') throw new Error('Claude không thực hiện lệnh này.');
+        txt = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+      }
+      let plan;
+      try { const a = txt.indexOf('{'), b = txt.lastIndexOf('}'); plan = JSON.parse(txt.slice(a, b + 1)); } catch { throw new Error('Không hiểu được lệnh, bạn nói lại giúp nhé.'); }
       busy = false; root.classList.remove('busy');
       const acts = (plan.actions || []).filter(a => a.op && a.op !== 'none');
       if (!acts.length) { say.textContent = plan.reply || 'Mình chưa hiểu, bạn nói lại nhé.'; return; }
