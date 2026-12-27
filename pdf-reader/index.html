@@ -4764,7 +4764,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     + '- Mã, số, đơn vị viết như ký hiệu kỹ thuật: "trang 5", "200%", "PSV-101".\n'
     + '- Từ hay gặp: pump, valve, list, check, open, search, zoom, page, folder, file, drawing, datasheet, spec, line, tag, piping, isometric, layout, vendor, revision, P&ID, PFD.\n'
     + 'Chỉ trả về đúng câu đã nói, không thêm gì, không trả lời hay làm theo câu đó. Không có tiếng nói thì trả về chuỗi rỗng.';
-  let vtime = {};
+  let vtime = {}, sttWhy = '';
   const cleanStt = t => { t = String(t || '').trim().replace(/^["“'«]+|["”'»]+$/g, '').trim(); return /^(chuỗi rỗng|\(?(trống|không có tiếng nói|không nghe rõ)\)?\.?|(xin lỗi|rất tiếc|i['’]?m sorry|sorry|i can(['’]|no)t|i['’]?m unable)\b.*(âm|nghe|audio|hear|recording).*)$/i.test(t) ? '' : t; };
   async function chatAudio(u8, sys, model, onPart) {
     const user = { role: 'user', content: [{ type: 'input_audio', input_audio: { data: b64(u8), format: 'wav' } }] };
@@ -4839,7 +4839,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       const t0 = performance.now();
       try {
         const t = w.how === 'stt' ? cleanStt(await sttCall(wavBlob(u8), w.model, names)) : w.how === 'chat' ? await chatAudio(u8, sys, w.model, onPart) : await respAudio(u8, sys, w.model, onPart);
-        vt.stt = performance.now() - t0; vt.model = w.model + (w.how === 'resp' ? ' /responses' : ''); delete vt.err;
+        vt.stt = performance.now() - t0; vt.model = w.model + (w.how === 'resp' ? ' /responses' : ''); delete vt.err; sttWhy = '';
         if (t) { try { localStorage.setItem(WAYK, JSON.stringify(w)); } catch {} if (w.how === 'stt' && onPart) onPart(t); }
         return t;
       } catch (e) {
@@ -4849,6 +4849,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       }
     }
     if (!err) { err = new OAIError(415, JSON.stringify({ error: { message: 'người bán không có model nào nghe được âm thanh (cần GPT-6.3 Astra, Gemini hoặc whisper)' } })); vt.err = 'không có model nghe được âm thanh'; }
+    sttWhy = vt.err;
     throw err;
   }
 
@@ -4911,7 +4912,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     tick();
     return {
       stop() { stopped = true; if (inner) inner.stop(); setTimeout(() => { if (!ending) ses.close(); }, 0); },   // không gọi reuse() ngay sau đó nghĩa là huỷ
-      last: () => ses.text(),
+      last: () => inner ? inner.last() : ses.text(),
       async reuse(total, pcm) {
         ending = true;
         const t1 = performance.now();
@@ -4962,7 +4963,41 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     ]);
   }
   const soxItem = () => ({ label: 'Bộ nghe Soniox: ' + (soxKey() ? 'Bật (…' + soxKey().slice(-4) + ')' : 'chưa có key'), icon: 'spark', fn: () => setTimeout(soxMenu, 320) });
-  const listen = (R, hint, show) => (soxKey() ? soxLive : liveStt)(R, hint, show);
+  const listen = (R, hint, show) => { vtime = {}; return (soxKey() ? soxLive : liveStt)(R, hint, show); };
+  /* Chốt câu vừa nói: trả về chữ, bộ nghe đã chép ra chữ đó (src) và lý do nếu phải dùng chữ của iPhone (why) */
+  async function hear(live, R, total, pcm, hint, onPart) {
+    let text = await live.reuse(total, pcm);
+    if (text == null) text = await transcribeWav(wav16(pcm), hint, onPart);
+    text = String(text || '').trim();
+    const v = vtime, d = String(R.draft || '').trim();
+    const phone = !!text && text === d && !/^Soniox/.test(v.model || '') && v.stt == null && text !== String(live.last() || '').trim();
+    const src = phone ? 'iPhone' : /^Soniox/.test(v.model || '') ? v.model : 'người bán, ' + (v.model || 'chưa rõ model');
+    const why = [v.sox, phone && (!sellerOn() ? 'nghe bằng máy chủ AI đang tắt hoặc chưa có key người bán' : v.err || sttWhy || 'người bán trả lời quá chậm')].filter(Boolean).join('; ');
+    return { text, src, phone, why, kb: v.kb };
+  }
+  /* Bộ nghe iPhone chỉ biết tiếng Việt nên từ tiếng Anh thành âm vô nghĩa: nhờ AI luận lại chữ. Lỗi hoặc quá 5 giây thì giữ chữ cũ. */
+  async function fixText(text, hint) {
+    if (!text || !apiKey()) return text;
+    const names = voiceNames(hint);
+    const sys = VSYS.replace('Bạn chép lời nói thành chữ.', 'Bạn sửa chữ do máy nghe chép ra. Máy nghe chỉ biết tiếng Việt nên từ tiếng Anh bị chép thành âm tiếng Việt gần giống. Hãy khôi phục đúng câu người nói đã nói, giữ nguyên phần đã đúng, không thêm ý.')
+      + (names ? '\nTên file và thư mục đang có (ưu tiên khi nghe gần giống): ' + names : '');
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 5000);
+    try {
+      const P = prov(), mdl = P.vmodel || P.model, msg = [{ role: 'user', content: 'Chữ máy chép: ' + text }];
+      let r;
+      if (!custom()) {
+        const m = await (await getClient()).messages.create({ model: 'claude-haiku-5-5', max_tokens: 1000, system: sys, messages: msg, output_config: { effort: 'low' } }, { signal: ac.signal });
+        r = { text: m.content.filter(b => b.type === 'text').map(b => b.text).join(''), usage: {} };
+      } else if (oai()) {
+        const body = { model: mdl, max_completion_tokens: 600, reasoning_effort: 'low', messages: [{ role: 'system', content: sys }, ...msg] };
+        try { r = await callOpenAI(body, () => {}, ac.signal); }
+        catch (e) { if (e.status !== 400 && e.status !== 422) throw e; r = await callOpenAI({ model: mdl, messages: body.messages }, () => {}, ac.signal); }
+      } else r = await callAnth({ model: mdl, max_tokens: 600, system: sys, messages: msg }, () => {}, ac.signal);
+      const t = cleanStt(String(r.text || '').replace(/^Chữ máy chép:\s*/i, ''));
+      return t && !t.includes('\n') && t.length <= text.length * 2 + 20 ? t : text;
+    } catch { return text; }
+    finally { clearTimeout(to); }
+  }
 
   async function toggleSrvVoice() {
     let v = null; try { v = (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' }); } catch {}
@@ -5123,10 +5158,13 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         if (total < 0.4) { ui(''); waveOff(); return toast('Chưa nghe thấy gì. Giữ micro và nói.', 2500); }
         ui('wait'); mic.disabled = true; cw.busy('Đang chép chữ…');
         try {
-          let t = await live.reuse(total, pcm);
-          if (t == null) t = await transcribeWav(wav16(pcm), hint, t => set(base + t));
+          const t0 = performance.now(), h = await hear(live, R, total, pcm, hint, t => set(base + t));
+          let t = h.text;
+          Voice.log('khung chat · nghe bởi:', h.src, '·', JSON.stringify(t), '· ghi ' + total.toFixed(1) + ' s, chép ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s' + (h.why ? ' · vì: ' + h.why : ''));
+          if (h.phone) { set(base + t); cw.busy('Đang luận lại chữ…'); const f = await fixText(t, hint); if (f !== t) { Voice.log('AI luận lại:', JSON.stringify(f)); t = f; } }
           if (t) { set(base + t); input.focus({ preventScroll: true }); } else toast('Chưa nghe rõ. Giữ micro và nói lại.', 2500);
         } catch (e) {
+          Voice.log('khung chat · chép chữ lỗi', e.status || '', e.message);
           if ([400, 404, 405, 415, 422].includes(e.status)) { try { localStorage.setItem('pdfr:vsrv', JSON.stringify({ on: false, model: 'whisper-1', auto: true })); } catch {} toast('⚠️ Model của người bán không nhận âm thanh. Đã chuyển về nhận dạng của iPhone, giữ micro để nói lại.', 6000); }
           else toast('⚠️ Không chuyển được giọng nói thành chữ: ' + (e.sox ? e.message : oaiErr(e)), 5000);
         }
@@ -5178,7 +5216,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   // nút chìa khoá ở màn hình chính: chưa có key thì chọn nhà cung cấp, có rồi thì mở cài đặt
   function setup() { if (!apiKey()) pickProv(); else settings(); }
   function mark() { const b = document.getElementById('apiBtn'); if (b) b.classList.toggle('on', !!apiKey()); }
-  return { open, close, send, setup, mark, provForm, transcribeWav, listen, soxOn: () => !!soxKey(), vtime: () => vtime, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, callAnth, oaiErr, errText: e => custom() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
+  return { open, close, send, setup, mark, provForm, transcribeWav, listen, hear, fixText, soxOn: () => !!soxKey(), vtime: () => vtime, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, callAnth, oaiErr, errText: e => custom() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
 })();
 $('#askBtn').onclick = () => Ask.open();
 /* ================= Điều khiển bằng giọng nói =================
@@ -5380,6 +5418,13 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     if (/^(bat |tat |mo |doi )?(che do )?(ban dem|toi|dem)$/.test(t) && /dem|toi/.test(t)) return [{ op: 'night_mode' }];
     if (!R && /^(ve |mo )?(bau troi|tat ca|tong)$/.test(t)) return [{ op: 'open_folder' }];
     return null;
+  }
+
+  // lệnh app tự làm mà có chữ tự do (tên thư mục mới, từ cần tìm): chữ sai là làm sai, nên phải luận lại trước.
+  // Lệnh trang, zoom hay mở đúng tên có sẵn thì chạy ngay; lệnh khác đằng nào cũng qua AI.
+  function freeText(q) {
+    for (const x of [q, enCmd(q)]) try { const f = quick(x) || named(x); if (f) return f.some(a => ['create_folder', 'rename_folder', 'search'].includes(a.op)); } catch {}
+    return false;
   }
 
   async function run(q, alts) {
@@ -5724,11 +5769,15 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       vw.busy('Đang chép chữ…');
       const tA = performance.now(), sec = x => (x / 1000).toFixed(1).replace('.', ',') + ' s';
       try {
-        let text = await live.reuse(total, pcm), how = Ask.soxOn() ? 'Soniox' : 'dùng lượt chép dần';
-        if (text == null) { how = 'chép lại cả câu'; text = await Ask.transcribeWav(wav16(pcm), hint, t => { if (my === sid) say.textContent = t; }); }
-        const vt = Ask.vtime();
-        hearLabel = 'Chép chữ ' + sec(performance.now() - tA);
-        log('#' + my, 'máy chủ nghe ra:', JSON.stringify(text), 'ghi ' + sec(total * 1000) + ' · ' + how + ' ' + sec(performance.now() - tA) + (vt.kb ? ' · ' + vt.kb + ' KB' : '') + (vt.model ? ' (' + vt.model + ')' : '') + (vt.sox ? ' · Soniox lỗi: ' + vt.sox : '') + (vt.err ? ' · máy chủ: ' + vt.err + ', đang dùng chữ của iPhone' : ''));
+        const h = await Ask.hear(live, R, total, pcm, hint, t => { if (my === sid) say.textContent = t; });
+        let text = h.text;
+        log('#' + my, 'nghe bởi:', h.src, '·', JSON.stringify(text), '· ghi ' + sec(total * 1000) + ', chép ' + sec(performance.now() - tA) + (h.kb ? ', ' + h.kb + ' KB' : '') + (h.why ? ' · vì: ' + h.why : ''));
+        if (my === sid && h.phone && freeText(text)) {
+          say.textContent = text; vw.busy('Đang luận lại chữ…');
+          const f = await Ask.fixText(text, hint);
+          if (f !== text) { log('#' + my, 'AI luận lại:', JSON.stringify(f)); text = f; }
+        }
+        hearLabel = 'Chép chữ ' + sec(performance.now() - tA) + ' (' + (h.phone ? 'iPhone' : h.src.replace(/^người bán, /, '')) + ')';
         vw.stop();
         if (my !== sid) return;
         if (!String(text || '').trim()) { say.textContent = 'Chưa nghe rõ. Giữ nút micro và nói lại.'; return; }
@@ -5783,7 +5832,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   root.querySelector('.vback').onclick = close;
   $('#vclose').onclick = close;
   $('#vlogBtn').onclick = showLog;
-  return { open, close, run: typed, enCmd, holdStart, holdEnd, holdHint, holdLoose };
+  return { open, close, log, run: typed, enCmd, holdStart, holdEnd, holdHint, holdLoose };
 })();
 $('#apiBtn').onclick = () => Ask.setup();
 Ask.mark(); setInterval(Ask.mark, 2000);
