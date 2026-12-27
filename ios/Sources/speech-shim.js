@@ -130,13 +130,14 @@
   function nativeLive(R, hint, show) {
     let stopped = false, busy = null, busyLen = 0, doneLen = 0, doneText = '', doneWords = 0;
     // chữ máy chủ đã chép, nối thêm phần nháp nói sau đó
-    const paint = () => { if (stopped) return; const t = doneText ? [doneText, ...words(R.draft).slice(doneWords)].join(' ') : R.draft; if (t) show(t); };
+    const paint = () => { if (stopped || document.querySelector('#ptt.far')) return;   // đang trượt ra để huỷ: giữ dòng nhắc
+      const t = doneText ? [doneText, ...words(R.draft).slice(doneWords)].join(' ') : R.draft; if (t) show(t); };
     R.onText = paint;
     const ask = pcm => Ask.transcribeWav(wav16(pcm), hint);
     const tick = () => {
       if (stopped) return;
       const sec = R.seconds();
-      if (!busy && !serverDeaf && R.draft && sec > 0.9 && sec - doneLen > 0.6 && sec < 45) {
+      if (!busy && !serverDeaf && R.draft && sec > 0.9 && sec - doneLen > Math.max(0.6, sec * 0.12) && sec < 45) {
         const len = busyLen = sec, w = words(R.draft).length;
         busy = ask(R.snap()).then(t => { if (t) { doneText = t; doneLen = len; doneWords = w; paint(); } }).catch(deaf).finally(() => { busy = null; });
       }
@@ -154,7 +155,7 @@
         if (busy && covers(busyLen)) await Promise.race([busy, new Promise(r => setTimeout(r, 8000))]);
         if (doneText && covers(doneLen)) return doneText;
         if (!serverDeaf) {
-          const t = await Promise.race([ask(pcm).catch(e => { deaf(e); return ''; }), new Promise(r => setTimeout(r, 12000, ''))]);
+          const t = await Promise.race([ask(pcm).catch(e => { deaf(e); return ''; }), new Promise(r => setTimeout(r, R.draft ? 8000 : 15000, ''))]);
           if (t) return t;
         }
         return R.draft;
