@@ -4148,6 +4148,7 @@ Mỗi thao tác có đủ các trường op, file, folder, page, text; trường
 Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22", "P&ID".`;
 
   const vdrop = new Set();
+  let tSpeak = 0, timing = '', lastQ = '', lastQT = 0;
   /* ----- lệnh rõ ràng: app tự hiểu ngay, không cần gọi AI ----- */
   const strip = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9%& -]+/g, ' ').replace(/\s+/g, ' ').trim();
   const DIG = { khong: 0, mot: 1, mod: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10 };
@@ -4245,9 +4246,15 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   async function run(q) {
     q = (q || '').trim();
     if (!q || busy) return;
+    if (q === lastQ && performance.now() - lastQT < 2500) return;   // cùng câu vừa chạy (trình duyệt chốt câu muộn)
+    lastQ = q; lastQT = performance.now();
+    stop();
+    const tRun = performance.now(), tHear = tSpeak ? (tRun - tSpeak) / 1000 : 0; tSpeak = 0;
+    const secs = x => x.toFixed(1).replace('.', ',') + ' s';
     let fast = null;
     try { fast = quick(q) || named(q); } catch { fast = null; }
     if (fast) {
+      if (tHear) setTimeout(() => toast('Nghe ' + secs(tHear) + ' · app làm ngay, không cần AI', 1800), 50);
       stop(); say.textContent = '“' + q + '”'; inp.value = ''; sync(); close();
       for (const a of fast) {
         const cat = { fmap: new Map(a.f ? [['f', a.f]] : []), dmap: new Map(a.d ? [['d', a.d]] : []) };
@@ -4302,10 +4309,11 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       let plan;
       try { const a = txt.indexOf('{'), b = txt.lastIndexOf('}'); plan = JSON.parse(txt.slice(a, b + 1)); } catch { throw new Error('Không hiểu được lệnh, bạn nói lại giúp nhé.'); }
       busy = false; root.classList.remove('busy');
+      timing = (tHear ? 'Nghe ' + secs(tHear) + ' · ' : '') + 'AI ' + secs((performance.now() - tRun) / 1000);
       const acts = (plan.actions || []).filter(a => a.op && a.op !== 'none');
-      if (!acts.length) { say.textContent = plan.reply || 'Mình chưa hiểu, bạn nói lại nhé.'; return; }
+      if (!acts.length) { say.textContent = (plan.reply || 'Mình chưa hiểu, bạn nói lại nhé.') + ' (' + timing + ')'; return; }
       close();
-      if (plan.reply) toast(plan.reply, 2200);
+      toast((plan.reply ? plan.reply + ' · ' : '') + timing, 2600);
       for (const a of acts) { if ((await act(a, cat)) === false) break; }
     } catch (e) {
       busy = false; root.classList.remove('busy');
@@ -4315,7 +4323,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const inReader = () => !$('#reader').classList.contains('hidden');
   async function ready() { for (let i = 0; i < 80 && !(pdf && els.length); i++) await sleep(100); await sleep(150); }
-  async function toLibrary() { if (inReader()) { $('#backBtn').click(); await sleep(700); } }
+  async function toLibrary() { if (inReader()) { $('#backBtn').click(); await sleep(380); } }
   async function act(a, cat) {
     const file = a.file ? cat.fmap.get(a.file) : (inReader() ? cur : null);
     const folder = a.folder ? cat.dmap.get(a.folder) : null;
@@ -4356,9 +4364,15 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         let fin = '', tmp = '';
         for (const r of e.results) (r.isFinal ? (fin += r[0].transcript) : (tmp += r[0].transcript));
         heard = (fin || tmp).trim(); say.textContent = heard || 'Đang nghe…';
+        if (heard && !tSpeak) tSpeak = performance.now();
         clearTimeout(idle);
         if (fin) run(heard);
-        else if (heard && quick(heard)) idle = setTimeout(() => run(heard), 450);
+        // không đợi trình duyệt tự chốt câu: chữ đứng yên một lúc là coi như nói xong
+        else if (heard) {
+          let wait = 1000;
+          try { wait = quick(heard) ? 400 : named(heard) ? 700 : 1000; } catch {}
+          idle = setTimeout(() => run(heard), wait);
+        }
       };
       rec.onerror = e => {
         listening = false; sync();
@@ -4380,12 +4394,13 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   }
   function close() { stop(); inp.blur(); root.classList.remove('show'); setTimeout(() => { if (!root.classList.contains('show')) root.classList.add('hidden'); }, 350); }
   orb.onclick = () => { if (listening) { stop(); sync(); if (heard) run(heard); } else listen(); };
-  goB.onclick = () => run(inp.value);
+  const typed = q => { lastQ = ''; return run(q); };
+  goB.onclick = () => typed(inp.value);
   inp.addEventListener('input', () => { if (listening) { stop(); } sync(); });
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(inp.value); } if (e.key === 'Escape') close(); });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); typed(inp.value); } if (e.key === 'Escape') close(); });
   root.querySelector('.vback').onclick = close;
   $('#vclose').onclick = close;
-  return { open, close, run };
+  return { open, close, run: typed };
 })();
 $('#micBtn').onclick = () => Voice.open();
 $('#rmicBtn').onclick = () => Voice.open();
