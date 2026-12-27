@@ -3917,6 +3917,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     actionSheet(custom() ? 'Trợ lý' : 'Hỏi Claude', [
       { label: 'Nhà cung cấp: ' + (custom() ? 'máy chủ khác' : 'Claude'), icon: 'sync', fn: () => setTimeout(pickProv, 320) },
       ...(custom() ? [{ label: 'Máy chủ, key và model', icon: 'key', fn: () => setTimeout(provForm, 320) },
+        { label: 'Đo tốc độ, chọn model cho giọng nói', icon: 'spark', fn: () => setTimeout(speedTest, 320) },
         ...(oai() ? [{ label: 'Mức suy luận: ' + effortName(), icon: 'spark', fn: () => setTimeout(pickEffort, 320) }] : [])] : [
         { label: 'Model: ' + modelName(), icon: 'spark', fn: () => setTimeout(pickModel, 320) },
         { label: 'Mức suy nghĩ: ' + effortName(), icon: 'spark', fn: () => setTimeout(pickEffort, 320) },
@@ -4020,6 +4021,35 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       return [...new Set(arr.map(x => typeof x === 'string' ? x : x.id || x.name).filter(Boolean))].sort();
     } finally { clearTimeout(t); }
   }
+  /* đo tốc độ các model để chọn model cho giọng nói */
+  async function speedTest() {
+    if (!custom() || !apiKey()) return;
+    const P = prov();
+    toast('Đang đo tốc độ, mất khoảng 10–20 giây…', 3000);
+    let ids = await listModels({ ...P, base: P.relay || P.base, key: apiKey() }).catch(() => []);
+    if (!ids.length) ids = KNOWN[P.fmt === 'anthropic' ? 'anthropic' : 'openai'].map(x => x[0]);
+    const fastish = /mini|nano|luna|haiku|flash|lite|fast|small|turbo/i;
+    ids = [...ids.filter(x => fastish.test(x)), ...ids.filter(x => !fastish.test(x))].filter(x => !/embed|tts|whisper|audio|image|dall|moderation|realtime|transcribe|search/i.test(x)).slice(0, 8);
+    if (P.model && !ids.includes(P.model)) ids.push(P.model);
+    const ask = { reply: '', actions: [] };
+    const one = async id => {
+      const t0 = performance.now();
+      try {
+        const body = { model: id, max_tokens: 120, messages: [{ role: 'system', content: 'Trả về JSON {"reply": "...", "actions": []}.' }, { role: 'user', content: 'trang sau' }] };
+        if (oai()) await callOpenAI(body, () => {}); else await callAnth({ model: id, max_tokens: 120, system: body.messages[0].content, messages: [body.messages[1]] }, () => {});
+        return [id, (performance.now() - t0) / 1000];
+      } catch { return [id, null]; }
+    };
+    const res = [];
+    for (let i = 0; i < ids.length; i += 4) res.push(...await Promise.all(ids.slice(i, i + 4).map(one)));
+    res.sort((a, b) => (a[1] ?? 1e9) - (b[1] ?? 1e9));
+    const cur = P.vmodel || P.model;
+    actionSheet('Model cho giọng nói · chạm để chọn', res.map(([id, t]) => ({
+      label: (id === cur ? '✓ ' : '') + id + ' · ' + (t == null ? 'không chạy' : t.toFixed(1).replace('.', ',') + ' s'),
+      icon: 'spark',
+      fn: () => { if (t == null) return; localStorage.setItem(PKEY, JSON.stringify({ ...prov(), vmodel: id })); toast('Lệnh giọng nói sẽ dùng ' + id); }
+    })));
+  }
   async function ping() {
     if (oai()) return (await callOpenAI({ model: model(), max_tokens: 20, messages: [{ role: 'user', content: 'Trả lời đúng một từ: OK' }] }, () => {}, undefined)).text || '(trống)';
     if (custom()) return (await callAnth({ model: model(), max_tokens: 20, messages: [{ role: 'user', content: 'Trả lời đúng một từ: OK' }] }, () => {}, undefined)).text || '(trống)';
@@ -4117,20 +4147,28 @@ const Voice = (() => {
   let rec = null, listening = false, busy = false, idle = 0, heard = '';
 
   /* ----- danh sách file và thư mục gửi cho Claude, dùng mã ngắn để đỡ tốn token ----- */
-  function catalog() {
+  function catalog(q = '') {
     const fmap = new Map(), dmap = new Map();
     const dl = Folders.list.map((f, i) => { const k = 'd' + (i + 1); dmap.set(k, f); return `${k} | ${Folders.label(f.id)}`; });
-    const fl = library.map((r, i) => { const k = 'f' + (i + 1); fmap.set(k, r); const f = r.folder && Folders.byId(r.folder); return `${k} | ${r.name} | ${f ? Folders.label(f.id) : 'chưa xếp'} | ${r.pages || '?'} trang`; });
+    // thư viện lớn: chỉ gửi các file gần với câu nói nhất (và file đang đọc) để AI đọc ít, trả lời nhanh
+    let pool = library;
+    if (library.length > 40 && q) {
+      const qt = key(q).split(' ').filter(w => w.length > 1);
+      const score = r => { const nt = key(r.name).split(' '); return qt.reduce((n, t) => n + (nt.includes(t) ? 2 : nt.some(w => w.startsWith(t) || near(t, w)) ? 1 : 0), 0); };
+      const top = library.map(r => [r, score(r)]).sort((a, b) => b[1] - a[1]).slice(0, 30).map(x => x[0]);
+      pool = library.filter(r => top.includes(r) || r === cur);
+    }
+    const fl = pool.map((r, i) => { const k = 'f' + (i + 1); fmap.set(k, r); const f = r.folder && Folders.byId(r.folder); return `${k} | ${r.name} | ${f ? Folders.label(f.id) : 'chưa xếp'} | ${r.pages || '?'} trang`; });
     const dk = f => f ? [...dmap].find(([, v]) => v === f)?.[0] || '' : '';
     const fk = r => r ? [...fmap].find(([, v]) => v === r)?.[0] || '' : '';
     const inReader = !$('#reader').classList.contains('hidden');
     const state = inReader && cur
       ? `Đang đọc file ${fk(cur)} ("${cur.name}"), trang ${curPage}/${els.length}, zoom ${Math.round(zoom * 100)}%.`
       : `Đang ở màn hình thư viện (bầu trời sao)${Folders.sel && Folders.byId(Folders.sel) ? ', đang mở thư mục ' + dk(Folders.byId(Folders.sel)) : ''}.`;
-    return { fmap, dmap, text: `THƯ MỤC (mã | đường dẫn):\n${dl.join('\n') || '(chưa có)'}\n\nFILE (mã | tên | thư mục | số trang):\n${fl.join('\n') || '(chưa có)'}\n\nTRẠNG THÁI: ${state}` };
+    return { fmap, dmap, text: `THƯ MỤC (mã | đường dẫn):\n${dl.join('\n') || '(chưa có)'}\n\nFILE${pool !== library ? ` (chỉ ${pool.length}/${library.length} file gần với câu nói nhất)` : ''} (mã | tên | thư mục | số trang):\n${fl.join('\n') || '(chưa có)'}\n\nTRẠNG THÁI: ${state}` };
   }
   const SYSTEM = `Bạn điều khiển một app đọc PDF trên điện thoại bằng lời nói tiếng Việt của người dùng. Câu nói đến từ nhận giọng nói nên có thể sai chính tả, thiếu dấu, nghe nhầm số hay mã (ví dụ "lô hai hai" là "Lô 22", "ca em" là "KM", "e lê" là "ELE").
-Hãy hiểu ý và trả về JSON gồm "reply" (một câu tiếng Việt ngắn nói bạn làm gì, hoặc hỏi lại nếu không rõ) và "actions" (danh sách thao tác theo thứ tự).
+Hãy hiểu ý và trả về JSON gồm "reply" (một câu tiếng Việt thật ngắn, tối đa 12 chữ, nói bạn làm gì, hoặc hỏi lại nếu không rõ) và "actions" (danh sách thao tác theo thứ tự).
 Mỗi thao tác có đủ các trường op, file, folder, page, text; trường không dùng thì để "" hoặc 0. "file" và "folder" là MÃ trong danh sách (f12, d3), không phải tên.
 - open_file: mở file (file). Có thể kèm goto_page sau đó.
 - goto_page: tới trang (page). next_page / prev_page: trang sau / trước.
@@ -4148,7 +4186,7 @@ Mỗi thao tác có đủ các trường op, file, folder, page, text; trường
 Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22", "P&ID".`;
 
   const vdrop = new Set();
-  let tSpeak = 0, timing = '', lastQ = '', lastQT = 0;
+  let tSpeak = 0, timing = '', lastQ = '', lastQT = 0, alts = [];
   /* ----- lệnh rõ ràng: app tự hiểu ngay, không cần gọi AI ----- */
   const strip = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9%& -]+/g, ' ').replace(/\s+/g, ' ').trim();
   const DIG = { khong: 0, mot: 1, mod: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10 };
@@ -4168,7 +4206,16 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     });
   }
   /* lệnh có tên file/thư mục: app tự tìm, chỉ làm khi khớp đúng một cái, không thì nhờ AI */
-  const key = x => nums(strip(x));
+  // cách đọc lái thường gặp khi nhận giọng nói
+  const ALIAS = [[/\b(pi|p) (en|n|and|va) (ai|i) (di|d)\b/g, 'p&id'], [/\bpid\b/g, 'p&id'], [/\b(ca em|k m)\b/g, 'km'], [/\b(em di|m d)\b/g, 'md'], [/\b(ke em di di|k m d d)\b/g, 'kmdd'], [/\bequipmen\b/g, 'equipment'], [/\bfolder\b/g, 'thu muc']];
+  const alias = t => ALIAS.reduce((x, [re, to]) => x.replace(re, to), t);
+  const key = x => alias(nums(strip(x))).replace(/[-&]/g, ' ').replace(/\s+/g, ' ').trim();
+  const near = (a, b) => {   // khác nhau tối đa 1 ký tự
+    if (Math.abs(a.length - b.length) > 1 || a.length < 4) return false;
+    let i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  };
   function pick(list, nameOf, q) {
     const qk = key(q); if (!qk) return null;
     const qt = qk.split(' ');
@@ -4176,7 +4223,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     for (const it of list) {
       const nk = key(nameOf(it));
       if (nk === qk) exact.push(it);
-      else { const nt = nk.split(' '); if (qt.every(t => nt.includes(t) || (t.length >= 3 && nt.some(w => w.startsWith(t))))) full.push(it); }
+      else { const nt = nk.split(' '); if (qt.every(t => nt.includes(t) || (t.length >= 3 && nt.some(w => w.startsWith(t) || near(t, w))))) full.push(it); }
     }
     if (exact.length === 1) return exact[0];
     if (!exact.length && full.length === 1) return full[0];
@@ -4227,23 +4274,27 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     const t0 = strip(raw).replace(/ ?phan tram/g, '%'), t = nums(t0), R = inReader();
     const n = (t.match(/\d+/) || [])[0] | 0;
     if (R) {
-      if (/^(trang )?(sau|tiep|ke tiep|tiep theo|ke)( trang)?$|^(sang|qua) trang( sau| tiep)?$|^lat trang$/.test(t0)) return [{ op: 'next_page' }];
-      if (/^(trang )?(truoc|lui|lui lai)( trang)?$|^quay lai trang truoc$/.test(t0)) return [{ op: 'prev_page' }];
+      if (/^(trang )?(sau|tiep|ke tiep|tiep theo|ke|duoi|ke tiep theo)( trang)?$|^(sang|qua|xuong|toi|den) trang( sau| tiep| tiep theo| ke| ke tiep| duoi)?$|^lat( sang)? trang$|^(tiep|tiep theo|sau)$/.test(t0)) return [{ op: 'next_page' }];
+      if (/^(trang )?(truoc|lui|lui lai|tren)( trang)?$|^(quay lai|ve|len) trang( truoc| tren)?$|^(lui|lui lai|quay lai)( mot| 1)? trang$/.test(t0)) return [{ op: 'prev_page' }];
+      let mm;
+      if ((mm = /^(lui|lui lai|quay lai|ve truoc|len) (\d+) trang$/.exec(t)) && +mm[2]) return [{ op: 'goto_page', page: Math.max(1, curPage - mm[2]) }];
+      if ((mm = /^(tien|tien len|toi|di|nhay|sang|qua|xuong) (them )?(\d+) trang( nua)?$/.exec(t)) && +mm[3]) return [{ op: 'goto_page', page: Math.min(els.length, curPage + +mm[3]) }];
+      if ((mm = /^(phong to|zoom|to) gap (doi|2|ba|3|bon|4)$/.exec(t0) || /^(phong to|zoom|to) gap (\d+)$/.exec(t))) return [{ op: 'zoom', page: Math.round(zoom * 100 * ({ doi: 2, ba: 3, bon: 4 }[mm[2]] || +mm[2] || 2)) }];
       if (/^(ve |toi |den |sang )?trang dau( tien)?$/.test(t)) return [{ op: 'goto_page', page: 1 }];
       if (/^(ve |toi |den |sang )?trang cuoi( cung)?$/.test(t)) return [{ op: 'goto_page', page: els.length }];
       if (/^((di |nhay |chuyen )?(toi|den|sang|qua|ve|mo)( toi| den)? )?trang( so)? \d+$/.test(t) && n) return [{ op: 'goto_page', page: n }];
       if (/^(phong to|zoom|thu phong|thu nho)( len| xuong| lai)?( (den|toi|len|xuong|thanh))? \d+ ?(%|phan tram)?$/.test(t) && n) return [{ op: 'zoom', page: n }];
-      if (/^(phong to|zoom in|to len|to hon)( len| them| ra)?( chut)?$/.test(t)) return [{ op: 'zoom', page: Math.round(zoom * 150) }];
-      if (/^(thu nho|zoom out|nho lai|nho hon)( lai| xuong| bot)?( chut)?$/.test(t)) return [{ op: 'zoom', page: Math.round(zoom * 100 / 1.5) }];
-      if (/^(vua|lam vua|dua ve vua|ve) ?(khung|man hinh|chieu ngang|trang)$|^vua khung$/.test(t)) return [{ op: 'fit_width' }];
-      if (/^(ve|quay ve|tro ve|quay lai|thoat|dong file|dong)( thu vien| bau troi| man hinh chinh)?$/.test(t)) return [{ op: 'back_to_library' }];
+      if (/^(phong to|zoom in|to len|to hon|lon len|zoom to)( len| them| ra| nua)?( chut| ti| mot chut)?( nua)?$/.test(t0)) return [{ op: 'zoom', page: Math.round(zoom * 150) }];
+      if (/^(thu nho|zoom out|nho lai|nho hon|zoom nho)( lai| xuong| bot| di)?( chut| ti| mot chut)?( nua)?$/.test(t0)) return [{ op: 'zoom', page: Math.round(zoom * 100 / 1.5) }];
+      if (/^(vua|lam vua|dua ve vua|ve|cho vua|zoom vua) ?(khung|man hinh|chieu ngang|trang|kho)$|^(vua khung|ve 100%|zoom 100%|binh thuong|co mac dinh)$/.test(t)) return [{ op: 'fit_width' }];
+      if (/^(ve|quay ve|tro ve|quay lai|thoat|dong file|dong|thoat file|dong ban ve|dong tai lieu|ra ngoai)( ra)?( thu vien| bau troi| man hinh chinh| trang chu)?$/.test(t0)) return [{ op: 'back_to_library' }];
     }
     if (/^(bat |tat |mo |doi )?(che do )?(ban dem|toi|dem)$/.test(t) && /dem|toi/.test(t)) return [{ op: 'night_mode' }];
     if (!R && /^(ve |mo )?(bau troi|tat ca|tong)$/.test(t)) return [{ op: 'open_folder' }];
     return null;
   }
 
-  async function run(q) {
+  async function run(q, alts) {
     q = (q || '').trim();
     if (!q || busy) return;
     if (q === lastQ && performance.now() - lastQT < 2500) return;   // cùng câu vừa chạy (trình duyệt chốt câu muộn)
@@ -4252,7 +4303,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     const tRun = performance.now(), tHear = tSpeak ? (tRun - tSpeak) / 1000 : 0; tSpeak = 0;
     const secs = x => x.toFixed(1).replace('.', ',') + ' s';
     let fast = null;
-    try { fast = quick(q) || named(q); } catch { fast = null; }
+    for (const x of [q, ...(alts || [])]) { try { fast = quick(x) || named(x); } catch { fast = null; } if (fast) { q = x; break; } }
     if (fast) {
       if (tHear) setTimeout(() => toast('Nghe ' + secs(tHear) + ' · app làm ngay, không cần AI', 1800), 50);
       stop(); say.textContent = '“' + q + '”'; inp.value = ''; sync(); close();
@@ -4265,7 +4316,8 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     if (!Ask.hasKey()) { close(); toast('Cần dán API key trước: mở một file, bấm ✦ rồi Dán API key', 4000); return; }
     stop(); busy = true; root.classList.add('busy');
     say.textContent = '“' + q + '”'; inp.value = ''; sync();
-    const cat = catalog();
+    const cat = catalog(q);
+    const say2 = alts && alts.length ? q + '\n(Máy cũng nghe ra: ' + alts.slice(0, 3).map(a => '“' + a + '”').join(', ') + ')' : q;
     try {
       let txt;
       if (Ask.custom()) {
@@ -4273,23 +4325,23 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         const P = Ask.prov(), mdl = P.vmodel || P.model;
         const sys = SYSTEM + '\nChỉ trả về đúng một đối tượng JSON dạng {"reply": "...", "actions": [{"op": "...", "file": "", "folder": "", "page": 0, "text": ""}]}, không viết gì khác.\n\n' + cat.text;
         if (Ask.oai()) {
-          const body = { model: mdl, max_completion_tokens: 1500, reasoning_effort: 'low', messages: [{ role: 'system', content: sys }, { role: 'user', content: q }], response_format: { type: 'json_object' } };
+          const body = { model: mdl, max_completion_tokens: 800, reasoning_effort: 'low', messages: [{ role: 'system', content: sys }, { role: 'user', content: say2 }], response_format: { type: 'json_object' } };
           let r;
           // máy chủ không nhận một trường nào thì bỏ dần, và nhớ lại để lần sau khỏi thử
-          for (const k of vdrop) if (k === 'max_completion_tokens') { delete body.max_completion_tokens; body.max_tokens = 1500; } else delete body[k];
+          for (const k of vdrop) if (k === 'max_completion_tokens') { delete body.max_completion_tokens; body.max_tokens = 800; } else delete body[k];
           for (let i = 0; ; i++) {
             try { r = await Ask.callOpenAI(body, () => {}); break; }
             catch (e) {
               if ((e.status !== 400 && e.status !== 422) || i > 2) throw e;
               const k = 'reasoning_effort' in body ? 'reasoning_effort' : 'response_format' in body ? 'response_format' : 'max_completion_tokens' in body ? 'max_completion_tokens' : null;
               if (!k) throw e;
-              vdrop.add(k); if (k === 'max_completion_tokens') { delete body.max_completion_tokens; body.max_tokens = 1500; } else delete body[k];
+              vdrop.add(k); if (k === 'max_completion_tokens') { delete body.max_completion_tokens; body.max_tokens = 800; } else delete body[k];
             }
           }
           Ask.count({ input_tokens: (r.usage.prompt_tokens || 0), output_tokens: (r.usage.completion_tokens || 0) }, '', true);
           txt = r.text;
         } else {
-          const r = await Ask.callAnth({ model: mdl, max_tokens: 1500, system: sys, messages: [{ role: 'user', content: q }] }, () => {});
+          const r = await Ask.callAnth({ model: mdl, max_tokens: 800, system: sys, messages: [{ role: 'user', content: say2 }] }, () => {});
           Ask.count({ input_tokens: r.usage.prompt_tokens || 0, output_tokens: r.usage.completion_tokens || 0 }, '', true);
           txt = r.text;
         }
@@ -4299,7 +4351,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
           model: 'claude-haiku-5-5',
           max_tokens: 2000,
           system: [{ type: 'text', text: SYSTEM }, { type: 'text', text: cat.text, cache_control: { type: 'ephemeral' } }],
-          messages: [{ role: 'user', content: q }],
+          messages: [{ role: 'user', content: say2 }],
           output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } }
         });
         Ask.count(res.usage || {}, res.model || 'claude-haiku-5-5');
@@ -4358,20 +4410,23 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   function listen() {
     if (!SR) { inp.focus(); say.textContent = 'Máy này chưa nhận giọng nói trực tiếp. Bấm 🎤 trên bàn phím để nói, rồi bấm gửi.'; return; }
     try {
-      rec = new SR(); rec.lang = 'vi-VN'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+      rec = new SR(); rec.lang = 'vi-VN'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 5;
       heard = '';
       rec.onresult = e => {
         let fin = '', tmp = '';
         for (const r of e.results) (r.isFinal ? (fin += r[0].transcript) : (tmp += r[0].transcript));
+        // các phương án nghe khác của câu cuối (máy nghe không chắc thì đưa ra vài cách)
+        const last = e.results[e.results.length - 1];
+        alts = last && last.length > 1 ? [...last].slice(1).map(a => (fin || tmp).replace(last[0].transcript, a.transcript).trim()).filter(Boolean) : [];
         heard = (fin || tmp).trim(); say.textContent = heard || 'Đang nghe…';
         if (heard && !tSpeak) tSpeak = performance.now();
         clearTimeout(idle);
-        if (fin) run(heard);
+        if (fin) run(heard, alts);
         // không đợi trình duyệt tự chốt câu: chữ đứng yên một lúc là coi như nói xong
         else if (heard) {
           let wait = 1000;
           try { wait = quick(heard) ? 400 : named(heard) ? 700 : 1000; } catch {}
-          idle = setTimeout(() => run(heard), wait);
+          idle = setTimeout(() => run(heard, alts), wait);
         }
       };
       rec.onerror = e => {
@@ -4381,13 +4436,21 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         say.textContent = msg;
         if (e.error !== 'no-speech') inp.focus();
       };
-      rec.onend = () => { listening = false; sync(); if (heard && !busy) { clearTimeout(idle); run(heard); } };
+      rec.onend = () => { listening = false; sync(); if (heard && !busy) { clearTimeout(idle); run(heard, alts); } };
       rec.start(); listening = true; say.textContent = 'Đang nghe…'; sync();
     } catch { listening = false; sync(); inp.focus(); }
   }
   function stop() { clearTimeout(idle); if (rec) { const r = rec; rec = null; r.onend = null; try { r.abort(); } catch {} } listening = false; }
   function sync() { root.classList.toggle('on', listening); goB.disabled = busy || !inp.value.trim(); }
+  function warm() {   // mở sẵn kết nối tới máy chủ AI trong lúc người dùng đang nói
+    try {
+      const P = Ask.prov(), b = Ask.custom() ? (P.relay || P.base) : 'https://api.anthropic.com';
+      const o = b && new URL(b).origin;
+      if (o && !document.querySelector(`link[rel=preconnect][href="${o}"]`)) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = o; l.crossOrigin = 'anonymous'; document.head.appendChild(l); }
+    } catch {}
+  }
   function open() {
+    warm();
     root.classList.remove('hidden'); requestAnimationFrame(() => root.classList.add('show'));
     say.textContent = 'Ví dụ: “mở bản vẽ Lô 22 trang 5”, “chuyển file này vào Điện”, “tạo thư mục Bơm trong KMDD”';
     listen();
