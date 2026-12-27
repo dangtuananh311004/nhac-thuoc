@@ -4154,6 +4154,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   function nums(t) {   // "hai tram nam muoi" -> 250, "muoi hai" -> 12
     return t.replace(/\b((?:khong|mot|mod|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin|muoi|muoi|tram|linh|le|nghin|ngan)(?: (?:khong|mot|mod|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin|muoi|tram|linh|le|nghin|ngan))*)\b/g, m => {
       const w = m.split(' '); let total = 0, cur = 0, any = false;
+      if (w.length > 1 && w.every(x => x in DIG && x !== 'muoi')) return w.map(x => DIG[x]).join('');   // "hai hai" -> 22
       for (let i = 0; i < w.length; i++) {
         const x = w[i];
         if (x === 'tram') { cur = (cur || 1) * 100; total += cur; cur = 0; any = true; }
@@ -4164,6 +4165,62 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       }
       return any ? String(total + cur) : m;
     });
+  }
+  /* lệnh có tên file/thư mục: app tự tìm, chỉ làm khi khớp đúng một cái, không thì nhờ AI */
+  const key = x => nums(strip(x));
+  function pick(list, nameOf, q) {
+    const qk = key(q); if (!qk) return null;
+    const qt = qk.split(' ');
+    const exact = [], full = [];
+    for (const it of list) {
+      const nk = key(nameOf(it));
+      if (nk === qk) exact.push(it);
+      else { const nt = nk.split(' '); if (qt.every(t => nt.includes(t) || (t.length >= 3 && nt.some(w => w.startsWith(t))))) full.push(it); }
+    }
+    if (exact.length === 1) return exact[0];
+    if (!exact.length && full.length === 1) return full[0];
+    return null;
+  }
+  const pickFile = q => pick(library, r => r.name, q);
+  const pickDir = q => pick(Folders.list, f => f.name, q) || pick(Folders.list, f => Folders.label(f.id), q);
+  const THIS = /^(file |ban ve |tai lieu )?(nay|dang doc|hien tai)$/;
+  function named(raw) {
+    const s0 = strip(raw);
+    const rw = raw.replace(/[^\p{L}\p{N}%& -]+/gu, ' ').replace(/\s+/g, ' ').trim().split(' ');
+    if (rw.length !== s0.split(' ').length) return null;
+    const words = (m, k) => { const [a, b] = m.indices[k]; const ws = s0.slice(0, a).split(' ').length - (a ? 1 : 0) + (a && s0[a - 1] !== ' ' ? 0 : 0); const st = a ? s0.slice(0, a).trim().split(' ').length : 0; return rw.slice(st, st + s0.slice(a, b).split(' ').length).join(' '); };
+    const R = inReader();
+    let m;
+    if ((m = /^(?:mo|doc|xem)(?: file| ban ve| tai lieu)? (.+?)(?: trang (?:so )?(.+))?$/d.exec(s0))) {
+      const pg = m[2] ? parseInt(nums(m[2]), 10) : 0;
+      if (m[2] && !pg) return null;
+      if (/^(thu muc|folder) /.test(m[1])) { const f = pickDir(words(m, 1).replace(/^\S+ \S+ /, '')); return f ? [{ op: 'open_folder', d: f }] : null; }
+      if (THIS.test(m[1])) return null;
+      const r = pickFile(words(m, 1));
+      if (r) return [{ op: 'open_file', f: r }, ...(pg ? [{ op: 'goto_page', page: pg }] : [])];
+      const f = !pg && pickDir(words(m, 1));
+      return f ? [{ op: 'open_folder', d: f }] : null;
+    }
+    if ((m = /^(?:vao|mo) (?:thu muc|folder) (.+)$/d.exec(s0))) { const f = pickDir(words(m, 1)); return f ? [{ op: 'open_folder', d: f }] : null; }
+    if ((m = /^tim(?: kiem)?(?: file| tai lieu| ban ve)? (.+)$/d.exec(s0))) return [{ op: 'search', text: words(m, 1) }];
+    if ((m = /^tao(?: them)? (?:thu muc|folder)(?: moi)?(?: ten(?: la)?| la)? (.+?)(?: (?:trong|o trong|nam trong)(?: thu muc| folder)? (.+))?$/d.exec(s0))) {
+      const name = words(m, 1); if (!name) return null;
+      if (m[2]) { const f = pickDir(words(m, 2)); return f ? [{ op: 'create_folder', text: name, d: f }] : null; }
+      const cur = Folders.sel && Folders.byId(Folders.sel);
+      return [{ op: 'create_folder', text: name, d: !R && cur ? cur : null }];
+    }
+    if ((m = /^doi ten(?: thu muc| folder)? (.+?) (?:thanh|sang|la) (.+)$/d.exec(s0))) { const f = pickDir(words(m, 1)); return f ? [{ op: 'rename_folder', d: f, text: words(m, 2) }] : null; }
+    if ((m = /^(?:chuyen|di chuyen|dua|bo|cho)(?: file)? (.+?) (?:vao|sang|qua|toi|den)(?: thu muc| folder)? (.+)$/d.exec(s0))) {
+      const r = THIS.test(m[1]) || /^(nay|file nay)$/.test(m[1]) ? (R ? cur : null) : pickFile(words(m, 1));
+      const f = pickDir(words(m, 2));
+      return r && f ? [{ op: 'move_file', f: r, d: f }] : null;
+    }
+    if ((m = /^xoa (thu muc|folder) (.+)$/d.exec(s0))) { const f = pickDir(words(m, 2)); return f ? [{ op: 'delete_folder', d: f }] : null; }
+    if ((m = /^xoa(?: file| ban ve| tai lieu)? (.+)$/d.exec(s0))) {
+      const r = THIS.test(m[1]) || m[1] === 'nay' ? (R ? cur : null) : pickFile(words(m, 1));
+      return r ? [{ op: 'delete_file', f: r }] : null;
+    }
+    return null;
   }
   function quick(raw) {
     const t0 = strip(raw).replace(/ ?phan tram/g, '%'), t = nums(t0), R = inReader();
@@ -4188,8 +4245,16 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   async function run(q) {
     q = (q || '').trim();
     if (!q || busy) return;
-    const fast = quick(q);
-    if (fast) { stop(); say.textContent = '“' + q + '”'; inp.value = ''; sync(); close(); for (const a of fast) await act({ file: '', folder: '', page: 0, text: '', ...a }, { fmap: new Map(), dmap: new Map() }); return; }
+    let fast = null;
+    try { fast = quick(q) || named(q); } catch { fast = null; }
+    if (fast) {
+      stop(); say.textContent = '“' + q + '”'; inp.value = ''; sync(); close();
+      for (const a of fast) {
+        const cat = { fmap: new Map(a.f ? [['f', a.f]] : []), dmap: new Map(a.d ? [['d', a.d]] : []) };
+        if ((await act({ page: 0, text: '', ...a, file: a.f ? 'f' : '', folder: a.d ? 'd' : '' }, cat)) === false) break;
+      }
+      return;
+    }
     if (!Ask.hasKey()) { close(); toast('Cần dán API key trước: mở một file, bấm ✦ rồi Dán API key', 4000); return; }
     stop(); busy = true; root.classList.add('busy');
     say.textContent = '“' + q + '”'; inp.value = ''; sync();
