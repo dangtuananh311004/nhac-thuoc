@@ -4147,9 +4147,49 @@ Mỗi thao tác có đủ các trường op, file, folder, page, text; trường
 - none: không làm gì (câu không phải lệnh, hoặc không chắc). Khi không chắc file nào, đừng đoán: dùng none và hỏi lại trong reply, nêu 2-3 file gần nhất.
 Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22", "P&ID".`;
 
+  const vdrop = new Set();
+  /* ----- lệnh rõ ràng: app tự hiểu ngay, không cần gọi AI ----- */
+  const strip = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9%& -]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const DIG = { khong: 0, mot: 1, mod: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10 };
+  function nums(t) {   // "hai tram nam muoi" -> 250, "muoi hai" -> 12
+    return t.replace(/\b((?:khong|mot|mod|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin|muoi|muoi|tram|linh|le|nghin|ngan)(?: (?:khong|mot|mod|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin|muoi|tram|linh|le|nghin|ngan))*)\b/g, m => {
+      const w = m.split(' '); let total = 0, cur = 0, any = false;
+      for (let i = 0; i < w.length; i++) {
+        const x = w[i];
+        if (x === 'tram') { cur = (cur || 1) * 100; total += cur; cur = 0; any = true; }
+        else if (x === 'nghin' || x === 'ngan') { total = (total + cur || 1) * 1000; cur = 0; any = true; }
+        else if (x === 'muoi') { cur = (cur || 1) * 10; any = true; }
+        else if (x === 'linh' || x === 'le') { any = true; }
+        else if (x in DIG) { const d = DIG[x]; if (w[i - 1] === 'muoi' && d === 5) cur += 5; else if (w[i - 1] === 'muoi' && d === 1) cur += 1; else cur += d; any = true; }
+      }
+      return any ? String(total + cur) : m;
+    });
+  }
+  function quick(raw) {
+    const t0 = strip(raw).replace(/ ?phan tram/g, '%'), t = nums(t0), R = inReader();
+    const n = (t.match(/\d+/) || [])[0] | 0;
+    if (R) {
+      if (/^(trang )?(sau|tiep|ke tiep|tiep theo|ke)( trang)?$|^(sang|qua) trang( sau| tiep)?$|^lat trang$/.test(t0)) return [{ op: 'next_page' }];
+      if (/^(trang )?(truoc|lui|lui lai)( trang)?$|^quay lai trang truoc$/.test(t0)) return [{ op: 'prev_page' }];
+      if (/^(ve |toi |den |sang )?trang dau( tien)?$/.test(t)) return [{ op: 'goto_page', page: 1 }];
+      if (/^(ve |toi |den |sang )?trang cuoi( cung)?$/.test(t)) return [{ op: 'goto_page', page: els.length }];
+      if (/^((di |nhay |chuyen )?(toi|den|sang|qua|ve|mo)( toi| den)? )?trang( so)? \d+$/.test(t) && n) return [{ op: 'goto_page', page: n }];
+      if (/^(phong to|zoom|thu phong|thu nho)( len| xuong| lai)?( (den|toi|len|xuong|thanh))? \d+ ?(%|phan tram)?$/.test(t) && n) return [{ op: 'zoom', page: n }];
+      if (/^(phong to|zoom in|to len|to hon)( len| them| ra)?( chut)?$/.test(t)) return [{ op: 'zoom', page: Math.round(zoom * 150) }];
+      if (/^(thu nho|zoom out|nho lai|nho hon)( lai| xuong| bot)?( chut)?$/.test(t)) return [{ op: 'zoom', page: Math.round(zoom * 100 / 1.5) }];
+      if (/^(vua|lam vua|dua ve vua|ve) ?(khung|man hinh|chieu ngang|trang)$|^vua khung$/.test(t)) return [{ op: 'fit_width' }];
+      if (/^(ve|quay ve|tro ve|quay lai|thoat|dong file|dong)( thu vien| bau troi| man hinh chinh)?$/.test(t)) return [{ op: 'back_to_library' }];
+    }
+    if (/^(bat |tat |mo |doi )?(che do )?(ban dem|toi|dem)$/.test(t) && /dem|toi/.test(t)) return [{ op: 'night_mode' }];
+    if (!R && /^(ve |mo )?(bau troi|tat ca|tong)$/.test(t)) return [{ op: 'open_folder' }];
+    return null;
+  }
+
   async function run(q) {
     q = (q || '').trim();
     if (!q || busy) return;
+    const fast = quick(q);
+    if (fast) { stop(); say.textContent = '“' + q + '”'; inp.value = ''; sync(); close(); for (const a of fast) await act({ file: '', folder: '', page: 0, text: '', ...a }, { fmap: new Map(), dmap: new Map() }); return; }
     if (!Ask.hasKey()) { close(); toast('Cần dán API key trước: mở một file, bấm ✦ rồi Dán API key', 4000); return; }
     stop(); busy = true; root.classList.add('busy');
     say.textContent = '“' + q + '”'; inp.value = ''; sync();
@@ -4161,10 +4201,19 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         const P = Ask.prov(), mdl = P.vmodel || P.model;
         const sys = SYSTEM + '\nChỉ trả về đúng một đối tượng JSON dạng {"reply": "...", "actions": [{"op": "...", "file": "", "folder": "", "page": 0, "text": ""}]}, không viết gì khác.\n\n' + cat.text;
         if (Ask.oai()) {
-          const body = { model: mdl, max_tokens: 1500, messages: [{ role: 'system', content: sys }, { role: 'user', content: q }], response_format: { type: 'json_object' } };
+          const body = { model: mdl, max_completion_tokens: 1500, reasoning_effort: 'low', messages: [{ role: 'system', content: sys }, { role: 'user', content: q }], response_format: { type: 'json_object' } };
           let r;
-          try { r = await Ask.callOpenAI(body, () => {}); }
-          catch (e) { if (e.status !== 400) throw e; delete body.response_format; r = await Ask.callOpenAI(body, () => {}); }
+          // máy chủ không nhận một trường nào thì bỏ dần, và nhớ lại để lần sau khỏi thử
+          for (const k of vdrop) if (k === 'max_completion_tokens') { delete body.max_completion_tokens; body.max_tokens = 1500; } else delete body[k];
+          for (let i = 0; ; i++) {
+            try { r = await Ask.callOpenAI(body, () => {}); break; }
+            catch (e) {
+              if ((e.status !== 400 && e.status !== 422) || i > 2) throw e;
+              const k = 'reasoning_effort' in body ? 'reasoning_effort' : 'response_format' in body ? 'response_format' : 'max_completion_tokens' in body ? 'max_completion_tokens' : null;
+              if (!k) throw e;
+              vdrop.add(k); if (k === 'max_completion_tokens') { delete body.max_completion_tokens; body.max_tokens = 1500; } else delete body[k];
+            }
+          }
           Ask.count({ input_tokens: (r.usage.prompt_tokens || 0), output_tokens: (r.usage.completion_tokens || 0) }, '', true);
           txt = r.text;
         } else {
@@ -4243,7 +4292,8 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         for (const r of e.results) (r.isFinal ? (fin += r[0].transcript) : (tmp += r[0].transcript));
         heard = (fin || tmp).trim(); say.textContent = heard || 'Đang nghe…';
         clearTimeout(idle);
-        if (fin) idle = setTimeout(() => run(heard), 500);
+        if (fin) run(heard);
+        else if (heard && quick(heard)) idle = setTimeout(() => run(heard), 450);
       };
       rec.onerror = e => {
         listening = false; sync();
