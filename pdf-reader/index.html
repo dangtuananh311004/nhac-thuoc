@@ -4714,6 +4714,8 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       const fd = new FormData();
       fd.append('file', blob, 'voice.' + (/mp4|m4a/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : /wav/.test(blob.type) ? 'wav' : 'webm'));
       fd.append('model', mdl || 'whisper-1'); fd.append('language', 'vi');
+      // câu mẫu trộn hai thứ tiếng để từ tiếng Anh giữ nguyên chính tả, không bị viết thành tiếng Việt
+      fd.append('prompt', 'Mở file P&ID trang 5, check cái pump list, zoom lên 200%, tìm valve PSV-101.');
       let res;
       try { res = await fetch(b + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + apiKey() }, body: fd }); }
       catch (e) { last = new OAIError(0, ''); last.url = b; continue; }
@@ -4728,19 +4730,19 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   async function audioModel() {
     const P = prov(), isG = id => id && pretty(id).kind === 'gpt';
     if (isG(P.vmodel)) return P.vmodel;
-    const c = localStorage.getItem('pdfr:vgpt2'); if (c) return c;
-    // chép chữ chỉ cần model nhẹ, nhanh: ưu tiên bản nhỏ (luna, mini, nano), rồi mới tới model chat
+    const c = localStorage.getItem('pdfr:vgpt3'); if (c) return c;
+    // câu trộn Việt - Anh cần model nghe chính xác: ưu tiên Terra (nhanh, nghe tốt), rồi Sol; bản nhẹ chỉ khi không có
     const ids = await listModels({ ...P, base: P.relay || P.base, key: apiKey() }).catch(() => []);
     const g = (modelGroups(ids, 'openai').find(x => x[0].startsWith('GPT')) || [, []])[1].map(r => r[0]);
-    const m = g.find(id => /luna|nano/i.test(id)) || g.find(id => /mini/i.test(id)) || g.find(id => /terra/i.test(id)) || (isG(P.model) && P.model) || g[0] || 'gpt-6-luna';
-    try { localStorage.setItem('pdfr:vgpt2', m); } catch {}
+    const m = g.find(id => /terra/i.test(id)) || g.find(id => /sol/i.test(id)) || (isG(P.model) && P.model) || g.find(id => /mini/i.test(id)) || g[0] || 'gpt-6.1-terra';
+    try { localStorage.setItem('pdfr:vgpt3', m); } catch {}
     return m;
   }
   let vtime = {};
   async function chatAudio(u8, hint, onPart) {
     const data = b64(u8);
     vtime.kb = Math.round(u8.length / 1024);
-    const sys = 'Chép lại đúng lời nói tiếng Việt trong đoạn ghi âm (có thể lẫn mã, số, chữ tiếng Anh), có dấu. Chỉ trả về câu đã nói, không thêm gì, không trả lời câu đó. Không nghe rõ thì trả về chuỗi rỗng.'
+    const sys = 'Chép lại đúng lời nói trong đoạn ghi âm. Người nói trộn tiếng Việt và tiếng Anh trong cùng một câu: phần tiếng Việt viết có dấu; từ tiếng Anh viết đúng chính tả tiếng Anh, không phiên âm, không dịch; mã, số, đơn vị viết như ký hiệu kỹ thuật. Ví dụ: "mở file P&ID trang 5", "check cái pump list", "zoom lên 200%", "tìm valve PSV-101". Chỉ trả về câu đã nói, không thêm gì, không trả lời câu đó. Không nghe rõ thì trả về chuỗi rỗng.'
       + (hint ? '\nTên có thể được nhắc tới: ' + hint : '');
     const model = await audioModel();
     const body = { model, stream: true, max_completion_tokens: 300, reasoning_effort: 'low', messages: [{ role: 'system', content: sys }, { role: 'user', content: [{ type: 'input_audio', input_audio: { data, format: 'wav' } }] }] };
