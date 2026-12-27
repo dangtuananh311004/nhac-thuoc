@@ -422,7 +422,7 @@ body.fx #snow{opacity:1}
 body.in-reader #snow{opacity:0;transition:opacity .2s}
 
 /* iPhone mở từ màn hình chính: vùng hiển thị có thể thấp hơn màn hình, kéo các lớp toàn màn hình phủ tới đáy */
-:root{--gapB:0px}
+
 
 /* dải tối sau giờ và pin ở thư viện, để vùng mờ của iOS luôn tối kể cả khi cuộn */
 #topShade{position:fixed;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 4px);z-index:1;pointer-events:none;background:linear-gradient(180deg,#1d1a18 0,#1d1a18 70%,rgba(29,26,24,0))}
@@ -2140,7 +2140,10 @@ function updateUI() {
 function saveMeta() { if (cur && pdf) setMeta(cur.id, { page: curPage, pages: els.length, zoom }); }
 function save() { clearTimeout(saveT); saveT = setTimeout(saveMeta, 300); }
 
-let scrollRaf = 0;
+// một lần xử lý cuộn mỗi khung hình: vẽ trang, cập nhật số trang, tự ẩn các nút khi cuộn xuống bằng tay
+let scrollRaf = 0, barY0 = 0, barDrag = 0;
+viewer.addEventListener('touchmove', e => { barDrag = e.touches.length === 1 ? Date.now() : 0; }, { passive: true });
+viewer.addEventListener('wheel', () => { barDrag = Date.now(); }, { passive: true });
 viewer.addEventListener('scroll', () => {
   if (!pdf || scrollRaf) return;
   scrollRaf = requestAnimationFrame(() => {
@@ -2149,6 +2152,9 @@ viewer.addEventListener('scroll', () => {
     scheduleRender();
     const n = currentFromScroll();
     if (n !== curPage) { curPage = n; updateUI(); save(); }
+    const y = viewer.scrollTop;
+    if (!editMode && barDrag && Date.now() - barDrag < 1200 && y - barY0 > 24 && y > 80) document.body.classList.add('hidebars');
+    if (Math.abs(y - barY0) > 24) barY0 = y;
   });
 }, { passive: true });
 
@@ -2243,9 +2249,6 @@ viewer.addEventListener('touchend', e => { if (pinch && e.touches.length < 2) en
 viewer.addEventListener('touchcancel', endPinch);
 document.addEventListener('gesturestart', e => e.preventDefault());
 
-// Cuộn xuống thì tự ẩn các nút để có chỗ đọc; chạm vào trang để hiện lại
-{ let y0 = 0, drag = 0; viewer.addEventListener('touchmove', e => { drag = e.touches.length === 1 ? Date.now() : 0; }, { passive: true }); viewer.addEventListener('wheel', () => { drag = Date.now(); }, { passive: true });
-  viewer.addEventListener('scroll', () => { const y = viewer.scrollTop; if (!editMode && drag && Date.now() - drag < 1200 && y - y0 > 24 && y > 80) document.body.classList.add('hidebars'); if (Math.abs(y - y0) > 24) y0 = y; }, { passive: true }); }
 /* Chạm 1 lần: ẩn/hiện thanh. Chạm 2 lần: phóng to / vừa khung */
 let lastTap = 0, tapT, suppressTap = 0, downAt = null;
 viewer.addEventListener('click', e => {
@@ -2527,8 +2530,8 @@ const Gap = (() => {
     const g = standalone ? full - Math.min(innerHeight, vis || innerHeight) : 0;
     gap = g > 0 && g < 140 ? g : 0; // chỉ đo để hiển thị, không kéo giãn nữa (iPhone cắt phần dưới, kéo giãn làm mất thanh dưới)
   };
-  fix(); addEventListener('resize', fix); addEventListener('orientationchange', () => setTimeout(fix, 300));
-  return { info, fix };
+  // chỉ đo khi mở bảng số đo, không đo lại mỗi lần đổi cỡ màn hình
+  return { info: () => { fix(); return info(); }, fix };
 })();
 
 // Hiệu ứng nền ở thư viện (hợp bầu trời sao): chạm icon để đổi, chạm hai lần để tắt/bật
