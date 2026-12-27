@@ -37,32 +37,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view ios-v1.0 >/dev/null 2>&1 || gh release create ios-v1.0 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.0" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn."
-          gh release upload ios-v1.0 ios/build/DocPDF.ipa --clobber
+          gh release view ios-v1.1 >/dev/null 2>&1 || gh release create ios-v1.1 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.1" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn."
+          gh release upload ios-v1.1 ios/build/DocPDF.ipa --clobber
   thu:
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: xcode-27
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Tạo project
-        working-directory: ios
+        with: { path: moi }
+      - uses: actions/checkout@v4
+        with: { path: cu, ref: 4e3acd4 }
+      - name: Dựng bản cũ và bản mới, mở máy giả lập
         run: |
-          brew install xcodegen
-          xcodegen generate
-          xcodebuild -version
-      - name: Chạy thử trên iPhone giả lập
-        working-directory: ios
+          brew install xcodegen >/dev/null
+          SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS-27' in k for x in d[k] if 'Pro Max' in x['name']][-1])")
+          echo "SIM=$SIM" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$SIM"
+          xcrun simctl boot "$SIM"
+          for v in cu moi; do
+            (cd $v/ios && xcodegen generate -q && xcodebuild -project DocPDF.xcodeproj -scheme DocPDF -configuration Debug -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build)
+          done
+          xcrun simctl bootstatus "$SIM" -b | tail -2
+      - name: Mở thử và in ảnh
         run: |
-          xcodebuild -project DocPDF.xcodeproj -scheme DocPDF -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO -quiet build
-          SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) for x in d[k] if 'iPhone' in x['name'] and 'Pro Max' in x['name']][-1])")
-          xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" -b | tail -3
-          xcrun simctl install "$SIM" build/sim/Build/Products/Debug-iphonesimulator/DocPDF.app
-          xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES
-          sleep 45
-          xcrun simctl io "$SIM" screenshot --type=jpeg build/man-hinh.jpg
-          xcrun simctl spawn "$SIM" launchctl list | grep com.docpdf.reader
-      - name: In ảnh thu nhỏ vào nhật ký
-        if: always()
-        working-directory: ios/build
-        run: sips -Z 900 -s formatOptions 60 man-hinh.jpg --out nho.jpg >/dev/null && base64 -i nho.jpg | fold -w 200 | sed 's/^/ANH:/'
+          for v in cu moi; do
+            xcrun simctl uninstall "$SIM" com.docpdf.reader || true
+            xcrun simctl install "$SIM" $v/ios/build/Build/Products/Debug-iphonesimulator/DocPDF.app
+            xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES || true
+            sleep 30
+            xcrun simctl io "$SIM" screenshot --type=jpeg $v.jpg
+            sips -Z 900 -s formatOptions 60 $v.jpg --out $v-nho.jpg >/dev/null
+            echo "SONG-$v: $(xcrun simctl spawn "$SIM" launchctl list | grep com.docpdf.reader || echo da-tat)"
+            base64 -i $v-nho.jpg | fold -w 200 | awk -v v=$v '{print "ANH-" v ":" $0}'
+            xcrun simctl spawn "$SIM" log show --last 1m --style compact --predicate 'process == "DocPDF"' | grep -iE 'DocPDF (lỗi|tải|đã)|DocPDF:|scene|fault| E  |terminat|crash' | cut -c1-300 | tail -40 | awk -v v=$v '{print "LOG-" v ":" $0}' || true
+          done
+          ls ~/Library/Logs/DiagnosticReports | head

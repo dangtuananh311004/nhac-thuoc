@@ -13,7 +13,11 @@ final class WebViewController: UIViewController {
     private var authSession: ASWebAuthenticationSession?
     private var downloads: [ObjectIdentifier: URL] = [:]
     private let failure = UIStackView()
+    private let failureLabel = UILabel()
+    private let spinner = UIActivityIndicatorView(style: .large)
     private var triedCache = false
+    private var watchdog: Timer?
+    private var crashes: [Date] = []
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -57,12 +61,30 @@ final class WebViewController: UIViewController {
 
     private func loadHome(cache: URLRequest.CachePolicy = .useProtocolCachePolicy) {
         failure.isHidden = true
+        spinner.startAnimating()
+        watch()
         webView.load(URLRequest(url: Self.home, cachePolicy: cache, timeoutInterval: 20))
     }
 
+    /// Quá 25 giây mà trang chưa hiện thì báo rõ, không để màn hình trống.
+    private func watch() {
+        watchdog?.invalidate()
+        watchdog = Timer.scheduledTimer(withTimeInterval: 25, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.showFailure("quá 25 giây, đã tải \(Int(self.webView.estimatedProgress * 100))%")
+        }
+    }
+
+    private func showFailure(_ detail: String) {
+        NSLog("DocPDF lỗi: %@", detail)
+        watchdog?.invalidate()
+        spinner.stopAnimating()
+        failureLabel.text = "Không tải được app.\nKiểm tra mạng rồi thử lại.\n\nChi tiết: \(detail)\niOS \(UIDevice.current.systemVersion)"
+        failure.isHidden = false
+    }
+
     private func buildFailureView() {
-        let label = UILabel()
-        label.text = "Không tải được app.\nKiểm tra mạng rồi thử lại."
+        let label = failureLabel
         label.numberOfLines = 0
         label.textAlignment = .center
         label.textColor = .white
@@ -77,7 +99,13 @@ final class WebViewController: UIViewController {
         failure.isHidden = true
         failure.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(failure)
+        spinner.color = .white
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(spinner)
         NSLayoutConstraint.activate([
+            failure.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
+            spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             failure.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             failure.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
@@ -142,17 +170,36 @@ extension WebViewController: WKNavigationDelegate {
         download.delegate = self
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { triedCache = false }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        NSLog("DocPDF đã tải xong trang")
+        triedCache = false
+        watchdog?.invalidate()
+        spinner.stopAnimating()
+        failure.isHidden = true
+    }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let e = error as NSError
-        if e.code == NSURLErrorCancelled || e.domain == "WebKitErrorDomain" { return }
+        NSLog("DocPDF tải lỗi: %@ %ld %@", e.domain, e.code, e.localizedDescription)
+        // Do chính app chặn để chuyển sang đăng nhập Google hoặc tải file xuống
+        if e.code == NSURLErrorCancelled || (e.domain == "WebKitErrorDomain" && e.code == 102) { return }
         // Mất mạng: thử bản đã lưu trong máy trước khi báo lỗi.
         if !triedCache { triedCache = true; return loadHome(cache: .returnCacheDataDontLoad) }
-        failure.isHidden = false
+        showFailure("\(e.domain) \(e.code) \(e.localizedDescription)")
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let e = error as NSError
+        if e.code != NSURLErrorCancelled { showFailure("\(e.domain) \(e.code) \(e.localizedDescription)") }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        NSLog("DocPDF: tiến trình trang web bị tắt")
+        crashes = crashes.filter { $0.timeIntervalSinceNow > -60 } + [Date()]
+        // Tắt liên tục thì dừng và báo, không tải lại mãi.
+        if crashes.count > 2 { return showFailure("trang web bị iPhone tắt \(crashes.count) lần liên tiếp") }
+        loadHome()
+    }
 }
 
 extension WebViewController: WKDownloadDelegate {
