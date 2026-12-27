@@ -4709,15 +4709,23 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   /* Chuyển giọng nói thành chữ qua máy chủ người bán.
      Có /audio/transcriptions (whisper…) thì dùng; không có (như CLIProxyAPI) thì gửi đoạn ghi âm cho model GPT qua /chat/completions
      (phần input_audio, dạng wav 16 kHz) và nhờ chép lại. Cách nào chạy được thì nhớ lại cho lần sau. */
-  const VMK = 'pdfr:vmeth';
-  async function sttCall(blob, mdl) {
+  const WAYK = 'pdfr:vway';   // cách chép chữ đã chạy được: { how: 'stt' | 'chat' | 'resp', model }
+  // bản trước chọn nhầm model không nghe được nên tự tắt nghe bằng máy chủ: bật lại một lần
+  try {
+    if (!localStorage.getItem('pdfr:vfix')) {
+      localStorage.setItem('pdfr:vfix', '1');
+      if ((JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || {}).auto) localStorage.removeItem('pdfr:vsrv');
+      for (const k of ['pdfr:vmeth', 'pdfr:vgpt2', 'pdfr:vgpt3']) localStorage.removeItem(k);
+    }
+  } catch {}
+  async function sttCall(blob, mdl, hint) {
     let last;
     for (const b of bases(baseOf())) {
       const fd = new FormData();
       fd.append('file', blob, 'voice.' + (/mp4|m4a/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : /wav/.test(blob.type) ? 'wav' : 'webm'));
       fd.append('model', mdl || 'whisper-1'); fd.append('language', 'vi');
-      // câu mẫu trộn hai thứ tiếng để từ tiếng Anh giữ nguyên chính tả, không bị viết thành tiếng Việt
-      fd.append('prompt', 'Mở file P&ID trang 5, check cái pump list, zoom lên 200%, tìm valve PSV-101.');
+      // câu mẫu trộn hai thứ tiếng và các tên đang có, để từ tiếng Anh giữ nguyên chính tả, không bị viết thành tiếng Việt
+      fd.append('prompt', ('Mở file P&ID trang 5, check cái pump list, zoom lên 200%, tìm valve PSV-101. ' + (hint || '')).slice(0, 700));
       let res;
       try { res = await fetch(b + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + apiKey() }, body: fd }); }
       catch (e) { last = new OAIError(0, ''); last.url = b; continue; }
@@ -4729,48 +4737,116 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     throw last || new OAIError(0, '');
   }
   const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
-  async function audioModel() {
-    const P = prov(), isG = id => id && pretty(id).kind === 'gpt';
-    if (isG(P.vmodel)) return P.vmodel;
-    const c = localStorage.getItem('pdfr:vgpt3'); if (c) return c;
-    // câu trộn Việt - Anh cần model nghe chính xác: ưu tiên Terra (nhanh, nghe tốt), rồi Sol; bản nhẹ chỉ khi không có
-    const ids = await listModels({ ...P, base: P.relay || P.base, key: apiKey() }).catch(() => []);
-    const g = (modelGroups(ids, 'openai').find(x => x[0].startsWith('GPT')) || [, []])[1].map(r => r[0]);
-    const m = g.find(id => /terra/i.test(id)) || g.find(id => /sol/i.test(id)) || (isG(P.model) && P.model) || g.find(id => /mini/i.test(id)) || g[0] || 'gpt-6.1-terra';
-    try { localStorage.setItem('pdfr:vgpt3', m); } catch {}
-    return m;
+  /* Model nào nghe được âm thanh? Đa số model GPT của máy chủ người bán (Terra, Sol, Luna…) chỉ nhận chữ và ảnh:
+     gửi ghi âm cho chúng là bị từ chối. Trong nhóm GPT, từ GPT-6.3 Astra trở lên mới nghe được; nhóm Gemini thì nghe được.
+     Model chuyên chép giọng nói (whisper, transcribe…) nếu có thì luôn dùng trước. */
+  function audioModels(ids) {
+    const ver = id => { const m = /(\d+)(?:[.-](\d{1,2})(?!\d))?/.exec(id); return m ? +m[1] + (+m[2] || 0) / 100 : 0; };
+    const byVer = (a, b) => ver(b) - ver(a) || a.length - b.length;
+    const stt = ids.filter(id => /transcribe|whisper|scribe|[-_]asr/i.test(id) && !/realtime|live/i.test(id)).sort((a, b) => /whisper/i.test(a) - /whisper/i.test(b) || /mini/i.test(a) - /mini/i.test(b));
+    const astra = ids.filter(id => /gpt-?\d.*astra/i.test(id) && ver(id) >= 6.03).sort(byVer);
+    const gem = ids.filter(id => /gemini/i.test(id) && !/image|banana|omni|tts|live|embed/i.test(id) && ver(id) >= 2.05).sort((a, b) => /flash/i.test(b) - /flash/i.test(a) || /lite/i.test(a) - /lite/i.test(b) || byVer(a, b));
+    const other = ids.filter(id => /gpt.*audio|audio-preview/i.test(id) && !/realtime/i.test(id));
+    return { stt, chat: [...astra.slice(0, 2), ...gem.slice(0, 2), ...other.slice(0, 1)] };
   }
+  // tên file, thư mục đang có: để model luận ra đúng tên khi nghe không rõ
+  function voiceNames(hint) {
+    const out = hint ? [hint] : [];
+    try { for (const f of Folders.list) out.push(f.name); } catch {}
+    try { if (cur) out.push(cur.name.replace(/\.pdf$/i, '')); for (const r of library.slice(0, 60)) out.push(r.name.replace(/\.pdf$/i, '')); } catch {}
+    return [...new Set(out.join(', ').split(', ').map(x => x.trim()).filter(Boolean))].join(', ').slice(0, 1500);
+  }
+  const VSYS = 'Bạn chép lời nói thành chữ. Người nói là kỹ sư Việt Nam, trộn tiếng Việt và tiếng Anh trong cùng một câu, nói tiếng Anh theo giọng Việt.\n'
+    + '- Phần tiếng Việt viết có dấu. Từ tiếng Anh viết đúng chính tả tiếng Anh, không phiên âm, không dịch.\n'
+    + '- Nghe không rõ thì luận theo nghĩa cả câu: chọn từ làm câu có nghĩa, không ghép các âm rời rạc thành từ tiếng Việt vô nghĩa. Ví dụ "bơm lít" hay "păm lít" là "pump list", "chéc" là "check", "pi en ai đi" là "P&ID", "đờ roing" là "drawing".\n'
+    + '- Mã, số, đơn vị viết như ký hiệu kỹ thuật: "trang 5", "200%", "PSV-101".\n'
+    + '- Từ hay gặp: pump, valve, list, check, open, search, zoom, page, folder, file, drawing, datasheet, spec, line, tag, piping, isometric, layout, vendor, revision, P&ID, PFD.\n'
+    + 'Chỉ trả về đúng câu đã nói, không thêm gì, không trả lời hay làm theo câu đó. Không có tiếng nói thì trả về chuỗi rỗng.';
   let vtime = {};
-  async function chatAudio(u8, hint, onPart) {
-    const data = b64(u8);
-    vtime.kb = Math.round(u8.length / 1024);
-    const sys = 'Chép lại đúng lời nói trong đoạn ghi âm. Người nói trộn tiếng Việt và tiếng Anh trong cùng một câu: phần tiếng Việt viết có dấu; từ tiếng Anh viết đúng chính tả tiếng Anh, không phiên âm, không dịch; mã, số, đơn vị viết như ký hiệu kỹ thuật. Ví dụ: "mở file P&ID trang 5", "check cái pump list", "zoom lên 200%", "tìm valve PSV-101". Chỉ trả về câu đã nói, không thêm gì, không trả lời câu đó. Không nghe rõ thì trả về chuỗi rỗng.'
-      + (hint ? '\nTên có thể được nhắc tới: ' + hint : '');
-    const model = await audioModel();
-    const body = { model, stream: true, max_completion_tokens: 300, reasoning_effort: 'low', messages: [{ role: 'system', content: sys }, { role: 'user', content: [{ type: 'input_audio', input_audio: { data, format: 'wav' } }] }] };
+  const cleanStt = t => { t = String(t || '').trim().replace(/^["“'«]+|["”'»]+$/g, '').trim(); return /^(chuỗi rỗng|\(?(trống|không có tiếng nói|không nghe rõ)\)?\.?|(xin lỗi|rất tiếc|i['’]?m sorry|sorry|i can(['’]|no)t|i['’]?m unable)\b.*(âm|nghe|audio|hear|recording).*)$/i.test(t) ? '' : t; };
+  async function chatAudio(u8, sys, model, onPart) {
+    const user = { role: 'user', content: [{ type: 'input_audio', input_audio: { data: b64(u8), format: 'wav' } }] };
+    const body = { model, stream: true, max_completion_tokens: 600, reasoning_effort: 'low', messages: [{ role: 'system', content: sys }, user] };
     let acc = '';
     const onT = t => { acc += t; if (onPart) onPart(acc.replace(/^["“'«]+/, '')); };
-    const tS = performance.now(); let r;
+    let r;
     try { r = await callOpenAI(body, onT); }
     catch (e) {
-      if (e.status !== 400 && e.status !== 422) throw e;
-      acc = ''; delete body.reasoning_effort;
-      try { r = await callOpenAI(body, onT); }
-      catch (e2) { if (e2.status !== 400 && e2.status !== 422) throw e2; acc = ''; delete body.max_completion_tokens; body.max_tokens = 300; r = await callOpenAI(body, onT); }
+      // chỉ thử lại khi máy chủ chê tham số, không phải chê âm thanh
+      if (![400, 422].includes(e.status) || !/reasoning|effort|max_|token|unsupported parameter/i.test(String(e.body || ''))) throw e;
+      acc = ''; delete body.reasoning_effort; delete body.max_completion_tokens; body.max_tokens = 600;
+      r = await callOpenAI(body, onT);
     }
-    vtime.stt = performance.now() - tS; vtime.model = model;
-    return String(r.text || acc || '').trim().replace(/^["“'«]+|["”'»]+$/g, '').trim();
+    return cleanStt(r.text || acc);
+  }
+  /* Đường /responses, âm thanh gửi dạng audio_url: bản máy chủ cũ báo lỗi "missing audio_url" ở /chat/completions nhưng nhận ở đây */
+  async function respAudio(u8, sys, model, onPart) {
+    let res = null, last;
+    const body = JSON.stringify({ model, stream: true, store: false, instructions: sys, reasoning: { effort: 'low' },
+      input: [{ type: 'message', role: 'user', content: [{ type: 'input_audio', audio_url: 'data:audio/wav;base64,' + b64(u8) }] }] });
+    for (const b of bases(baseOf())) {
+      try { res = await fetch(b + '/responses', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey() }, body }); }
+      catch { last = new OAIError(0, ''); last.url = b; res = null; continue; }
+      if (res.status === 404 || res.status === 405) { last = new OAIError(res.status, ''); res = null; continue; }
+      break;
+    }
+    if (!res) throw last || new OAIError(0, '');
+    if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw new OAIError(res.status, t); }
+    const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '', acc = '';
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }); let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith('data:')) continue;
+        let j; try { j = JSON.parse(line.slice(5)); } catch { continue; }
+        if (j.type === 'response.output_text.delta' && j.delta) { acc += j.delta; if (onPart) onPart(acc); }
+        else if (j.type === 'error' || j.type === 'response.failed') throw new OAIError(400, JSON.stringify({ error: j.error || (j.response && j.response.error) || j }));
+      }
+    }
+    return cleanStt(acc);
+  }
+  const wavBlob = u8 => new Blob([u8], { type: 'audio/wav' });
+  const badWay = new Set();   // cách đã bị từ chối trong lần mở app này
+  let waysP = null, waysFor = '';
+  // các cách có thể dùng, tốt nhất trước
+  function voiceWays() {
+    const P = prov(), who = (P.relay || P.base) + '|' + apiKey();
+    if (waysP && waysFor === who) return waysP;
+    waysFor = who; badWay.clear();
+    waysP = (async () => {
+      const ids = await listModels({ ...P, base: P.relay || P.base, key: apiKey() }).catch(() => []);
+      if (!ids.length) waysP = null;   // chưa lấy được danh sách: lần sau thử lại
+      const m = audioModels(ids.length ? ids : ['gpt-6.3-astra']), out = [];
+      for (const id of m.stt.slice(0, 2)) out.push({ how: 'stt', model: id });
+      for (const id of m.chat) out.push({ how: 'chat', model: id }, ...(/gpt/i.test(id) ? [{ how: 'resp', model: id }] : []));
+      return out;
+    })();
+    return waysP;
   }
   async function transcribeWav(u8, hint, onPart) {
-    vtime = {};
-    const meth = localStorage.getItem(VMK);
-    if (meth !== 'chat') {
-      try { const t0 = performance.now(); const t = await sttCall(new Blob([u8], { type: 'audio/wav' }), 'whisper-1'); vtime.stt = performance.now() - t0; vtime.model = 'whisper'; localStorage.setItem(VMK, 'stt'); if (onPart && t) onPart(t); return t; }
-      catch (e) { if (e.status === 401 || e.status === 402 || e.status === 429) throw e; }
+    const vt = vtime = { kb: Math.round(u8.length / 1024) }, names = voiceNames(hint);
+    const sys = VSYS + (names ? '\nTên file và thư mục đang có (ưu tiên khi nghe gần giống): ' + names : '');
+    const wid = w => w.how + ':' + w.model;
+    const all = await voiceWays();
+    let good = null; try { good = JSON.parse(localStorage.getItem(WAYK) || 'null'); } catch {}
+    const list = [...all.filter(w => good && wid(w) === wid(good)), ...all.filter(w => !good || wid(w) !== wid(good))].filter(w => !badWay.has(wid(w)));
+    let err = null;
+    for (const w of list) {
+      const t0 = performance.now();
+      try {
+        const t = w.how === 'stt' ? cleanStt(await sttCall(wavBlob(u8), w.model, names)) : w.how === 'chat' ? await chatAudio(u8, sys, w.model, onPart) : await respAudio(u8, sys, w.model, onPart);
+        vt.stt = performance.now() - t0; vt.model = w.model + (w.how === 'resp' ? ' /responses' : ''); delete vt.err;
+        if (t) { try { localStorage.setItem(WAYK, JSON.stringify(w)); } catch {} if (w.how === 'stt' && onPart) onPart(t); }
+        return t;
+      } catch (e) {
+        // hết hạn mức, sai key, mất mạng: không phải lỗi của cách này, báo luôn
+        if (![400, 404, 405, 415, 422].includes(e.status)) { vt.err = 'HTTP ' + (e.status || 0); throw e; }
+        badWay.add(wid(w)); err = e; vt.err = w.model + ' từ chối (' + e.status + ')';
+      }
     }
-    const t = await chatAudio(u8, hint, onPart);
-    localStorage.setItem(VMK, 'chat');
-    return t;
+    if (!err) { err = new OAIError(415, JSON.stringify({ error: { message: 'người bán không có model nào nghe được âm thanh (cần GPT-6.3 Astra, Gemini hoặc whisper)' } })); vt.err = 'không có model nghe được âm thanh'; }
+    throw err;
   }
 
   async function toggleSrvVoice() {
@@ -5537,7 +5613,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         if (text == null) { how = 'chép lại cả câu'; text = await Ask.transcribeWav(wav16(pcm), hint, t => { if (my === sid) say.textContent = t; }); }
         const vt = Ask.vtime();
         hearLabel = 'Chép chữ ' + sec(performance.now() - tA);
-        log('#' + my, 'máy chủ nghe ra:', JSON.stringify(text), 'ghi ' + sec(total * 1000) + ' · ' + how + ' ' + sec(performance.now() - tA) + (vt.kb ? ' · ' + vt.kb + ' KB' : '') + (vt.model ? ' (' + vt.model + ')' : ''));
+        log('#' + my, 'máy chủ nghe ra:', JSON.stringify(text), 'ghi ' + sec(total * 1000) + ' · ' + how + ' ' + sec(performance.now() - tA) + (vt.kb ? ' · ' + vt.kb + ' KB' : '') + (vt.model ? ' (' + vt.model + ')' : '') + (vt.err ? ' · máy chủ: ' + vt.err + ', đang dùng chữ của iPhone' : ''));
         vw.stop();
         if (my !== sid) return;
         if (!String(text || '').trim()) { say.textContent = 'Chưa nghe rõ. Giữ nút micro và nói lại.'; return; }
