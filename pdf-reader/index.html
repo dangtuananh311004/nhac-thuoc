@@ -611,6 +611,11 @@ body.sky #home{overflow:hidden!important}
 .cin{display:flex;align-items:flex-end;gap:8px;padding:8px 12px 10px;border-top:1px solid rgba(255,255,255,.08)}
 #cinput{flex:1;resize:none;border:0;outline:none;font:inherit;font-size:16px;line-height:1.4;padding:10px 14px;border-radius:21px;background:rgba(255,255,255,.08);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);max-height:120px;-webkit-user-select:text;user-select:text}
 #cinput::placeholder{color:rgba(233,236,255,.45)}
+#cmic{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.14)}
+#cmic svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:2}
+#cmic.on{background:#ff5a6a;border-color:#ff5a6a;animation:cmicP 1.1s ease-in-out infinite alternate}
+#cmic.wait{opacity:.6}
+@keyframes cmicP{from{box-shadow:0 0 0 0 rgba(255,90,106,.5)}to{box-shadow:0 0 0 9px rgba(255,90,106,0)}}
 #csend{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#ffd166;color:#11142e;box-shadow:0 0 16px -4px rgba(255,209,102,.8)}
 #csend svg{width:22px;height:22px;stroke:#11142e;stroke-width:2.6}
 #csend.stop svg{fill:#11142e;stroke:none}
@@ -797,7 +802,7 @@ body.sky #home{overflow:hidden!important}
     </header>
     <div class="cseg"><button data-s="page" class="on">Trang này</button><button data-s="doc">Cả tài liệu</button></div>
     <div id="clist"></div>
-    <div class="cin"><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div>
+    <div class="cin"><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div>
   </section>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -3778,7 +3783,7 @@ const Ask = (() => {
     const w = document.createElement('div');
     w.className = 'cwel';
     w.innerHTML = `<div class="cav"><svg class="i"><use href="#i-spark"/></svg></div><b>Hỏi gì về tài liệu này cũng được</b>
-      <span>Claude xem ${scope === 'page' ? 'trang bạn đang đọc' : 'toàn bộ tài liệu'} để trả lời.</span><div class="cchips"></div>`;
+      <span>Trợ lý xem ${scope === 'page' ? 'trang bạn đang đọc' : 'toàn bộ tài liệu'} để trả lời. Bấm micro để nói câu hỏi.</span><div class="cchips"></div>`;
     const ideas = scope === 'page'
       ? ['Tóm tắt trang này', 'Giải thích các ký hiệu trên trang này', 'Liệt kê thiết bị và thông số ở trang này', 'Dịch trang này sang tiếng Việt']
       : ['Tóm tắt cả tài liệu', 'Tài liệu này gồm những phần nào?', 'Liệt kê các ý chính cần nhớ', 'Tìm các chỗ có ghi chú hoặc sửa đổi'];
@@ -4359,6 +4364,48 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); send(); } });
   input.addEventListener('focus', () => setTimeout(() => { fit(); list.scrollTop = list.scrollHeight; }, 350));
   sendB.onclick = () => { if (stream) stream.abort(); else send(); };
+  /* Nói câu hỏi: chữ nghe được điền vào ô để xem, sửa rồi mới gửi (không tự gửi, tránh tốn token khi nghe sai mã thiết bị).
+     iPhone (lỗi WebKit 321436): đọc câu nhắc ngắn trước khi mở micro, để phiên tự kết thúc, phiên treo thì chuyển sang micro bàn phím. */
+  (() => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('#cmic');
+    const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let r = null, ending = null, base = '', wd = 0, got = false, n = 0;
+    const set = v => { input.value = v; input.dispatchEvent(new Event('input')); };
+    const ui = st => { mic.classList.toggle('on', st === 'on'); mic.classList.toggle('wait', st === 'wait'); mic.setAttribute('aria-label', st === 'on' ? 'Dừng nghe' : 'Nói câu hỏi'); };
+    const kb = msg => { ui(''); toast(msg, 4500); input.focus(); };
+    function prime(done) {
+      const ss = window.speechSynthesis;
+      if (!IOS || !ss || !window.SpeechSynthesisUtterance) return done();
+      let f = false; const go = () => { if (!f) { f = true; setTimeout(done, 400); } };
+      try { ss.cancel(); const u = new SpeechSynthesisUtterance('Mời bạn nói'); u.lang = 'vi-VN'; u.rate = 1.1; u.volume = 0.6; u.onend = u.onerror = go; ss.speak(u); setTimeout(go, 2500); } catch { go(); }
+    }
+    function start() {
+      const my = ++n; got = false;
+      base = input.value.trim(); base = base ? base + ' ' : '';
+      let x; try { x = new SR(); } catch { return kb('Không mở được micro. Bấm 🎤 trên bàn phím để nói.'); }
+      r = x; x.lang = 'vi-VN'; x.interimResults = true; x.continuous = false;
+      const mine = () => r === x && my === n;
+      x.onresult = e => { if (!mine()) return; got = true; clearTimeout(wd); let t = ''; for (const q of e.results) t += q[0].transcript; set(base + t.trim()); };
+      x.onerror = e => {
+        if (!mine()) return; clearTimeout(wd); r = null; ui('');
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') kb('App chưa được phép dùng micro. Vào Cài đặt iPhone › Safari › Micro để cho phép, hoặc bấm 🎤 trên bàn phím.');
+        else if (e.error === 'no-speech') toast('Chưa nghe thấy gì. Bấm micro để nói lại.', 2500);
+        else if (e.error !== 'aborted') kb('Nhận giọng nói lỗi (' + e.error + '). Bấm 🎤 trên bàn phím để nói.');
+      };
+      x.onend = () => { if (ending === x) ending = null; if (!mine()) return; clearTimeout(wd); r = null; ui(''); if (got) input.focus({ preventScroll: true }); };
+      try { x.start(); ui('on'); } catch { r = null; return kb('Micro đang bận. Bấm 🎤 trên bàn phím để nói.'); }
+      // không trả chữ trong 8 giây: iPhone đã treo phiên nghe
+      wd = setTimeout(() => { if (mine() && !got) { r = null; ending = x; if (!IOS) try { x.abort(); } catch {} kb('Máy chưa trả chữ. Bấm 🎤 trên bàn phím để nói câu hỏi.'); } }, 8000);
+    }
+    mic.onclick = () => {
+      if (!SR) return kb('Máy này chưa nghe trực tiếp được. Bấm 🎤 trên bàn phím để nói.');
+      if (r) { const x = r; r = null; clearTimeout(wd); ui(''); if (!IOS) { try { x.stop(); } catch {} } else ending = x; return; }
+      if (stream) return;
+      ui('wait');
+      const go = () => prime(() => start());
+      if (ending) { const x = ending, t0 = Date.now(); const w = setInterval(() => { if (ending !== x || Date.now() - t0 > 2500) { clearInterval(w); go(); } }, 100); } else go();
+    };
+  })();
   $('#cclose').onclick = close;
   $('#cmore').onclick = settings;
   $('#cmodelBtn').onclick = pickModel;
