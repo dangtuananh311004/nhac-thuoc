@@ -5,9 +5,6 @@ on:
     paths: ['ios/**', '.github/workflows/ios.yml']
 permissions:
   contents: write
-concurrency:
-  group: ios
-  cancel-in-progress: true
 jobs:
   build:
     runs-on: macos-26
@@ -37,9 +34,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view ios-v1.1 >/dev/null 2>&1 || gh release create ios-v1.1 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.1" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn."
-          gh release upload ios-v1.1 ios/build/DocPDF.ipa --clobber
+          gh release view ios-v1.1.0 >/dev/null 2>&1 || gh release create ios-v1.1.0 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.1" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn."
+          gh release upload ios-v1.1.0 ios/build/DocPDF.ipa --clobber
   thu:
+    if: ${{ !contains(github.event.head_commit.message, '[chỉ đóng gói]') }}
     strategy:
       fail-fast: false
       matrix:
