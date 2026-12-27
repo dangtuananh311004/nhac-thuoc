@@ -3831,7 +3831,9 @@ const Ask = (() => {
   function pretty(id) {
     const raw = String(id || '').trim(); let t = raw.split('/').pop();
     t = t.replace(/^(?:(?:us|eu|apac|global)\.)?(?:anthropic|openai)\./i, '');
-    let m = /^claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?![\d])(.*)$/i.exec(t);
+    let m = /^claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:[-.](\d{1,2}))?(?![\d])(.*)$/i.exec(t);
+    const old = /^claude-(\d+)(?:-(\d))?-(opus|sonnet|haiku)(.*)$/i.exec(t);   // kiểu tên cũ: claude-3-7-sonnet-…
+    if (!m && old) m = [old[0], old[3], old[1], old[2], old[4]];
     if (m) { const fam = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); return { name: fam + ' ' + m[2] + (m[3] ? '.' + m[3] : ''), base: ('claude-' + m[1] + '-' + m[2] + (m[3] ? '-' + m[3] : '')).toLowerCase(), extra: m[4].replace(/^[-_@:.]+/, ''), kind: 'claude' }; }
     m = /^gpt-?(\d+(?:\.\d+)?[a-z]?)(.*)$/i.exec(t);
     if (m) { let tail = m[2], date = ''; const dm = /[-_](\d{4}-\d{2}-\d{2}|\d{8}|\d{4})$/.exec(tail); if (dm) { date = dm[1]; tail = tail.slice(0, dm.index); }
@@ -3902,7 +3904,7 @@ const Ask = (() => {
     return ok && list.includes(ok) ? [ok, ...list.filter(x => x !== ok)] : list;
   }
   const effortName = () => EFFORTS.find(e => e[0] === effort())[1];
-  const effOK = () => !custom() || oai();   // máy chủ khác kiểu Anthropic: không gửi mức suy luận
+  const effOK = () => !custom() || oai() || pretty(model()).kind === 'claude';   // kiểu Anthropic: chỉ model Claude mới gửi mức suy luận
 
   async function getClient() {
     if (!sdk) sdk = await import('./claude-sdk.js');
@@ -4119,6 +4121,19 @@ const Ask = (() => {
       }
     }
   }
+  // máy chủ kiểu Anthropic: model Claude mới thì gửi suy luận thích ứng và mức suy luận; máy chủ không nhận thì gửi lại không có
+  async function anthEffort(body, onText, signal) {
+    const isC = pretty(body.model).kind === 'claude';
+    if (!isC) return callAnth({ ...body, max_tokens: 8000 }, onText, signal);
+    const b = { ...body, thinking: { type: 'adaptive' }, output_config: { effort: effort() } };
+    try { return await callAnth(b, onText, signal); }
+    catch (e) {
+      if (e.status !== 400 && e.status !== 422) throw e;
+      delete b.thinking; delete b.output_config;
+      try { return await callAnth(b, onText, signal); }
+      catch (e2) { if (e2.status !== 400 && e2.status !== 422) throw e2; b.max_tokens = 8000; return await callAnth(b, onText, signal); }
+    }
+  }
   class OAIError extends Error { constructor(status, body) { super('HTTP ' + status); this.status = status; this.body = body; } }
   async function callOpenAI(body, onText, signal) {
     let res, last;
@@ -4248,7 +4263,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         const onT = t => { text += t; if (!raf) raf = requestAnimationFrame(paint); };
         const r = oai()
           ? await callEffort({ model: m, stream: true, stream_options: { include_usage: true }, max_completion_tokens: 16000, messages: toOpenAI(msgs, system) }, onT, ctl.signal)
-          : await callAnth({ model: m, stream: true, max_tokens: 8000, system, messages: toAnth(msgs) }, onT, ctl.signal);
+          : await anthEffort({ model: m, stream: true, max_tokens: 16000, system, messages: toAnth(msgs) }, onT, ctl.signal);
         if (raf) cancelAnimationFrame(raf);
         text = r.text || text;
         if (r.finish === 'length') text += '\n\n_(Câu trả lời dài quá nên bị cắt.)_';
@@ -4367,6 +4382,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
             const groups = modelGroups(all, prov().fmt);
             for (const [g, list] of groups) { if (groups.length > 1) head(g); for (const [id, nm, sub] of list) row(id, nm, sub, id === curM, () => choose(id)); }
             if (!ids.length) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Máy chủ không trả danh sách, đây là các model phổ biến. Người bán có thể đặt tên khác.'; L.prepend(d); }
+            else if (!groups.some(g => /^Claude/.test(g[0]))) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Máy chủ không có model Claude nào cho key này. Nếu đã mua gói có Claude, hỏi người bán tên model rồi gõ ở “Gõ tên model khác…”.'; L.prepend(d); }
           }
           row('', 'Gõ tên model khác…', '', false, async () => {
             const r = await askText({ title: 'Tên model', placeholder: 'ví dụ gpt-6.2-sol', ok: 'Dùng', icon: 'spark', value: curM });
@@ -4449,7 +4465,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
           const ids = await fetchIds();
           box.innerHTML = '';
           const groups = modelGroups(ids, fmt);
-          box.innerHTML = (ids.length ? '' : '<div class="pmsg">Máy chủ không trả danh sách, đây là các model chính hiện có. Người bán có thể đặt tên khác, khi đó hãy gõ tay vào ô trên.</div>') +
+          box.innerHTML = (ids.length ? (groups.some(g => /^Claude/.test(g[0])) ? '' : '<div class="pmsg">Máy chủ không có model Claude nào cho key này. Nếu đã mua gói có Claude, hỏi người bán tên model rồi gõ vào ô trên.</div>') : '<div class="pmsg">Máy chủ không trả danh sách, đây là các model chính hiện có. Người bán có thể đặt tên khác, khi đó hãy gõ tay vào ô trên.</div>') +
             groups.map(([g, list]) => `<div class="pg">${esc(g)}</div>` + list.map(([id, nm, note]) => `<button type="button" data-id="${esc(id)}"${q(name).value === id ? ' class="on"' : ''}><b>${esc(nm)}${q(name).value === id ? ' ✓' : ''}</b>${note ? `<small>${esc(note)}</small>` : ''}</button>`).join('')).join('');
           box.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => { q(name).value = b.dataset.id; box.classList.remove('open'); sync(); });
         });
@@ -4516,11 +4532,11 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   function modelGroups(ids, fmt) {
     const desc = new Map([...MODELS.map(m => [m[0], m[2]]), ...KNOWN.openai]);
     const rows = (ids.length ? ids : [...KNOWN.openai.map(k => k[0]), ...MODELS.map(m => m[0])]).map(id => ({ id, ...pretty(id) }));
-    const claude = [], gpt = [], other = [];
+    const claude = [], claudeX = [], gpt = [], other = [];
     for (const r of rows) {
       // mã không dành cho hỏi đáp thường (duyệt code, nhúng, âm thanh, ảnh…): xếp xuống cuối để khó chọn nhầm, không ẩn
       if (/codex|review|embed|whisper|transcri|tts|speech|dall-e|image|moderation|realtime|audio|search/i.test(r.id)) { other.push(r); continue; }
-      if (r.kind === 'claude') { if (MODELS.some(m => m[0] === r.base)) claude.push(r); }
+      if (r.kind === 'claude') (MODELS.some(m => m[0] === r.base) ? claude : claudeX).push(r);
       else if (r.kind === 'gpt') gpt.push(r); else other.push(r);
     }
     claude.sort((a, b) => MODELS.findIndex(m => m[0] === a.base) - MODELS.findIndex(m => m[0] === b.base) || a.id.length - b.id.length);
@@ -4532,8 +4548,13 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       return [r.id, r.name, note];
     });
     const out = [];
-    const c = ['Claude', fmtRows(claude)], g = ['GPT (OpenAI)', fmtRows(gpt)];
-    if (fmt === 'anthropic') out.push(c, g); else out.push(g, c);
+    // Claude bản khác (cũ hơn, hoặc người bán đặt thêm đuôi như -thinking, -high): vẫn hiện để chọn được, xếp sau 4 bản chính
+    const fam = r => ['fable', 'mythos', 'opus', 'sonnet', 'haiku'].findIndex(f => r.base.includes(f));
+    const ver = r => parseFloat(r.name.split(' ').pop()) || 0;
+    claudeX.sort((a, b) => ver(b) - ver(a) || fam(a) - fam(b) || a.id.length - b.id.length);
+    const cx = claudeX.map(r => [r.id, r.name + (r.extra && !/^\d{6,}$/.test(r.extra) ? ' · ' + r.extra : ''), r.id]);
+    const c = ['Claude', fmtRows(claude)], c2 = ['Claude, bản khác', cx], g = ['GPT (OpenAI)', fmtRows(gpt)];
+    if (fmt === 'anthropic') out.push(c, c2, g); else out.push(g, c, c2);
     if (other.length) out.push(['Khác, có thể không hợp để hỏi tài liệu', other.map(r => [r.id, r.name, r.name !== r.id ? r.id : ''])]);
     return out.filter(x => x[1].length);
   }
