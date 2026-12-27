@@ -3463,7 +3463,17 @@ const Ask = (() => {
   const model = () => { if (custom()) return prov().model || ''; const m = localStorage.getItem(MKEY); return MODELS.some(x => x[0] === m) ? m : MODELS[0][0]; };
   const effort = () => { const e = localStorage.getItem(EKEY); return EFFORTS.some(x => x[0] === e) ? e : 'medium'; };
   const modelName = () => custom() ? (prov().model || 'chưa đặt model') : MODELS.find(m => m[0] === model())[1];
-  const baseOf = () => String(prov().base || '').trim().replace(/\/+$/, '');
+  // khi máy chủ người bán chặn CORS: gọi qua trạm trung chuyển của riêng bạn (Cloudflare Worker), trạm chuyển tiếp tới máy chủ
+  const baseOf = () => String(prov().relay || prov().base || '').trim().replace(/\/+$/, '');
+  // địa chỉ nhập có hay không có /v1 đều chạy: thử cả hai, nhớ lại cách nào được
+  const GKEY = 'pdfr:abase-ok';
+  function bases(b) {
+    b = String(b || '').trim().replace(/\/+$/, '').replace(/\/(chat\/completions|models|messages)$/, '');
+    if (!b) return [];
+    const list = /\/v\d+[a-z]*$/i.test(b) ? [b, b.replace(/\/v\d+[a-z]*$/i, '')] : [b + '/v1', b];
+    const ok = localStorage.getItem(GKEY);
+    return ok && list.includes(ok) ? [ok, ...list.filter(x => x !== ok)] : list;
+  }
   const effortName = () => EFFORTS.find(e => e[0] === effort())[1];
 
   async function getClient() {
@@ -3635,10 +3645,16 @@ const Ask = (() => {
   }
   class OAIError extends Error { constructor(status, body) { super('HTTP ' + status); this.status = status; this.body = body; } }
   async function callOpenAI(body, onText, signal) {
-    let res;
-    try {
-      res = await fetch(baseOf() + '/chat/completions', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey() }, body: JSON.stringify(body) });
-    } catch (e) { if (e.name === 'AbortError') throw e; throw new OAIError(0, ''); }
+    let res, last;
+    for (const b of bases(baseOf())) {
+      try {
+        res = await fetch(b + '/chat/completions', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey() }, body: JSON.stringify(body) });
+      } catch (e) { if (e.name === 'AbortError') throw e; last = new OAIError(0, ''); last.url = b; res = null; continue; }
+      if (res.status === 404 || res.status === 405) { let t = ''; try { t = await res.text(); } catch {} last = new OAIError(res.status, t); last.url = b; res = null; continue; }
+      try { localStorage.setItem(GKEY, b); } catch {}
+      break;
+    }
+    if (!res) throw last || new OAIError(0, '');
     if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw new OAIError(res.status, t); }
     if (!body.stream) {
       const j = await res.json();
@@ -3668,11 +3684,50 @@ const Ask = (() => {
     }
     return { text, usage, finish, model: mdl };
   }
+  /* ----- máy chủ kiểu Anthropic (/v1/messages): gọi thẳng, chỉ gửi các header cơ bản để máy chủ người bán không chặn ----- */
+  const toAnth = msgs => msgs.map(m => m.role === 'assistant' && typeof m.content !== 'string'
+    ? { role: 'assistant', content: m.content.filter(b => b.type === 'text').map(b => b.text).join('') || '…' } : m);
+  async function callAnth(body, onText, signal) {
+    let res, last;
+    for (const b of bases(baseOf())) {
+      try {
+        res = await fetch(b + '/messages', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey(), 'anthropic-version': '2023-06-01' }, body: JSON.stringify(body) });
+      } catch (e) { if (e.name === 'AbortError') throw e; last = new OAIError(0, ''); last.url = b; res = null; continue; }
+      if (res.status === 404 || res.status === 405) { let t = ''; try { t = await res.text(); } catch {} last = new OAIError(res.status, t); last.url = b; res = null; continue; }
+      try { localStorage.setItem(GKEY, b); } catch {}
+      break;
+    }
+    if (!res) throw last || new OAIError(0, '');
+    if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw new OAIError(res.status, t); }
+    const U = u => ({ prompt_tokens: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0), completion_tokens: u.output_tokens || 0 });
+    if (!body.stream) {
+      const j = await res.json();
+      return { text: (j.content || []).filter(b => b.type === 'text').map(b => b.text).join(''), usage: U(j.usage || {}), finish: j.stop_reason === 'max_tokens' ? 'length' : j.stop_reason, model: j.model };
+    }
+    const rd = res.body.getReader(), dec = new TextDecoder();
+    let buf = '', text = '', u = {}, finish = null, mdl = '';
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith('data:')) continue;
+        let j; try { j = JSON.parse(line.slice(5).trim()); } catch { continue; }
+        if (j.type === 'error') throw new OAIError(400, JSON.stringify(j));
+        if (j.type === 'message_start' && j.message) { mdl = j.message.model || ''; Object.assign(u, j.message.usage || {}); }
+        if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta') { text += j.delta.text; onText(j.delta.text); }
+        if (j.type === 'message_delta') { if (j.usage) Object.assign(u, j.usage); if (j.delta && j.delta.stop_reason) finish = j.delta.stop_reason === 'max_tokens' ? 'length' : j.delta.stop_reason; }
+      }
+    }
+    return { text, usage: U(u), finish, model: mdl };
+  }
   const oaiUsage = u => ({ input_tokens: u.prompt_tokens || u.input_tokens || 0, output_tokens: u.completion_tokens || u.output_tokens || 0 });
   function oaiErr(e) {
     if (e.name === 'AbortError') return 'Đã dừng.';
     const b = String(e.body || '');
-    if (e.status === 0) return 'Không kết nối được tới máy chủ. Có thể địa chỉ sai, mạng lỗi, hoặc máy chủ không cho gọi thẳng từ trình duyệt (CORS). Hỏi người bán xem key có dùng được trên web không.';
+    if (e.status === 0) return 'Trình duyệt không gọi được máy chủ' + (e.url ? ' (' + e.url.replace(/^https?:\/\//, '') + ')' : '') + '. Thường là do máy chủ chặn gọi thẳng từ trang web (CORS), hoặc địa chỉ sai. Nếu máy chủ chạy được ở trang khác mà không chạy ở đây thì gần như chắc là CORS: bật mục Trạm trung chuyển trong ⋯ → Máy chủ, key và model.';
     if (e.status === 401 || e.status === 403) return 'Máy chủ từ chối key (' + e.status + '). Kiểm tra lại key.';
     if (e.status === 402 || /quota|insufficient|balance|credit/i.test(b)) return 'Key đã hết tiền hoặc hết hạn mức. Liên hệ người bán để nạp thêm.';
     if (e.status === 404) return 'Không tìm thấy (404). Kiểm tra lại địa chỉ máy chủ (thường kết thúc bằng /v1) và tên model.';
@@ -3708,12 +3763,15 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     let text = '', raf = 0;
     const paint = () => { raf = 0; ab.innerHTML = md(text) || ab.innerHTML; if (list.scrollHeight - list.scrollTop - list.clientHeight < 120) list.scrollTop = list.scrollHeight; };
     if (!m) return fail(rec, c, um, am, ab, 'Chưa đặt tên model. Bấm ⋯ rồi chọn Nhà cung cấp.');
-    if (oai()) {
+    if (custom()) {
       const ctl = new AbortController();
       if (stream.stopped) return fail(rec, c, um, am, ab, 'Đã dừng.');
       stream = { abort: () => ctl.abort() }; updateIn();
       try {
-        const r = await callOpenAI({ model: m, stream: true, stream_options: { include_usage: true }, max_tokens: 8000, messages: toOpenAI(msgs, system) }, t => { text += t; if (!raf) raf = requestAnimationFrame(paint); }, ctl.signal);
+        const onT = t => { text += t; if (!raf) raf = requestAnimationFrame(paint); };
+        const r = oai()
+          ? await callOpenAI({ model: m, stream: true, stream_options: { include_usage: true }, max_tokens: 8000, messages: toOpenAI(msgs, system) }, onT, ctl.signal)
+          : await callAnth({ model: m, stream: true, max_tokens: 8000, system, messages: toAnth(msgs) }, onT, ctl.signal);
         if (raf) cancelAnimationFrame(raf);
         text = r.text || text;
         if (r.finish === 'length') text += '\n\n_(Câu trả lời dài quá nên bị cắt.)_';
@@ -3834,6 +3892,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         p.insertAdjacentHTML('beforeend', `<div class="pform">
           <div class="cseg pseg"><button data-f="openai">Kiểu OpenAI</button><button data-f="anthropic">Kiểu Anthropic</button></div>
           <label>Địa chỉ máy chủ<input name="base" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/v1"></label>
+          <label>Trạm trung chuyển (không bắt buộc, dùng khi bị chặn CORS)<input name="relay" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://….workers.dev"></label>
           <label>API key<input name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
           <label>Tên model<span class="prow"><input name="model" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Bấm Chọn hoặc gõ tên"><button type="button" class="ppick" data-for="model">Chọn</button></span></label>
           <div class="plist" data-for="model"></div>
@@ -3844,12 +3903,12 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
           <div class="dbtns"><button class="no">Huỷ</button><button class="tst">Thử</button><button class="ok">Lưu</button></div>`);
         let fmt = p0.fmt === 'anthropic' ? 'anthropic' : 'openai';
         const q = n => p.querySelector(`input[name="${n}"]`), segs = p.querySelectorAll('.pseg button'), out = p.querySelector('.ptest');
-        q('base').value = p0.base || ''; q('model').value = p0.model || ''; q('vmodel').value = p0.vmodel || '';
+        q('base').value = p0.base || ''; q('relay').value = p0.relay || ''; q('model').value = p0.model || ''; q('vmodel').value = p0.vmodel || '';
         const oldKey = localStorage.getItem(CKEY) || '';
         q('key').placeholder = oldKey ? 'Giữ nguyên key đã lưu (…' + oldKey.slice(-4) + ')' : 'Dán key người bán đưa';
         const paint = () => segs.forEach(b => b.classList.toggle('on', b.dataset.f === fmt));
         segs.forEach(b => b.onclick = () => { fmt = b.dataset.f; paint(); }); paint();
-        const read = () => ({ type: 'custom', fmt, base: q('base').value.trim().replace(/\/+$/, ''), model: q('model').value.trim(), vmodel: q('vmodel').value.trim(), key: q('key').value.trim() || oldKey });
+        const read = () => ({ type: 'custom', fmt, base: q('base').value.trim().replace(/\/+$/, ''), relay: q('relay').value.trim().replace(/\/+$/, ''), model: q('model').value.trim(), vmodel: q('vmodel').value.trim(), key: q('key').value.trim() || oldKey });
         const okb = p.querySelector('.ok'), tst = p.querySelector('.tst');
         const sync = () => { const v = read(); okb.disabled = tst.disabled = !(/^https?:\/\/\S+$/.test(v.base) && v.model && v.key); };
         p.querySelectorAll('input').forEach(i => i.addEventListener('input', sync)); sync();
@@ -3861,7 +3920,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
           box.innerHTML = '<div class="pmsg">Đang lấy danh sách từ máy chủ…</div>'; box.classList.add('open');
           const v = read();
           let ids = [];
-          try { ids = await listModels(v); } catch {}
+          try { ids = await listModels({ ...v, base: v.relay || v.base }); } catch {}
           const known = fmt === 'anthropic' ? [...KNOWN.anthropic, ...KNOWN.openai] : [...KNOWN.openai, ...KNOWN.anthropic];
           const groups = ids.length
             ? [['Model máy chủ này có (' + ids.length + ')', ids.map(id => [id, (known.find(k => k[0] === id) || [])[1] || ''])]]
@@ -3871,12 +3930,12 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
             groups.map(([g, list]) => `<div class="pg">${esc(g)}</div>` + list.map(([id, note]) => `<button type="button" data-id="${esc(id)}"><b>${esc(id)}</b>${note ? `<small>${esc(note)}</small>` : ''}</button>`).join('')).join('');
           box.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => { q(name).value = b.dataset.id; box.classList.remove('open'); sync(); });
         });
-        const save = v => { const { key, ...rest } = v; localStorage.setItem(PKEY, JSON.stringify(rest)); localStorage.setItem(CKEY, key); client = null; };
+        const save = v => { const { key, ...rest } = v; localStorage.setItem(PKEY, JSON.stringify(rest)); localStorage.setItem(CKEY, key); localStorage.removeItem(GKEY); client = null; };
         tst.onclick = async () => {
           const v = read(), keep = { p: localStorage.getItem(PKEY), k: localStorage.getItem(CKEY) };
           save(v); out.className = 'ptest'; out.textContent = 'Đang thử…'; tst.disabled = true;
           try { const r = await ping(); out.className = 'ptest ok'; out.textContent = '✓ Kết nối được. Model trả lời: “' + r.slice(0, 60) + '”'; }
-          catch (e) { out.className = 'ptest bad'; out.textContent = '⚠️ ' + (oai() ? oaiErr(e) : errText(e)); }
+          catch (e) { out.className = 'ptest bad'; out.textContent = '⚠️ ' + (custom() ? oaiErr(e) : errText(e)); }
           finally {
             if (keep.p == null) localStorage.removeItem(PKEY); else localStorage.setItem(PKEY, keep.p);
             if (keep.k == null) localStorage.removeItem(CKEY); else localStorage.setItem(CKEY, keep.k);
@@ -3900,17 +3959,19 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
     try {
       const anth = v.fmt === 'anthropic';
-      const url = anth ? v.base.replace(/\/v1$/, '') + '/v1/models?limit=1000' : v.base + '/models';
-      const headers = anth ? { 'x-api-key': v.key, Authorization: 'Bearer ' + v.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } : { Authorization: 'Bearer ' + v.key };
-      const r = await fetch(url, { headers, signal: ctl.signal });
-      if (!r.ok) return [];
-      const j = await r.json();
+      const headers = anth ? { 'x-api-key': v.key, 'anthropic-version': '2023-06-01' } : { Authorization: 'Bearer ' + v.key };
+      let j = null;
+      for (const b of bases(v.base)) {
+        try { const r = await fetch(b + '/models' + (anth ? '?limit=1000' : ''), { headers, signal: ctl.signal }); if (r.ok) { j = await r.json(); break; } } catch (e) { if (e.name === 'AbortError') break; }
+      }
+      if (!j) return [];
       const arr = Array.isArray(j) ? j : (j.data || j.models || []);
       return [...new Set(arr.map(x => typeof x === 'string' ? x : x.id || x.name).filter(Boolean))].sort();
     } finally { clearTimeout(t); }
   }
   async function ping() {
     if (oai()) return (await callOpenAI({ model: model(), max_tokens: 20, messages: [{ role: 'user', content: 'Trả lời đúng một từ: OK' }] }, () => {}, undefined)).text || '(trống)';
+    if (custom()) return (await callAnth({ model: model(), max_tokens: 20, messages: [{ role: 'user', content: 'Trả lời đúng một từ: OK' }] }, () => {}, undefined)).text || '(trống)';
     const cl = await getClient();
     const r = await cl.messages.create({ model: model(), max_tokens: 20, messages: [{ role: 'user', content: 'Trả lời đúng một từ: OK' }] });
     return r.content.filter(b => b.type === 'text').map(b => b.text).join('') || '(trống)';
@@ -3981,7 +4042,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     if (n >= 1 && n <= els.length) { close(); setTimeout(() => goTo(n), 250); }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('show') && !modal.classList.contains('show')) close(); });
-  return { open, close, send, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, oaiErr, errText: e => custom() && oai() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
+  return { open, close, send, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, callAnth, oaiErr, errText: e => custom() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
 })();
 $('#askBtn').onclick = () => Ask.open();
 /* ================= Điều khiển bằng giọng nói =================
@@ -4056,10 +4117,9 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
           Ask.count({ input_tokens: (r.usage.prompt_tokens || 0), output_tokens: (r.usage.completion_tokens || 0) }, '', true);
           txt = r.text;
         } else {
-          const cl = await Ask.client();
-          const res = await cl.messages.create({ model: mdl, max_tokens: 1500, system: sys, messages: [{ role: 'user', content: q }] });
-          Ask.count(res.usage || {}, '', true);
-          txt = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+          const r = await Ask.callAnth({ model: mdl, max_tokens: 1500, system: sys, messages: [{ role: 'user', content: q }] }, () => {});
+          Ask.count({ input_tokens: r.usage.prompt_tokens || 0, output_tokens: r.usage.completion_tokens || 0 }, '', true);
+          txt = r.text;
         }
       } else {
         const cl = await Ask.client();
