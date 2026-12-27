@@ -619,6 +619,7 @@ body.sky #home{overflow:hidden!important}
 #voice{position:fixed;inset:0;z-index:19}
 #voice .vlogl{display:block;margin:2px auto 8px;font-size:12px;color:rgba(255,255,255,.45);text-decoration:underline;background:none;border:0}
 #voice .vlog pre{max-height:38vh;overflow:auto;text-align:left;font:11px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,.3);border-radius:12px;padding:10px;margin:0;color:#dfe3ff}
+#voice .vkb{display:block;margin:10px auto 0;padding:9px 16px;border-radius:99px;background:rgba(255,255,255,.14);color:#fff;font-size:14px}
 #voice .vlogb{display:flex;gap:8px;justify-content:center;margin-top:8px}#voice .vlogb button{padding:7px 14px;border-radius:99px;background:rgba(255,255,255,.12);color:#fff;font-size:13px}
 #voice.hidden{display:none}
 #voice .vback{position:absolute;inset:0;background:rgba(3,4,14,.5);opacity:0;transition:opacity .3s}
@@ -4679,7 +4680,38 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   /* ----- nghe bằng nhận giọng nói của máy ----- */
   // Mỗi lần nghe là một phiên có số riêng. Sự kiện đến muộn từ phiên cũ (đã huỷ) bị bỏ qua,
   // để không làm tắt phiên mới, không chạy lại câu cũ, không hiện lỗi "aborted".
-  let sid = 0, lastStop = 0, retried = false, gotAny = false;
+  let sid = 0, lastStop = 0, retried = false, gotAny = false, dead = 0, wd = null;
+  // iPhone/iPad (lỗi WebKit 321436, iOS 27): sau một hai lần nghe, phiên mới "mở" nhưng không trả chữ, không báo lỗi, không kết thúc.
+  // Cách người dùng khác báo là đỡ được: không cắt ngang phiên bằng stop()/abort() mà để phiên tự kết thúc; trước mỗi lần nghe
+  // đọc một câu ngắn bằng giọng đọc của máy rồi mới mở micro; không tự nghe lại; phiên treo thì báo ngay và đưa sang micro bàn phím.
+  let drainR = null, drainT = 0, drainWait = [];
+  function release(r) {
+    if (!IOS) { try { r.abort(); } catch {} return; }
+    drainR = r; clearTimeout(drainT);
+    drainT = setTimeout(() => { if (drainR === r) { log('phiên cũ chưa tự kết thúc, huỷ'); try { r.abort(); } catch {} drained(r); } }, 2500);
+  }
+  function drained(r) { if (drainR !== r) return; drainR = null; clearTimeout(drainT); const w = drainWait; drainWait = []; w.forEach(f => f()); }
+  const afterDrain = f => drainR ? drainWait.push(f) : f();
+  // câu nhắc ngắn bằng giọng đọc của máy; xong mới mở micro
+  function prime(done) {
+    const ss = window.speechSynthesis;
+    if (!ss || !window.SpeechSynthesisUtterance) return done();
+    let fired = false; const go = () => { if (fired) return; fired = true; setTimeout(done, 400); };
+    try {
+      ss.cancel();
+      const u = new SpeechSynthesisUtterance('Mời bạn nói'); u.lang = 'vi-VN'; u.rate = 1.1; u.volume = 0.6;
+      u.onend = go; u.onerror = go; ss.speak(u);
+      setTimeout(go, 2500);
+    } catch { go(); }
+  }
+  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function kbFallback(msg) {
+    say.innerHTML = '';
+    const t = document.createElement('div'); t.textContent = msg; say.append(t);
+    const b = document.createElement('button'); b.className = 'vkb'; b.textContent = 'Nói bằng micro của bàn phím';
+    b.onclick = () => { stopAll(); sync(); inp.focus(); say.textContent = 'Bấm 🎤 trên bàn phím, nói xong bấm Gửi.'; };
+    say.append(b);
+  }
   function listen(isRetry) {
     if (srv()) return record();
     if (!SR) { inp.focus(); say.textContent = 'Máy này chưa nhận giọng nói trực tiếp. Bấm 🎤 trên bàn phím để nói, rồi bấm gửi. Hoặc bật “Nghe bằng máy chủ AI” trong nút chìa khoá.'; log('không có SpeechRecognition'); return; }
@@ -4687,6 +4719,11 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     const my = ++sid;
     if (!isRetry) retried = false;
     // máy vừa tắt phiên trước thì đợi một chút mới mở phiên mới (iPhone hay báo lỗi nếu mở ngay)
+    if (IOS) {
+      listening = true; sync(); say.textContent = 'Chờ chút…';
+      afterDrain(() => { if (my !== sid) return; prime(() => { if (my === sid) start(my); }); });
+      return;
+    }
     const gap = performance.now() - lastStop;
     if (gap < 350) { setTimeout(() => { if (my === sid) start(my); }, 350 - gap); listening = true; sync(); say.textContent = 'Đang nghe…'; return; }
     start(my);
@@ -4697,12 +4734,18 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     rec = r; heard = ''; alts = []; gotAny = false; tSpeak = 0;
     r.lang = 'vi-VN'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 5;
     const mine = () => my === sid && rec === r;
-    r.onstart = () => { if (mine()) log('#' + my, 'bắt đầu nghe'); };
-    r.onaudiostart = () => { if (mine()) log('#' + my, 'micro mở'); };
-    r.onspeechstart = () => { if (mine()) log('#' + my, 'có tiếng nói'); };
+    const hung = () => {
+        log('#' + my, 'phiên treo: đã mở nhưng không trả chữ');
+        dead++; rec = null; release(r); listening = false; lastStop = performance.now(); sync();
+        kbFallback(IOS ? 'iPhone đang không trả chữ (lỗi của iOS, hay gặp sau vài lần nói). Chạm vòng tròn để thử lại, hoặc nói qua bàn phím:' : 'Nhận giọng nói không trả chữ. Chạm vòng tròn để thử lại, hoặc nói qua bàn phím:');
+    };
+    const alive = () => { if (mine()) { clearTimeout(wd); wd = setTimeout(() => { if (mine() && !gotAny) hung(); }, 8000); } };
+    r.onstart = () => { if (mine()) { log('#' + my, 'bắt đầu nghe'); alive(); } };
+    r.onaudiostart = () => { if (mine()) { log('#' + my, 'micro mở'); alive(); } };
+    r.onspeechstart = () => { if (mine()) { log('#' + my, 'có tiếng nói'); alive(); } };
     r.onresult = e => {
       if (!mine()) return log('#' + my, 'bỏ kết quả của phiên cũ');
-      gotAny = true;
+      gotAny = true; clearTimeout(wd); dead = 0;
       let fin = '', tmp = '';
       for (const x of e.results) (x.isFinal ? (fin += x[0].transcript) : (tmp += x[0].transcript));
       const last = e.results[e.results.length - 1];
@@ -4725,7 +4768,8 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       log('#' + my, 'lỗi:', e.error, e.message || '');
       if (e.error === 'aborted') return;
       // lỗi tạm thời: tự thử lại một lần
-      if ((e.error === 'network' || e.error === 'no-speech' || e.error === 'audio-capture') && !retried && !heard) {
+      clearTimeout(wd);
+      if (!IOS && (e.error === 'network' || e.error === 'no-speech' || e.error === 'audio-capture') && !retried && !heard) {
         retried = true; say.textContent = e.error === 'no-speech' ? 'Chưa nghe rõ, đang nghe lại…' : 'Đang thử nghe lại…';
         rec = null; lastStop = performance.now();
         setTimeout(() => { if (my === sid && root.classList.contains('show')) listen(true); }, 300);
@@ -4735,30 +4779,46 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       say.textContent = e.error === 'not-allowed' || e.error === 'service-not-allowed'
         ? 'App chưa được phép dùng micro hoặc nhận giọng nói. Vào Cài đặt iPhone › Safari › Micro (và Nhận dạng giọng nói) để cho phép, hoặc bật “Nghe bằng máy chủ AI” trong nút chìa khoá.'
         : e.error === 'no-speech' ? 'Chưa nghe thấy gì. Chạm vòng tròn để nói lại.'
+        : e.error === 'audio-capture' ? 'Micro đang bận. Chạm vòng tròn để nói lại.'
         : e.error === 'network' ? 'Nhận giọng nói của máy cần mạng ổn định. Thử lại, hoặc bật “Nghe bằng máy chủ AI”.'
         : 'Nhận giọng nói lỗi (' + e.error + '). Chạm vòng tròn để thử lại, hoặc bấm 🎤 trên bàn phím.';
     };
     r.onend = () => {
+      if (r === drainR) { log('#' + my, 'phiên cũ đã tự kết thúc'); drained(r); }
       if (!mine()) return;
+      clearTimeout(wd);
       log('#' + my, 'kết thúc phiên', heard ? 'có chữ' : 'không có chữ');
       listening = false; rec = null; lastStop = performance.now(); sync();
       if (heard && !busy) { clearTimeout(idle); commit(my); }
       else if (!gotAny && !busy && root.classList.contains('show') && !/lỗi|phép|nghe lại|thử|mạng/i.test(say.textContent)) say.textContent = 'Chưa nghe thấy gì. Chạm vòng tròn để nói lại.';
     };
-    try { r.start(); listening = true; say.textContent = 'Đang nghe…'; sync(); }
+    try {
+      r.start(); listening = true; say.textContent = 'Đang nghe…'; sync();
+      // phiên mở mà không có tín hiệu gì trong 3 giây: máy đã lặng lẽ bỏ qua, báo ngay thay vì treo ở "Đang nghe…"
+      clearTimeout(wd);
+      wd = setTimeout(() => {
+        if (!mine() || gotAny) return;
+        log('#' + my, 'phiên không mở được micro sau 3 giây');
+        dead++; rec = null; release(r); listening = false; lastStop = performance.now(); sync();
+        if (dead >= 2 || IOS) kbFallback('Nhận giọng nói của máy đang không phản hồi. Chạm vòng tròn để thử lại, hoặc nói qua bàn phím:');
+        else say.textContent = 'Micro chưa mở được. Chạm vòng tròn để nói lại.';
+      }, 3000);
+    }
     catch (e) { log('#' + my, 'start lỗi', e.name, e.message); listening = false; rec = null; sync(); say.textContent = 'Micro đang bận. Chạm vòng tròn để thử lại.'; }
   }
   function commit(my) {
     if (my !== sid) return;
     const q = heard, a = alts;
-    clearTimeout(idle); heard = '';
+    clearTimeout(idle); clearTimeout(wd); heard = '';
+    // chốt câu xong thì tắt phiên ngay để nhả micro; sự kiện đến sau của phiên này bị bỏ qua
+    if (rec) { const r = rec; rec = null; release(r); listening = false; lastStop = performance.now(); log('#' + my, IOS ? 'chốt câu, để phiên tự kết thúc' : 'tắt phiên sau khi chốt câu'); sync(); }
     if (!q) return;
     run(q, a);
   }
   function stop() { stopAll(); }
   function stopAll() {
-    clearTimeout(idle); sid++;
-    if (rec) { const r = rec; rec = null; try { r.abort(); } catch {} lastStop = performance.now(); }
+    clearTimeout(idle); clearTimeout(wd); sid++;
+    if (rec) { const r = rec; rec = null; release(r); lastStop = performance.now(); }
     if (mrec) { try { mrec.onstop = null; mrec.stop(); } catch {} mrec = null; }
     if (mstream) { mstream.getTracks().forEach(t => t.stop()); mstream = null; }
     if (actx) { try { actx.close(); } catch {} actx = null; }
