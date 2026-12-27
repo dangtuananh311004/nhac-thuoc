@@ -964,20 +964,33 @@ const Folders = (() => {
   try { list = JSON.parse(localStorage.getItem(K)) || []; } catch {}
   try { sel = localStorage.getItem('pdfr:fsel') || ''; } catch {}
   if (sel !== LOOSE && !list.some(f => f.id === sel)) sel = '';
-  const save = () => { try { localStorage.setItem(K, JSON.stringify(list)); } catch {} };
+  // bộ nhớ tạm cho tra cứu (mã → thư mục, cha → con, số file); xoá mỗi khi dữ liệu đổi
+  let memo = null;
+  const fresh = () => { memo = null; };
+  const M = () => {
+    if (memo) return memo;
+    const ids = new Map(list.map(f => [f.id, f])), ch = new Map();
+    for (const f of list) { const p = f.parent && f.parent !== f.id && ids.has(f.parent) ? f.parent : ''; if (!ch.has(p)) ch.set(p, []); ch.get(p).push(f); }
+    return memo = { ids, ch, cnt: null };
+  };
+  const save = () => { fresh(); try { localStorage.setItem(K, JSON.stringify(list)); } catch {} };
   const setSel = id => { sel = id || ''; try { localStorage.setItem('pdfr:fsel', sel); } catch {} renderLibrary(); };
-  const byId = id => list.find(f => f.id === id);
+  const byId = id => M().ids.get(id) || (memo && list.some(f => f.id === id) ? (fresh(), M().ids.get(id)) : undefined);
   // thư mục con: mỗi thư mục có thể có parent; thư mục gốc là thư mục không có cha (hoặc cha đã mất)
   const parentOf = f => f && f.parent && f.parent !== f.id ? byId(f.parent) || null : null;
-  const kids = id => list.filter(f => parentOf(f)?.id === id);
-  const tops = () => list.filter(f => !parentOf(f));
+  const kids = id => (M().ch.get(id) || []).slice();
+  const tops = () => (M().ch.get('') || []).slice();
   const chain = id => { const out = []; let f = byId(id); while (f && out.length < 20 && !out.includes(f)) { out.unshift(f); f = parentOf(f); } return out; };
   const within = (id, anc) => chain(id).some(f => f.id === anc);
   const pathOf = id => chain(id).map(f => f.name).join('/');
   const label = id => chain(id).map(f => f.name).join(' › ');
   const clean = n => String(n || '').replace(/\//g, '-').trim().slice(0, 60);
   const find = n => { const q = norm(String(n || '').trim()); if (!q) return null; return list.find(f => norm(f.name) === q) || list.find(f => norm(f.name).includes(q) || q.includes(norm(f.name))); };
-  const count = id => library.filter(r => r.folder && within(r.folder, id)).length;
+  const count = id => {
+    const m = M();
+    if (!m.cnt) { m.cnt = new Map(); for (const r of library) if (r.folder) for (const f of chain(r.folder)) m.cnt.set(f.id, (m.cnt.get(f.id) || 0) + 1); }
+    return m.cnt.get(id) || 0;
+  };
   const newId = () => 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   function child(name, pid) {
     name = clean(name);
@@ -1001,10 +1014,10 @@ const Folders = (() => {
     let pid = '', changed = false, f = null;
     for (const x of ch) {
       f = byId(x.id);
-      if (!f) { f = { id: String(x.id), name: clean(x.name) }; if (pid) f.parent = pid; list.push(f); changed = true; }
+      if (!f) { f = { id: String(x.id), name: clean(x.name) }; if (pid) f.parent = pid; list.push(f); fresh(); changed = true; }
       else {
         if (f.name !== clean(x.name)) { f.name = clean(x.name); changed = true; }
-        if ((f.parent || '') !== pid) { if (pid) f.parent = pid; else delete f.parent; changed = true; }
+        if ((f.parent || '') !== pid) { if (pid) f.parent = pid; else delete f.parent; fresh(); changed = true; }
       }
       pid = f.id;
     }
@@ -1021,12 +1034,12 @@ const Folders = (() => {
       const own = library.filter(r => r.folder === f.id);
       if (!own.length) continue;
       let g = byId(f.id + '-g');
-      if (!g) { g = { id: f.id + '-g', name: GEN, parent: f.id }; list.push(g); }
-      else if (g.parent !== f.id) g.parent = f.id;
+      if (!g) { g = { id: f.id + '-g', name: GEN, parent: f.id }; list.push(g); fresh(); }
+      else if (g.parent !== f.id) { g.parent = f.id; fresh(); }
       for (const r of own) { r.folder = g.id; touch(r); moved.push(r); }
       if (sel === f.id && !kids(f.id).length) sel = g.id;
     }
-    if (moved.length) { save(); (async () => { for (const r of moved) await persist(r).catch(() => {}); })(); }
+    if (moved.length) { save(); fresh(); (async () => { for (const r of moved) await persist(r).catch(() => {}); })(); }
     return moved.length;
   }
   async function create(name, pid = '') {
@@ -1157,11 +1170,11 @@ const Folders = (() => {
     else if (sel === LOOSE && !nl) sel = '';
     chip('', null, false, 'plus', async () => { const f = await create(); if (f) setSel(f.id); }, ' add').setAttribute('aria-label', 'Tạo thư mục mới');
   }
-  return { get list() { return list; }, get sel() { return sel; }, byId, find, count, ensure, adopt, normalize, setSel, create, rename, remove, move, menu, pick, bar, parentOf, kids, tops, chain, within, pathOf, label };
+  return { get list() { return list; }, get sel() { return sel; }, byId, find, count, fresh, ensure, adopt, normalize, setSel, create, rename, remove, move, menu, pick, bar, parentOf, kids, tops, chain, within, pathOf, label };
 })();
 
 function renderLibrary() {
-  Folders.normalize();
+  Folders.fresh(); Folders.normalize();
   const q = norm($('#q').value.trim());
   const fsel = Folders.sel, fcur = Folders.byId(fsel);
   const list = library.filter(r => inSel(r, fsel) && (!q || norm(r.name).includes(q)));
