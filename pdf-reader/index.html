@@ -539,6 +539,12 @@ body.in-reader .dbtns .ok{background:#ffd166;color:#11142e;box-shadow:none}
 html:has(body.sky),body.sky{overflow:hidden;overscroll-behavior:none}
 body.sky .hero{padding-top:max(8px,calc(env(safe-area-inset-top) * 1.4))}
 body.sky #topShade{display:none}
+
+/* thư mục con */
+.fchip.back svg{transform:none}
+body.sky .fchip.parent{box-shadow:inset 0 0 0 1.5px var(--c,#fff)}
+body.sky .fchip.parent.on{background:var(--c,#ffd166);color:#14121f}
+.fchip.haskids small::after{content:" ›";opacity:.8}
 </style>
 </head>
 <body>
@@ -959,7 +965,7 @@ function progressOf(r) {
 /* ================= Thư mục ================= */
 const LOOSE = '__loose';
 const isLoose = r => !r.folder || !Folders.byId(r.folder);
-const inSel = (r, fsel) => !fsel || (fsel === LOOSE ? isLoose(r) : r.folder === fsel);
+const inSel = (r, fsel) => !fsel || (fsel === LOOSE ? isLoose(r) : !!r.folder && Folders.within(r.folder, fsel));
 const Folders = (() => {
   const K = 'pdfr:folders';
   let list = [], sel = '';
@@ -969,34 +975,59 @@ const Folders = (() => {
   const save = () => { try { localStorage.setItem(K, JSON.stringify(list)); } catch {} };
   const setSel = id => { sel = id || ''; try { localStorage.setItem('pdfr:fsel', sel); } catch {} renderLibrary(); };
   const byId = id => list.find(f => f.id === id);
+  // thư mục con: mỗi thư mục có thể có parent; thư mục gốc là thư mục không có cha (hoặc cha đã mất)
+  const parentOf = f => f && f.parent && f.parent !== f.id ? byId(f.parent) || null : null;
+  const kids = id => list.filter(f => parentOf(f)?.id === id);
+  const tops = () => list.filter(f => !parentOf(f));
+  const chain = id => { const out = []; let f = byId(id); while (f && out.length < 20 && !out.includes(f)) { out.unshift(f); f = parentOf(f); } return out; };
+  const within = (id, anc) => chain(id).some(f => f.id === anc);
+  const pathOf = id => chain(id).map(f => f.name).join('/');
+  const label = id => chain(id).map(f => f.name).join(' › ');
+  const clean = n => String(n || '').replace(/\//g, '-').trim().slice(0, 60);
   const find = n => { const q = norm(String(n || '').trim()); if (!q) return null; return list.find(f => norm(f.name) === q) || list.find(f => norm(f.name).includes(q) || q.includes(norm(f.name))); };
-  const count = id => library.filter(r => r.folder === id).length;
-  // tạo thư mục theo tên nếu chưa có (dùng khi đồng bộ từ Drive)
-  function ensure(name) {
-    name = String(name).trim().slice(0, 60);
-    let f = list.find(x => norm(x.name) === norm(name));
-    if (!f) { f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name }; list.push(f); save(); }
+  const count = id => library.filter(r => r.folder && within(r.folder, id)).length;
+  const newId = () => 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  function child(name, pid) {
+    name = clean(name);
+    let f = list.find(x => (parentOf(x)?.id || '') === (pid || '') && norm(x.name) === norm(name));
+    if (!f) { f = { id: newId(), name }; if (pid) f.parent = pid; list.push(f); save(); }
     return f;
   }
-  async function create(name) {
+  // tạo thư mục theo đường dẫn "Cha/Con" nếu chưa có (dùng khi đồng bộ từ Drive)
+  function ensure(path) {
+    path = String(path).trim();
+    const whole = tops().find(x => norm(x.name) === norm(path));
+    if (whole) return whole;
+    let f = null;
+    for (const part of path.split('/').map(x => x.trim()).filter(Boolean)) f = child(part, f && f.id);
+    return f || child(path, '');
+  }
+  async function create(name, pid = '') {
     if (name == null) {
-      const r = await askText({ title: 'Thư mục mới', placeholder: 'Ví dụ: Tiếng Anh, Toán, Công việc', ok: 'Tạo', icon: 'folderplus' });
-      if (!r || !r.value || !r.value.trim()) return null;
+      const p = byId(pid);
+      const r = await askText({ title: p ? 'Thư mục con trong “' + p.name + '”' : 'Thư mục mới', placeholder: p ? 'Ví dụ: Lô 22, Điện, Bản vẽ' : 'Ví dụ: Tiếng Anh, Toán, Công việc', ok: 'Tạo', icon: 'folderplus' });
+      if (!r || !r.value || !clean(r.value)) return null;
       name = r.value;
     }
-    const f = ensure(name); renderLibrary(); return f;
+    const f = child(name, pid); renderLibrary(); return f;
   }
-  const resync = async fid => { for (const r of library) if (r.folder === fid) { touch(r); await persist(r).catch(() => {}); } };
+  const resync = async fid => { for (const r of library) if (r.folder && within(r.folder, fid)) { touch(r); await persist(r).catch(() => {}); } };
   async function rename(f, name) {
-    if (name == null) { const r = await askText({ title: 'Đổi tên thư mục', value: f.name, ok: 'Lưu', icon: 'folder' }); if (!r || !r.value || !r.value.trim()) return; name = r.value; }
-    f.name = String(name).trim().slice(0, 60); save(); renderLibrary(); resync(f.id);
+    if (name == null) { const r = await askText({ title: 'Đổi tên thư mục', value: f.name, ok: 'Lưu', icon: 'folder' }); if (!r || !r.value || !clean(r.value)) return; name = r.value; }
+    f.name = clean(name); save(); renderLibrary(); resync(f.id);
   }
   async function remove(f) {
-    if (!(await confirmBox(`Xoá thư mục "${f.name}"?`, 'Các file trong thư mục vẫn còn trong thư viện, chỉ không còn thuộc thư mục này nữa.', 'Xoá'))) return;
+    const up = parentOf(f), ks = kids(f.id);
+    const note = (up ? `File bên trong được chuyển lên “${up.name}”` : 'Các file trong thư mục vẫn còn trong thư viện') + (ks.length ? ', các thư mục con được giữ lại.' : '.');
+    if (!(await confirmBox(`Xoá thư mục "${f.name}"?`, note, 'Xoá'))) return;
+    for (const k of ks) { if (up) k.parent = up.id; else delete k.parent; }
     list = list.filter(x => x !== f);
-    for (const r of library) if (r.folder === f.id) { delete r.folder; touch(r); await persist(r).catch(() => {}); }
-    if (sel === f.id) sel = '';
-    save(); renderLibrary();
+    save();
+    for (const r of library) if (r.folder === f.id) { if (up) r.folder = up.id; else delete r.folder; touch(r); await persist(r).catch(() => {}); }
+    for (const k of ks) resync(k.id);
+    if (sel === f.id) sel = up ? up.id : '';
+    try { localStorage.setItem('pdfr:fsel', sel); } catch {}
+    renderLibrary();
   }
   async function move(r, fid, quiet) {
     if (fid) r.folder = fid; else delete r.folder;
@@ -1005,15 +1036,19 @@ const Folders = (() => {
     const f = byId(fid); if (!quiet) toast(f ? `Đã chuyển vào “${f.name}”` : 'Đã bỏ khỏi thư mục', 1600);
   }
   function menu(f) {
+    const ks = kids(f.id), up = parentOf(f);
     actionSheet(f.name, [
+      { label: 'Thư mục con mới', sub: ks.length ? ks.length + ' thư mục con' : 'Chia nhỏ thư mục này', icon: 'folderplus', chev: true, fn: async () => { const k = await create(null, f.id); if (k) setSel(k.id); } },
       { label: 'Chọn nhiều file', icon: 'check', chev: true, fn: () => Sky.selectIn(f.id) },
       { label: 'Đổi tên', icon: 'pen', chev: true, fn: () => rename(f) },
       { label: 'Xoá thư mục', sub: 'File bên trong vẫn được giữ lại', icon: 'trash', danger: true, fn: () => remove(f) },
-    ], { sub: count(f.id) + ' tài liệu' });
+    ], { sub: (up ? label(up.id) + ' › ' : '') + count(f.id) + ' tài liệu' });
   }
+  // danh sách thư mục theo cây: cha trước, con ngay sau
+  function tree() { const out = []; const walk = (f, d) => { if (out.some(x => x.f === f) || d > 8) return; out.push({ f, d }); kids(f.id).forEach(k => walk(k, d + 1)); }; tops().forEach(f => walk(f, 0)); return out; }
   function pick(r) {
     actionSheet('Chuyển vào thư mục', [
-      ...list.map(f => ({ label: (r.folder === f.id ? '✓ ' : '') + f.name, sub: count(f.id) + ' tài liệu', icon: 'folder', fn: () => move(r, f.id) })),
+      ...tree().map(({ f, d }) => ({ label: (r.folder === f.id ? '✓ ' : '') + (d ? '\u2003'.repeat(d - 1) + '└ ' : '') + f.name, sub: count(f.id) + ' tài liệu', icon: 'folder', fn: () => move(r, f.id) })),
       { label: 'Thư mục mới…', icon: 'folderplus', fn: async () => { const f = await create(); if (f) move(r, f.id); } },
       ...(r.folder ? [{ label: 'Bỏ khỏi thư mục', icon: 'reset', danger: true, fn: () => move(r, '') }] : []),
     ], { thumb: r.thumb, sub: r.name });
@@ -1055,7 +1090,11 @@ const Folders = (() => {
       if (!drag) return;
       const { i, to, chips, bar } = drag; drag = null; dragEnd = Date.now();
       chips.forEach(c => c.style.transform = ''); b.classList.remove('dragging'); bar.classList.remove('sorting');
-      if (to !== i) { const [m] = list.splice(i, 1); list.splice(to, 0, m); save(); bar_(); }
+      if (to !== i) {
+        const ids = chips.map(c => c.dataset.fid), [m] = ids.splice(i, 1); ids.splice(to, 0, m);
+        const pos = ids.map(id => list.findIndex(f => f.id === id)).sort((a, b) => a - b), objs = ids.map(byId);
+        pos.forEach((p, k) => { list[p] = objs[k]; }); save(); bar_();
+      }
     };
     b.addEventListener('touchend', end); b.addEventListener('touchcancel', end);
     b.addEventListener('contextmenu', e => e.preventDefault());
@@ -1070,18 +1109,27 @@ const Folders = (() => {
       b.querySelector('span').textContent = label; if (n != null) b.querySelector('small').textContent = n;
       b.onclick = fn; el.appendChild(b); return b;
     };
-    for (const f of list) {
-      const b = chip(f.name, count(f.id), sel === f.id, 'folder', () => { if (Date.now() - dragEnd < 400) return; setSel(sel === f.id ? '' : f.id); });
-      b.dataset.fid = f.id; b.style.setProperty('--c', Sky.color(f.id)); dragChip(b);
-      const d = b.querySelector('.dots');
-      if (d) d.addEventListener('click', e => { e.stopPropagation(); menu(f); });
+    // ngữ cảnh: thư mục đang xem nếu nó có con, không thì cha của nó; ở gốc thì là các thư mục gốc
+    const cur = byId(sel), ctx = cur ? (kids(cur.id).length ? cur : parentOf(cur)) : null;
+    const dots = (b, f) => { const d = b.querySelector('.dots'); if (d) d.addEventListener('click', e => { e.stopPropagation(); menu(f); }); };
+    if (ctx) {
+      const up = parentOf(ctx);
+      chip('', null, false, 'back', () => setSel(up ? up.id : ''), ' add back').setAttribute('aria-label', 'Lên một cấp');
+      const b = chip(ctx.name, count(ctx.id), sel === ctx.id, 'folder', () => setSel(sel === ctx.id ? (up ? up.id : '') : ctx.id), ' parent');
+      b.style.setProperty('--c', Sky.color(ctx.id)); dots(b, ctx);
     }
+    for (const f of ctx ? kids(ctx.id) : tops()) {
+      const b = chip(f.name, count(f.id), sel === f.id, 'folder', () => { if (Date.now() - dragEnd < 400) return; setSel(sel === f.id ? (ctx ? ctx.id : '') : f.id); });
+      b.dataset.fid = f.id; b.style.setProperty('--c', Sky.color(f.id)); dragChip(b); dots(b, f);
+      if (kids(f.id).length) b.classList.add('haskids');
+    }
+    if (ctx) { chip('', null, false, 'plus', async () => { const f = await create(null, ctx.id); if (f) setSel(f.id); }, ' add').setAttribute('aria-label', 'Tạo thư mục con'); return; }
     const nl = library.filter(isLoose).length;
     if (nl && list.length) { const b = chip('Chưa xếp', nl, sel === LOOSE, 'folder', () => setSel(sel === LOOSE ? '' : LOOSE), ' loose'); b.querySelector('.dots')?.remove(); b.style.setProperty('--c', '#b8c0d8'); }
     else if (sel === LOOSE && !nl) sel = '';
     chip('', null, false, 'plus', async () => { const f = await create(); if (f) setSel(f.id); }, ' add').setAttribute('aria-label', 'Tạo thư mục mới');
   }
-  return { get list() { return list; }, get sel() { return sel; }, byId, find, count, ensure, setSel, create, rename, remove, move, menu, pick, bar };
+  return { get list() { return list; }, get sel() { return sel; }, byId, find, count, ensure, setSel, create, rename, remove, move, menu, pick, bar, parentOf, kids, tops, chain, within, pathOf, label };
 })();
 
 function renderLibrary() {
@@ -1089,7 +1137,7 @@ function renderLibrary() {
   const fsel = Folders.sel, fcur = Folders.byId(fsel);
   const list = library.filter(r => inSel(r, fsel) && (!q || norm(r.name).includes(q)));
   Folders.bar();
-  $('#secTitle').textContent = fcur ? fcur.name : fsel === LOOSE ? 'Chưa xếp thư mục' : 'Tất cả tài liệu';
+  $('#secTitle').textContent = fcur ? Folders.label(fcur.id) : fsel === LOOSE ? 'Chưa xếp thư mục' : 'Tất cả tài liệu';
   const grid = $('#grid');
   grid.innerHTML = '';
   $('#empty').classList.toggle('hidden', library.length > 0);
@@ -1158,41 +1206,95 @@ const Sky = (() => {
   let anim = null, raf = 0;
   const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
   const hexA = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; };
-  const color = id => { const i = Folders.list.findIndex(f => f.id === id); return i < 0 ? LOOSE : COLORS[i % COLORS.length]; };
+  let colorMap = new Map();
+  function colorOf(id) {
+    const ch = Folders.chain(id); if (!ch.length) return LOOSE;
+    let i = Folders.tops().indexOf(ch[0]); if (i < 0) i = 0;
+    let col = COLORS[i % COLORS.length];
+    for (let d = 1; d < ch.length; d++) { const sib = Folders.kids(ch[d - 1].id); col = COLORS[(i + 1 + d * 3 + sib.indexOf(ch[d])) % COLORS.length]; }
+    return col;
+  }
+  const color = id => colorMap.get(id) || colorOf(id);
   const active = () => on && library.length > 0;
   const sx = x => (x - cam.x) * cam.s + W / 2, sy = y => (y - cam.y) * cam.s + vc;
   const wx = X => (X - W / 2) / cam.s + cam.x, wy = Y => (Y - vc) / cam.s + cam.y;
 
-  // dựng các chòm sao; vị trí chỉ phụ thuộc dữ liệu nên giữ ổn định giữa các lần mở
-  function build() {
-    const known = new Set(Folders.list.map(f => f.id));
-    const groups = Folders.list.map((f, i) => ({ id: f.id, f, name: f.name, color: COLORS[i % COLORS.length], files: library.filter(r => r.folder === f.id) }));
-    const loose = library.filter(r => !r.folder || !known.has(r.folder));
-    if (loose.length) groups.push({ id: '', f: null, name: 'Chưa xếp thư mục', color: LOOSE, files: loose });
-    clusters = []; stars = [];
-    for (const g of groups) {
-      const n = g.files.length, R = 64 + 26 * Math.sqrt(Math.max(n, 1));
+  // dựng các chòm sao; vị trí chỉ phụ thuộc dữ liệu nên giữ ổn định giữa các lần mở.
+  // Thư mục có thư mục con thành một vùng trời lớn: file của chính nó là chòm ở giữa,
+  // mỗi thư mục con là một dải ngân hà xoay quanh.
+  function constel(c, files) {
+    const n = files.length, R = c.R, seed = hash(c.id || 'loose') * 6.283;
+    files.forEach((r, k) => {
+      const rr = R * 0.8 * Math.sqrt((k + 0.5) / n) + (hash(r.id) - 0.5) * 12;
+      const a = k * 2.39996 + seed + (hash(r.id + 'a') - 0.5) * 0.6;
+      const p = progressOf(r);
+      const st = { r, c, k, x: c.x + Math.cos(a) * rr, y: c.y + Math.sin(a) * rr, pct: p.pct || 0, bright: 0.55 + 0.45 * (1 - k / Math.max(n, 2)), link: -1 };
+      c.stars.push(st); stars.push(st);
+    });
+    c.stars.forEach((st, k) => { let bd = 1e18; for (let j = 0; j < k; j++) { const o = c.stars[j], d = (o.x - st.x) ** 2 + (o.y - st.y) ** 2; if (d < bd) { bd = d; st.link = j; } } });
+  }
+  const leafR = n => 64 + 26 * Math.sqrt(Math.max(n, 1));
+  // đặt các vòng tròn quanh tâm (0,0) theo đường xoắn, không đè nhau; trả về toạ độ tương đối
+  function pack(items, gap, start) {
+    const placed = [];
+    for (const it of items) {
       let x = 0, y = 0;
-      if (clusters.length) for (let t = 1; t < 6000; t++) {
+      if (placed.length || start) for (let t = 1; t < 8000; t++) {
         const a = t * 0.37, d = 20 + t * 5;
         x = Math.cos(a) * d; y = Math.sin(a) * d * 1.3;
-        if (clusters.every(p => Math.hypot(p.x - x, p.y - y) > p.R + R + 80)) break;
+        if ((!start || Math.hypot(x, y) > start + it.R + gap) && placed.every(p => Math.hypot(p.x - x, p.y - y) > p.R + it.R + gap)) break;
       }
-      const c = { ...g, x, y, R, stars: [] };
-      clusters.push(c);
-      const seed = hash(g.id || 'loose') * 6.283;
-      g.files.forEach((r, k) => {
-        const rr = R * 0.8 * Math.sqrt((k + 0.5) / n) + (hash(r.id) - 0.5) * 12;
-        const a = k * 2.39996 + seed + (hash(r.id + 'a') - 0.5) * 0.6;
-        const p = progressOf(r);
-        const s = { r, c, k, x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr, pct: p.pct || 0, bright: 0.55 + 0.45 * (1 - k / Math.max(n, 2)), link: -1 };
-        c.stars.push(s); stars.push(s);
-      });
-      // nối mỗi sao với sao gần nhất đã có, thành hình chòm sao
-      c.stars.forEach((s, k) => { let bd = 1e18; for (let j = 0; j < k; j++) { const o = c.stars[j], d = (o.x - s.x) ** 2 + (o.y - s.y) ** 2; if (d < bd) { bd = d; s.link = j; } } });
+      placed.push({ ...it, x, y });
+    }
+    return placed;
+  }
+  // kích thước một nút (đệ quy), chưa đặt toạ độ
+  function sizeOf(f, depth) {
+    const own = library.filter(r => r.folder === f.id), ks = depth < 6 ? Folders.kids(f.id) : [];
+    if (!ks.length) return { f, own, ks: [], R: leafR(own.length), lay: null };
+    const sub = ks.map(k => sizeOf(k, depth + 1));
+    const coreR = own.length ? leafR(own.length) * 0.9 : 0;
+    const lay = pack(sub, 70, coreR ? coreR + 10 : 0);
+    let R = coreR;
+    for (const p of lay) R = Math.max(R, Math.hypot(p.x, p.y) + p.R);
+    return { f, own, ks: sub, R: R + 40, coreR, lay };
+  }
+  function placeNode(node, x, y, depth, parent) {
+    const f = node.f, c = { id: f.id, f, name: f.name, color: colorMap.get(f.id), x, y, R: node.R, stars: [], depth, parent, kids: [], galaxy: depth > 0, ang: hash(f.id + 'g') * Math.PI, tilt: 0.42 + hash(f.id + 't') * 0.25 };
+    clusters.push(c);
+    if (!node.lay) { constel(c, node.own); return c; }
+    c.big = true;
+    if (node.own.length) {
+      const core = { id: f.id, f, name: f.name, color: c.color, x, y, R: node.coreR, stars: [], depth: depth + 1, parent: c, kids: [], core: true };
+      clusters.push(core); c.coreC = core; constel(core, node.own);
+    }
+    for (const p of node.lay) c.kids.push(placeNode(p, x + p.x, y + p.y, depth + 1, c));
+    return c;
+  }
+  function build() {
+    colorMap = new Map(Folders.list.map(f => [f.id, colorOf(f.id)]));
+    const known = new Set(Folders.list.map(f => f.id));
+    const tops = Folders.tops().map(f => sizeOf(f, 0));
+    const loose = library.filter(r => !r.folder || !known.has(r.folder));
+    if (loose.length) tops.push({ f: null, own: loose, ks: [], R: leafR(loose.length), lay: null });
+    clusters = []; stars = [];
+    for (const p of pack(tops, 80, 0)) {
+      if (p.f) placeNode(p, p.x, p.y, 0, null);
+      else { const c = { id: '', f: null, name: 'Chưa xếp thư mục', color: LOOSE, x: p.x, y: p.y, R: p.R, stars: [], depth: 0, parent: null, kids: [] }; clusters.push(c); constel(c, p.own); }
     }
     contRec = library.find(r => progressOf(r).page) || null;
     built = true;
+  }
+  // dải bụi xoắn của một ngân hà, vẽ sẵn một lần theo màu
+  const galaxyDots = new Map();
+  function dustOf(c) {
+    let d = galaxyDots.get(c.id + c.color); if (d) return d;
+    d = []; const arms = 2, N = 300;
+    for (let i = 0; i < N; i++) {
+      const arm = i % arms, t = (i / N), r = 0.12 + t * 0.95, a = arm * Math.PI + t * 4.2 + (hash(c.id + i) - 0.5) * 0.5;
+      d.push({ r: r + (hash(c.id + 'r' + i) - 0.5) * 0.16, a: a + (hash(c.id + 'q' + i) - 0.5) * 0.35, s: 0.35 + hash(c.id + 's' + i) ** 2 * 1.3, o: 0.18 + (1 - t) * 0.42 * hash(c.id + 'o' + i) + 0.1 });
+    }
+    galaxyDots.set(c.id + c.color, d); return d;
   }
 
   function makeBg() {
@@ -1259,12 +1361,33 @@ const Sky = (() => {
     ctx.clearRect(0, 0, W, H);
     if (bg) ctx.drawImage(bg, 0, 0, W, H);
     const vis = clusters.filter(c => { const X = sx(c.x), Y = sy(c.y), R = c.R * cam.s + 140; return X + R > 0 && X - R < W && Y + R > 0 && Y - R < H; });
+    // vùng trời lớn của thư mục có thư mục con: quầng rất nhạt
+    for (const c of vis) if (c.big) {
+      const X = sx(c.x), Y = sy(c.y), R = c.R * cam.s;
+      const g = ctx.createRadialGradient(X, Y, 0, X, Y, R);
+      g.addColorStop(0, hexA(c.color, 0.07)); g.addColorStop(0.7, hexA(c.color, 0.03)); g.addColorStop(1, hexA(c.color, 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.fill();
+    }
+    // dải ngân hà của mỗi thư mục con: đĩa elip nghiêng + hai nhánh bụi xoắn
+    for (const c of vis) if (c.galaxy && !c.core) {
+      const X = sx(c.x), Y = sy(c.y), R = c.R * cam.s * 1.05;
+      if (R < 3) continue;
+      ctx.save(); ctx.translate(X, Y); ctx.rotate(c.ang); ctx.scale(1, c.tilt);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+      g.addColorStop(0, hexA(c.color, 0.28)); g.addColorStop(0.18, hexA(c.color, 0.13)); g.addColorStop(0.6, hexA(c.color, 0.05)); g.addColorStop(1, hexA(c.color, 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill();
+      if (R > 24) { ctx.fillStyle = hexA(c.color, 0.9);
+        for (const d of dustOf(c)) { ctx.globalAlpha = d.o * (query ? 0.4 : 1); const rr = d.r * R; ctx.beginPath(); ctx.arc(Math.cos(d.a) * rr, Math.sin(d.a) * rr, d.s * Math.min(1.6, Math.max(0.6, R / 160)), 0, 7); ctx.fill(); }
+        ctx.globalAlpha = 1; }
+      ctx.restore();
+    }
     // tinh vân và đường nối
     for (const c of vis) {
+      if (c.big) continue;
       const X = sx(c.x), Y = sy(c.y), R = c.R * cam.s * 1.15;
-      const g = ctx.createRadialGradient(X, Y, 0, X, Y, R);
-      g.addColorStop(0, hexA(c.color, 0.13)); g.addColorStop(1, hexA(c.color, 0));
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.fill();
+      if (!c.galaxy || c.core) { const g = ctx.createRadialGradient(X, Y, 0, X, Y, R);
+        g.addColorStop(0, hexA(c.color, 0.13)); g.addColorStop(1, hexA(c.color, 0));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.fill(); }
       ctx.strokeStyle = hexA(c.color, query ? 0.14 : 0.42); ctx.lineWidth = 1; ctx.beginPath();
       for (const s of c.stars) if (s.link >= 0) { const o = c.stars[s.link]; ctx.moveTo(sx(s.x), sy(s.y)); ctx.lineTo(sx(o.x), sy(o.y)); }
       ctx.stroke();
@@ -1288,18 +1411,23 @@ const Sky = (() => {
     const free = (x, y, w, h) => { if (x < 4 || x + w > W - 4 || y < vt - 4 || y + h > vb + 4) return false; if (boxes.some(b => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y)) return false; boxes.push({ x, y, w, h }); return true; };
     ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     const text = (t, x, y, fill) => { ctx.strokeStyle = 'rgba(5,6,18,.85)'; ctx.lineWidth = 3.5; ctx.strokeText(t, x, y); ctx.fillStyle = fill; ctx.fillText(t, x, y); };
-    for (const c of [...vis].sort((a, b) => b.stars.length - a.stars.length)) {
+    // tên: thư mục gốc khi nhìn tổng; vào trong một vùng lớn thì hiện tên các ngân hà con
+    const openIds = new Set(Folders.sel === LOOSE ? [] : Folders.chain(Folders.sel).map(f => f.id));
+    const big = c => c.R * cam.s > Math.min(W, vb - vt) * 0.95;
+    const showName = c => !c.core && !openIds.has(c.id) && (!c.parent || openIds.has(c.parent.id) || big(c.parent));
+    const total = c => c.f ? Folders.count(c.id) : c.stars.length;
+    for (const c of vis.filter(showName).sort((a, b) => b.depth - a.depth || total(b) - total(a))) {
       ctx.font = '800 12px -apple-system,system-ui,sans-serif';
-      const t = c.name.toUpperCase().slice(0, 28), n = ' · ' + c.stars.length;
+      const t = c.name.toUpperCase().slice(0, 28), n = ' · ' + total(c);
       const w = ctx.measureText(t).width, w2 = (ctx.font = '600 11px -apple-system,system-ui,sans-serif', ctx.measureText(n).width);
-      const X = sx(c.x) - (w + w2) / 2, Y = sy(c.y) - c.R * cam.s - 12;
+      const X = sx(c.x) - (w + w2) / 2, Y = sy(c.y) - c.R * cam.s * (c.galaxy ? Math.max(c.tilt, 0.6) : 1) - 12;
       if (!free(X - 2, Y - 9, w + w2 + 4, 18)) continue;
       ctx.font = '800 12px -apple-system,system-ui,sans-serif'; ctx.textAlign = 'left'; text(t, X, Y, c.color);
       ctx.font = '600 11px -apple-system,system-ui,sans-serif'; text(n, X + w, Y, 'rgba(220,225,255,.6)');
     }
     ctx.font = '600 11.5px -apple-system,system-ui,sans-serif';
     for (const c of vis) {
-      if (!zoomed(c) && !query) continue;
+      if (!c.stars.length || (!zoomed(c) && !query)) continue;
       for (const s of c.stars) {
         if (!hit(s)) continue;
         const X = sx(s.x), Y = sy(s.y);
@@ -1320,11 +1448,17 @@ const Sky = (() => {
     for (const s of stars) { const dx = sx(s.x) - X, dy = sy(s.y) - Y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = s; } }
     return best;
   }
-  function clusterAt(X, Y) {
-    const x = wx(X), y = wy(Y); let best = null, bd = 1e18;
-    for (const c of clusters) { const d = Math.hypot(c.x - x, c.y - y); if (d < c.R + 34 / cam.s && d < bd) { bd = d; best = c; } }
-    return best;
+  // nút sâu nhất chứa điểm chạm (bỏ qua chòm lõi), rồi lấy cấp kế tiếp sau thư mục đang mở
+  function clusterAt(X, Y, deepest) {
+    const x = wx(X), y = wy(Y), inC = c => Math.hypot(c.x - x, c.y - y) < c.R + 34 / cam.s;
+    let lvl = clusters.filter(c => !c.parent), path = [];
+    for (;;) { const hitC = lvl.filter(inC).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (!hitC) break; path.push(hitC); lvl = hitC.kids || []; }
+    if (!path.length) return null;
+    if (deepest) return path[path.length - 1];
+    const open = Folders.sel === LOOSE ? [''] : Folders.chain(Folders.sel).map(f => f.id);
+    return path.find(c => !open.includes(c.id)) || null;
   }
+  const leafOf = s => s.c.core ? s.c.parent : s.c;
   function place(X, Y) { Object.assign(tgtEl.style, { left: X - 28 + 'px', top: Y - 20 + 'px' }); return tgtEl; }
   function openStar(s) { openReader(s.r, place(sx(s.x), sy(s.y))); }
   function pickCluster(c) {
@@ -1337,9 +1471,10 @@ const Sky = (() => {
     const now = Date.now(), dbl = now - lastTap < 320; lastTap = now;
     const s = starAt(X, Y);
     if (s && (zoomed(s.c) || (query && hit(s)))) return openStar(s);
-    const c = (s && s.c) || clusterAt(X, Y);
+    const c = clusterAt(X, Y);
     if (c) return pickCluster(c);
-    if (dbl) { if (Folders.sel) Folders.setSel(''); fitAll(); }
+    if (s && !zoomed(s.c)) { const open = Folders.chain(Folders.sel).map(f => f.id); if (open.includes(leafOf(s).id)) return focusCluster(s.c); }
+    if (dbl) { const up = Folders.parentOf(Folders.byId(Folders.sel)); Folders.setSel(up ? up.id : ''); if (!up) fitAll(); }
   }
   function longAt(X, Y) {
     // nuốt cú chạm lúc nhấc tay, để không bấm nhầm vào menu vừa hiện dưới ngón tay
@@ -1348,7 +1483,7 @@ const Sky = (() => {
     setTimeout(() => document.removeEventListener('click', kill, true), 800);
     const s = starAt(X, Y, 22);
     if (s) return fileMenu(s.r);
-    const c = clusterAt(X, Y);
+    const c = clusterAt(X, Y, true);
     if (c && c.f) Folders.menu(c.f);
     else if (c) actionSheet('Chưa xếp thư mục', [{ label: 'Chọn nhiều file', icon: 'check', chev: true, fn: () => selectIn(LOOSE) }], { sub: c.stars.length + ' tài liệu' });
   }
@@ -1434,7 +1569,7 @@ function fileMenu(r) {
     { label: 'Chia sẻ', icon: 'share', quick: true, fn: () => exportFile(r) },
     { label: 'Bản sao', icon: 'copy', quick: true, fn: () => duplicateFile(r) },
     { label: 'Đổi tên', icon: 'pen', chev: true, fn: () => renameFile(r) },
-    { label: 'Chuyển vào thư mục', sub: Folders.byId(r.folder) ? 'Đang ở: ' + Folders.byId(r.folder).name : 'Chưa thuộc thư mục nào', icon: 'folder', chev: true, fn: () => Folders.pick(r) },
+    { label: 'Chuyển vào thư mục', sub: Folders.byId(r.folder) ? 'Đang ở: ' + Folders.label(r.folder) : 'Chưa thuộc thư mục nào', icon: 'folder', chev: true, fn: () => Folders.pick(r) },
     { label: 'Lưu vào Tệp hoặc gửi đi', sub: 'Xuất file PDF kèm các chỉnh sửa', icon: 'save', chev: true, fn: () => exportFile(r) },
     { label: 'Xoá khỏi thư viện', icon: 'trash', danger: true, fn: () => deleteFile(r) },
   ], { thumb: r.thumb, sub: [p.total ? p.total + ' trang' : '', p.page ? 'đang ở trang ' + p.page : '', hasEdits(r) ? 'đã chỉnh sửa' : ''].filter(Boolean).join(' · ') });
@@ -2725,7 +2860,7 @@ const Sync = (() => {
   function body(rec) {
     const m = getMeta(rec.id);
     return { id: rec.id, name: rec.name, size: rec.size || 0, added: rec.added || 0, opened: rec.opened || 0, pages: rec.pages || 0,
-      edits: rec.edits || newEdits(), page: m.page || 0, zoom: m.zoom || 1, t: rec.t || Date.now(), pdf: rec.gPdf || null, folder: (Folders.byId(rec.folder) || {}).name || '' };
+      edits: rec.edits || newEdits(), page: m.page || 0, zoom: m.zoom || 1, t: rec.t || Date.now(), pdf: rec.gPdf || null, folder: Folders.byId(rec.folder) ? Folders.pathOf(rec.folder) : '' };
   }
   const queue = (id, fn) => { const p = (chains.get(id) || Promise.resolve()).then(fn, fn); chains.set(id, p.catch(() => {})); return p; };
   const cleanName = n => n.replace(/[\\/]/g, '_');
