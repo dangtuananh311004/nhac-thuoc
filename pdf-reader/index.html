@@ -545,6 +545,8 @@ body.sky #topShade{display:none}
 body.sky .fchip.parent{box-shadow:inset 0 0 0 1.5px var(--c,#fff)}
 body.sky .fchip.parent.on{background:var(--c,#ffd166);color:#14121f}
 .fchip.haskids small::after{content:" ›";opacity:.8}
+
+body.sky #home{overflow:hidden!important}
 </style>
 </head>
 <body>
@@ -1133,6 +1135,7 @@ const Folders = (() => {
       const up = parentOf(ctx);
       chip('', null, false, 'back', () => setSel(up ? up.id : ''), ' add back').setAttribute('aria-label', 'Lên một cấp');
       const b = chip(ctx.name, count(ctx.id), sel === ctx.id, 'folder', () => setSel(sel === ctx.id ? (up ? up.id : '') : ctx.id), ' parent');
+      if (!b.querySelector('.dots')) b.insertAdjacentHTML('beforeend', '<svg class="i dots"><use href="#i-more"/></svg>');
       b.style.setProperty('--c', Sky.color(ctx.id)); dots(b, ctx);
     }
     for (const f of ctx ? kids(ctx.id) : tops()) {
@@ -1455,7 +1458,30 @@ const Sky = (() => {
         else if (free(X - o - w, Y - 8, w, 16)) text(t, X - o - w, Y, 'rgba(236,240,255,.92)');
       }
     }
+    // thư mục đang mở mà trống: ghi chú ngay giữa ngân hà
+    { const oc = Folders.sel && Folders.sel !== LOOSE ? clusters.find(c => c.id === Folders.sel && !c.core) : null;
+      if (oc && !oc.stars.length && !oc.big && !query) {
+        ctx.textAlign = 'center'; ctx.font = '800 14px -apple-system,system-ui,sans-serif'; text(oc.name.toUpperCase(), sx(oc.x), sy(oc.y) - 14, oc.color);
+        ctx.font = '600 12px -apple-system,system-ui,sans-serif'; text('Chưa có file. Bấm + để thêm PDF vào đây,', sx(oc.x), sy(oc.y) + 8, 'rgba(236,240,255,.8)');
+        text('hoặc giữ một ngôi sao rồi kéo thả vào ngân hà này.', sx(oc.x), sy(oc.y) + 26, 'rgba(236,240,255,.8)'); ctx.textAlign = 'left'; } }
     if (query && !stars.some(hit)) { ctx.font = '600 15px -apple-system,system-ui,sans-serif'; ctx.textAlign = 'center'; text('Không tìm thấy ngôi sao nào', W / 2, vc, 'rgba(236,240,255,.8)'); ctx.textAlign = 'left'; }
+    if (drag) {
+      const s = drag.s, X = sx(s.x), Y = sy(s.y);
+      ctx.strokeStyle = 'rgba(255,209,102,.9)'; ctx.lineWidth = 1.6; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(X, Y, 10, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      const tgt = drag.moved && drag.to !== undefined ? clusters.find(c => !c.core && c.id === drag.to && (drag.to || !c.f)) : null;
+      if (tgt) { const tx = sx(tgt.x), ty = sy(tgt.y), R = Math.max(26, tgt.R * cam.s);
+        ctx.strokeStyle = hexA(tgt.color, 0.85); ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(tx, ty, R, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = hexA(tgt.color, 0.07); ctx.fill(); }
+      if (drag.moved) {
+        const g = ctx.createRadialGradient(drag.x, drag.y, 0, drag.x, drag.y, 26); g.addColorStop(0, 'rgba(255,230,160,.9)'); g.addColorStop(1, 'rgba(255,209,102,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(drag.x, drag.y, 26, 0, 7); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(drag.x, drag.y, 4.5, 0, 7); ctx.fill();
+        ctx.font = '700 12.5px -apple-system,system-ui,sans-serif'; ctx.textAlign = 'center';
+        let t = s.r.name.replace(/\.pdf$/i, ''); if (t.length > 24) t = t.slice(0, 23) + '…';
+        const same = drag.to === (s.r.folder && Folders.byId(s.r.folder) ? s.r.folder : '');
+        const sub = drag.to === undefined || same ? 'Thả vào một dải ngân hà' : '→ ' + (drag.to ? Folders.label(drag.to) : 'Chưa xếp thư mục');
+        text(t, drag.x, drag.y - 40, '#fff'); ctx.font = '600 11.5px -apple-system,system-ui,sans-serif'; text(sub.length > 40 ? '…' + sub.slice(-39) : sub, drag.x, drag.y - 24, tgt && !same ? tgt.color : 'rgba(220,225,255,.75)'); ctx.textAlign = 'left';
+      }
+    }
     if (more) raf = requestAnimationFrame(draw);
   }
   const redraw = () => { if (!raf && active()) raf = requestAnimationFrame(draw); };
@@ -1493,6 +1519,13 @@ const Sky = (() => {
     if (s && !zoomed(s.c)) { const open = Folders.chain(Folders.sel).map(f => f.id); if (open.includes(leafOf(s).id)) return focusCluster(s.c); }
     if (dbl) { const up = Folders.parentOf(Folders.byId(Folders.sel)); Folders.setSel(up ? up.id : ''); if (!up) fitAll(); }
   }
+  let drag = null;
+  // thư mục nhận file khi thả ở điểm này: ngân hà sâu nhất dưới ngón tay; ngoài mọi vùng thì không làm gì
+  function dropTarget(X, Y) {
+    const c = clusterAt(X, Y, true); if (!c) return undefined;
+    const n = c.core ? c.parent : c;
+    return n.f ? n.id : '';
+  }
   function longAt(X, Y) {
     // nuốt cú chạm lúc nhấc tay, để không bấm nhầm vào menu vừa hiện dưới ngón tay
     const kill = e => { e.stopPropagation(); e.preventDefault(); };
@@ -1513,7 +1546,16 @@ const Sky = (() => {
     clearTimeout(lp);
     if (pts.size === 1) {
       gest = { mode: 'pan', x0: e.clientX, y0: e.clientY, cx: cam.x, cy: cam.y, moved: false, t0: Date.now() };
-      lp = setTimeout(() => { if (gest && gest.mode === 'pan' && !gest.moved && pts.size === 1) { gest.long = true; navigator.vibrate?.(10); longAt(gest.x0, gest.y0); } }, 520);
+      // chuột: bấm giữ lên ngôi sao rồi kéo luôn, không cần chờ
+      if (e.pointerType === 'mouse') { const st = starAt(e.clientX, e.clientY, 14); if (st) gest.mouseStar = st; }
+      lp = setTimeout(() => {
+        if (!gest || gest.mode !== 'pan' || gest.moved || pts.size !== 1) return;
+        gest.long = true; navigator.vibrate?.(10);
+        // giữ lâu trên ngôi sao: nhấc ngôi sao lên để kéo sang thư mục khác; thả tại chỗ thì mở menu
+        const st = starAt(gest.x0, gest.y0, 22);
+        if (st) { drag = { s: st, x: gest.x0, y: gest.y0, moved: false, to: undefined }; redraw(); }
+        else longAt(gest.x0, gest.y0);
+      }, 480);
     } else if (pts.size === 2) {
       const [a, b] = [...pts.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       gest = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: cam.s, wx: wx(mx), wy: wy(my), moved: true };
@@ -1525,8 +1567,18 @@ const Sky = (() => {
     if (!gest) return;
     if (gest.mode === 'pan' && pts.size === 1) {
       const dx = e.clientX - gest.x0, dy = e.clientY - gest.y0;
-      if (!gest.moved && Math.hypot(dx, dy) > 8) { gest.moved = true; clearTimeout(lp); }
+      if (!gest.moved && Math.hypot(dx, dy) > 8) { gest.moved = true; clearTimeout(lp); if (gest.mouseStar && !drag) { gest.long = true; drag = { s: gest.mouseStar, x: e.clientX, y: e.clientY, moved: true, to: undefined }; } }
       if (gest.moved && !gest.long) { cam.x = gest.cx - dx / cam.s; cam.y = gest.cy - dy / cam.s; redraw(); }
+      if (drag) {
+        drag.x = e.clientX; drag.y = e.clientY;
+        if (!drag.moved && Math.hypot(dx, dy) > 10) drag.moved = true;
+        // kéo sát mép thì trời tự trôi theo
+        const ex = drag.x < 36 ? -1 : drag.x > W - 36 ? 1 : 0, ey = drag.y < vt + 30 ? -1 : drag.y > vb - 30 ? 1 : 0;
+        if (ex || ey) { cam.x += ex * 9 / cam.s; cam.y += ey * 9 / cam.s; }
+        const t = dropTarget(drag.x, drag.y);
+        if (drag.moved && t !== drag.to) { drag.to = t; if (t !== undefined) navigator.vibrate?.(6); }
+        redraw();
+      }
     } else if (gest.mode === 'pinch' && pts.size >= 2) {
       const [a, b] = [...pts.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       cam.s = clampS(gest.s0 * Math.hypot(a.x - b.x, a.y - b.y) / gest.d0);
@@ -1536,6 +1588,13 @@ const Sky = (() => {
   const up = e => {
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId); clearTimeout(lp);
+    if (drag) {
+      const d = drag; drag = null; redraw();
+      if (!d.moved) longAt(gest ? gest.x0 : d.x, gest ? gest.y0 : d.y);
+      else if (e.type === 'pointerup' && d.to !== undefined && d.to !== (d.s.r.folder && Folders.byId(d.s.r.folder) ? d.s.r.folder : '')) Folders.move(d.s.r, d.to);
+      if (!pts.size) gest = null;
+      return;
+    }
     if (gest && gest.mode === 'pan' && !gest.moved && !gest.long && e.type === 'pointerup' && Date.now() - gest.t0 < 500) tapAt(e.clientX, e.clientY);
     if (!pts.size) gest = null;
     else if (pts.size === 1) { const p = [...pts.values()][0]; gest = { mode: 'pan', x0: p.x, y0: p.y, cx: cam.x, cy: cam.y, moved: true }; }
@@ -1555,6 +1614,7 @@ const Sky = (() => {
   function render(fsel, q) {
     document.body.classList.toggle('sky', active());
     if (!active()) return;
+    if ($('#home').scrollTop) $('#home').scrollTop = 0;
     const first = !built;
     build(); layout();
     query = q;
