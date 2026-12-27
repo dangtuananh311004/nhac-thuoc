@@ -385,7 +385,8 @@ body.night #pill{background:rgba(40,38,36,.94)}
 img{-webkit-user-drag:none}
 
 /* ===== Tràn lên vùng tai thỏ / Dynamic Island ===== */
-html,body{background:#1d1a18 linear-gradient(180deg,#1d1a18 0,#1d1a18 50%,var(--bg) 50%,var(--bg) 100%) fixed;background-color:#1d1a18}
+/* nền gốc luôn là màu trời đêm: iPhone lấy màu này tô vùng giờ/pin */
+html{background:#05060f!important}
 body.in-reader{background:var(--rbg)}
 #home{background:var(--bg)}
 .hero{position:relative}
@@ -542,7 +543,7 @@ body.sky .fchip.parent.on{background:var(--c,#ffd166);color:#14121f}
 body.sky #home{overflow:hidden!important}
 </style>
 </head>
-<body>
+<body class="sky">
 
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
@@ -1276,12 +1277,12 @@ const Sky = (() => {
     });
     c.stars.forEach((st, k) => { let bd = 1e18; for (let j = 0; j < k; j++) { const o = c.stars[j], d = (o.x - st.x) ** 2 + (o.y - st.y) ** 2; if (d < bd) { bd = d; st.link = j; } } });
   }
-  const leafR = n => 64 + 26 * Math.sqrt(Math.max(n, 1));
+  const leafR = n => 44 + 21 * Math.sqrt(Math.max(n, 1)); // vừa khít vòng sao ngoài cùng
   // đặt các vòng tròn quanh tâm (0,0) theo đường xoắn, không đè nhau; trả về toạ độ tương đối.
   // Mọi ô dùng chung một cỡ (cỡ lớn nhất), nên thứ tự chỗ đứng chỉ phụ thuộc thứ tự thư mục:
   // thêm bớt file hay kéo file qua lại không làm các cụm đổi chỗ cho nhau.
   function pack(items, gap, start) {
-    const placed = [], U = Math.ceil(Math.max(...items.map(it => it.R), 1) / 60) * 60;
+    const placed = [], U = Math.ceil(Math.max(...items.map(it => it.R), 1) / 24) * 24;
     for (const it of items) {
       let x = 0, y = 0;
       if (placed.length || start) for (let t = 1; t < 8000; t++) {
@@ -1299,10 +1300,10 @@ const Sky = (() => {
     if (!ks.length) return { f, own, ks: [], R: leafR(own.length), lay: null };
     const sub = ks.map(k => sizeOf(k, depth + 1));
     const coreR = own.length ? leafR(own.length) * 0.9 : 0;
-    const lay = pack(sub, 70, coreR ? coreR + 10 : 0);
+    const lay = pack(sub, 26, coreR ? coreR + 10 : 0);
     let R = coreR;
     for (const p of lay) R = Math.max(R, Math.hypot(p.x, p.y) + p.R);
-    return { f, own, ks: sub, R: R + 40, coreR, lay };
+    return { f, own, ks: sub, R: R + 16, coreR, lay };
   }
   function placeNode(node, x, y, depth, parent) {
     const f = node.f, c = { id: f.id, f, name: f.name, color: colorMap.get(f.id), x, y, R: node.R, stars: [], depth, parent, kids: [], galaxy: false, ang: hash(f.id + 'g') * Math.PI, tilt: 0.42 + hash(f.id + 't') * 0.25 };
@@ -1328,7 +1329,7 @@ const Sky = (() => {
     const loose = library.filter(r => !r.folder || !known.has(r.folder));
     if (loose.length) tops.push({ f: null, own: loose, ks: [], R: leafR(loose.length), lay: null });
     clusters = []; stars = [];
-    for (const p of pack(tops, 80, 0)) {
+    for (const p of pack(tops, 40, 0)) {
       if (p.f) placeNode(p, p.x, p.y, 0, null);
       else { const c = { id: '', f: null, name: 'Chưa xếp thư mục', color: LOOSE, x: p.x, y: p.y, R: p.R, stars: [], depth: 0, parent: null, kids: [] }; clusters.push(c); constel(c, p.own); }
     }
@@ -1375,7 +1376,7 @@ const Sky = (() => {
   const clampS = s => Math.max(minS(), Math.min(4, s));
   function boundsAll() {
     let a = [1e9, 1e9, -1e9, -1e9];
-    for (const c of clusters) a = [Math.min(a[0], c.x - c.R), Math.min(a[1], c.y - c.R - 26), Math.max(a[2], c.x + c.R), Math.max(a[3], c.y + c.R)];
+    for (const c of clusters) if (!c.kids.length) a = [Math.min(a[0], c.x - c.R), Math.min(a[1], c.y - c.R - 26), Math.max(a[2], c.x + c.R), Math.max(a[3], c.y + c.R)];
     return a;
   }
   function fitOf([x0, y0, x1, y1]) {
@@ -1388,7 +1389,13 @@ const Sky = (() => {
     anim = { from: { ...cam }, to: t, t0: performance.now(), dur }; redraw();
   }
   const fitAll = dur => clusters.length && flyTo(fitOf(boundsAll()), dur);
-  const focusCluster = (c, dur) => c && flyTo(fitOf([c.x - c.R, c.y - c.R - 26, c.x + c.R, c.y + c.R]), dur);
+  // khung vừa khít phần có sao: thư mục có con thì lấy theo các cụm con, không theo vòng bao ngoài
+  function leafBounds(c, a = [1e9, 1e9, -1e9, -1e9]) {
+    if (!c.kids.length) return [Math.min(a[0], c.x - c.R), Math.min(a[1], c.y - c.R - 26), Math.max(a[2], c.x + c.R), Math.max(a[3], c.y + c.R)];
+    for (const k of c.kids) a = leafBounds(k, a);
+    return a;
+  }
+  const focusCluster = (c, dur) => c && flyTo(fitOf(leafBounds(c)), dur);
   function fitStars(list, dur) {
     let a = [1e9, 1e9, -1e9, -1e9];
     for (const s of list) a = [Math.min(a[0], s.x - 70), Math.min(a[1], s.y - 40), Math.max(a[2], s.x + 110), Math.max(a[3], s.y + 40)];
@@ -1460,6 +1467,8 @@ const Sky = (() => {
     const boxes = [];
     const free = (x, y, w, h) => { if (x < 4 || x + w > W - 4 || y < vt - 4 || y + h > vb + 4) return false; if (boxes.some(b => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y)) return false; boxes.push({ x, y, w, h }); return true; };
     ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    // giữ chỗ cho các ngôi sao để tên không đè lên sao
+    for (const c of vis) for (const st of c.stars) { const X = sx(st.x), Y = sy(st.y); if (X > 0 && X < W && Y > vt && Y < vb) boxes.push({ x: X - 5, y: Y - 5, w: 10, h: 10 }); }
     const text = (t, x, y, fill) => { ctx.strokeStyle = 'rgba(5,6,18,.85)'; ctx.lineWidth = 3.5; ctx.strokeText(t, x, y); ctx.fillStyle = fill; ctx.fillText(t, x, y); };
     // tên: thư mục gốc khi nhìn tổng; vào trong một vùng lớn thì hiện tên các ngân hà con
     const openIds = new Set(Folders.sel === LOOSE ? [] : Folders.chain(Folders.sel).map(f => f.id));
@@ -1470,7 +1479,7 @@ const Sky = (() => {
       ctx.font = '800 12px -apple-system,system-ui,sans-serif';
       const t = c.name.toUpperCase().slice(0, 28), n = ' · ' + total(c);
       const w = ctx.measureText(t).width, w2 = (ctx.font = '600 11px -apple-system,system-ui,sans-serif', ctx.measureText(n).width);
-      const X = sx(c.x) - (w + w2) / 2, Y = sy(c.y) - c.R * cam.s * (c.galaxy ? Math.max(c.tilt, 0.6) : 1) - 12;
+      const lb = c.kids.length ? leafBounds(c) : null, X = sx(c.x) - (w + w2) / 2, Y = Math.max(vt + 12, lb ? sy(lb[1]) - 4 : sy(c.y) - c.R * cam.s - 12);
       if (!free(X - 2, Y - 9, w + w2 + 4, 18)) continue;
       ctx.font = '800 12px -apple-system,system-ui,sans-serif'; ctx.textAlign = 'left'; text(t, X, Y, c.color);
       ctx.font = '600 11px -apple-system,system-ui,sans-serif'; text(n, X + w, Y, 'rgba(220,225,255,.6)');
@@ -2527,7 +2536,7 @@ const Gap = (() => {
   const cv = document.createElement('canvas'); cv.id = 'snow'; document.body.appendChild(cv);
   const ctx = cv.getContext('2d'), logo = $('.brand .logo');
   const R = Math.random, TAU = Math.PI * 2;
-  let W = 0, H = 0, dpr = 1, raf = 0, last = 0, parts = [], T = 0;
+  let W = 0, H = 0, dpr = 1, raf = 0, last = 0, parts = [], T = 0, boxCache = null;
   // ảnh quầng sáng vẽ sẵn một lần, rẻ hơn dùng shadowBlur mỗi khung hình
   const makeGlow = (stops, n = 64) => { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), rg = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); stops.forEach(([o, col]) => rg.addColorStop(o, col)); g.fillStyle = rg; g.fillRect(0, 0, n, n); return c; };
   const gWarm = makeGlow([[0, 'rgba(255,248,225,1)'], [.2, 'rgba(255,214,140,.9)'], [.5, 'rgba(255,170,80,.3)'], [1, 'rgba(255,150,60,0)']]);
@@ -2634,16 +2643,17 @@ const Gap = (() => {
   }
   function drawCaps(e, dt) {
     const dk = dark();
-    for (const sel of BOXES) {
-      const el = document.querySelector(sel); if (!el || !el.offsetParent) continue;
-      const b = el.getBoundingClientRect(); if (b.bottom < -20 || b.top > H + 20 || b.width < 40) continue;
-      const r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w = b.width;
+    // đo vị trí các ô 4 lần mỗi giây thay vì mỗi khung hình (đo bố cục khá tốn trên iPhone)
+    const now = performance.now();
+    if (!boxCache || now - boxCache.t > 250) boxCache = { t: now, list: BOXES.map(sel => { const el = document.querySelector(sel); if (!el || !el.offsetParent) return null; const b = el.getBoundingClientRect(); return { el, b, r: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0 }; }).filter(Boolean) };
+    for (const { el, b, r } of boxCache.list) {
+      if (b.bottom < -20 || b.top > H + 20 || b.width < 40) continue;
+      const w = b.width;
       ctx.save(); ctx.translate(b.left, b.top); ctx.globalAlpha = 1; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       if (e.id === 'aurora') {
         // viền cực quang đổi màu chạy dọc mép trên, có quầng sáng phía trên
         const g = ctx.createLinearGradient(0, 0, w, 0), sh = (T * .08) % 1;
-        for (let i = 0; i <= 6; i++) { const o = (i / 6 + sh) % 1; g.addColorStop(i / 6, AUR[i % 3]); void o; }
-        ctx.save(); ctx.translate(-((T * 40) % (w * 2 / 3)) + w / 3 * 0, 0); ctx.restore();
+        for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, AUR[i % 3]); void sh;
         ctx.globalCompositeOperation = dk ? 'lighter' : 'source-over';
         for (const [lw, a] of [[10, .08], [5, .18], [1.6, .9]]) { ctx.globalAlpha = a; ctx.strokeStyle = g; ctx.lineWidth = lw; edgePath(w, r, .8); ctx.stroke(); }
         // các tia sáng dọc lung linh nhô lên từ mép
@@ -2705,10 +2715,12 @@ const Gap = (() => {
   }
   const size = () => { capCache.clear(); dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = cv.clientHeight || innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
   const fill = () => { const e = fx(), n = Math.round(Math.min(e.max, W * H / e.n)); parts = Array.from({ length: n }, () => e.make(false)); };
+  // hiệu ứng trôi chậm nên 30 khung hình/giây là đủ: màn 120 Hz của iPhone đỡ tốn pin một nửa trở lên
   const frame = t => {
     raf = requestAnimationFrame(frame);
+    if (last && t - last < 30) return;
     const dt = Math.min(.05, (t - (last || t)) / 1000); last = t; T += dt;
-    if (document.body.classList.contains('in-reader')) return;
+    if (document.body.classList.contains('in-reader')) { stop(); return; }
     ctx.clearRect(0, 0, W, H);
     const e = fx();
     for (const f of parts) { if (e.step(f, dt)) Object.assign(f, e.make(true)); e.draw(f); }
@@ -2719,9 +2731,11 @@ const Gap = (() => {
   const stop = () => { cancelAnimationFrame(raf); raf = 0; ctx.clearRect(0, 0, W, H); };
   const apply = () => {
     document.body.classList.toggle('fx', on);
-    document.body.classList.toggle('snowing', false);
-    if (on && !document.hidden) start(); else stop();
+    if (on && !document.hidden && !document.body.classList.contains('in-reader')) start(); else stop();
   };
+  // đang đọc thì dừng hẳn vòng vẽ, về thư viện thì chạy lại
+  let wasReading = false;
+  new MutationObserver(() => { const r = document.body.classList.contains('in-reader'); if (r !== wasReading) { wasReading = r; apply(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   size(); fill();
   addEventListener('resize', () => { size(); fill(); });
   document.addEventListener('visibilitychange', apply);
