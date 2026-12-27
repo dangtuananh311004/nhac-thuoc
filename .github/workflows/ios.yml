@@ -62,8 +62,7 @@ jobs:
           sleep 45
           xcrun simctl io "$SIM" screenshot --type=jpeg build/man-hinh.jpg
           xcrun simctl spawn "$SIM" launchctl list | grep com.docpdf.reader
-      - uses: actions/upload-artifact@v4
+      - name: In ảnh thu nhỏ vào nhật ký
         if: always()
-        with:
-          name: chay-thu
-          path: ios/build/man-hinh.jpg
+        working-directory: ios/build
+        run: sips -Z 900 -s formatOptions 60 man-hinh.jpg --out nho.jpg >/dev/null && base64 -i nho.jpg | fold -w 200 | sed 's/^/ANH:/'
