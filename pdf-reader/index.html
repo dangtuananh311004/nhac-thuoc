@@ -1110,7 +1110,9 @@ const Folders = (() => {
     for (const f of list) { const p = f.parent && f.parent !== f.id && ids.has(f.parent) ? f.parent : ''; if (!ch.has(p)) ch.set(p, []); ch.get(p).push(f); }
     return memo = { ids, ch, cnt: null };
   };
-  const save = () => { fresh(); try { localStorage.setItem(K, JSON.stringify(list)); } catch {} };
+  const save = () => { fresh(); try { localStorage.setItem(K, JSON.stringify(list)); } catch {} if (typeof Sync !== 'undefined') Sync.pushFolders(); };
+  // thay cả danh sách thư mục bằng bản đã hợp nhất từ Drive (thứ tự, tên, cha con, thư mục trống)
+  function replace(nl) { list = nl; if (sel && sel !== LOOSE && !list.some(f => f.id === sel)) sel = ''; fresh(); try { localStorage.setItem(K, JSON.stringify(list)); } catch {} }
   const setSel = id => { sel = id || ''; try { localStorage.setItem('pdfr:fsel', sel); } catch {} renderLibrary(); };
   const byId = id => M().ids.get(id) || (memo && list.some(f => f.id === id) ? (fresh(), M().ids.get(id)) : undefined);
   // thư mục con: mỗi thư mục có thể có parent; thư mục gốc là thư mục không có cha (hoặc cha đã mất)
@@ -1152,7 +1154,7 @@ const Folders = (() => {
     for (const x of ch) {
       f = byId(x.id);
       if (!f) { f = { id: String(x.id), name: clean(x.name) }; if (pid) f.parent = pid; list.push(f); fresh(); changed = true; }
-      else {
+      else if (!(typeof Sync !== 'undefined' && Sync.hasLib())) { // đã có file danh sách thư mục trên Drive thì tên và cha con lấy theo file đó
         if (f.name !== clean(x.name)) { f.name = clean(x.name); changed = true; }
         if ((f.parent || '') !== pid) { if (pid) f.parent = pid; else delete f.parent; fresh(); changed = true; }
       }
@@ -1308,7 +1310,7 @@ const Folders = (() => {
     else if (sel === LOOSE && !nl) sel = '';
     chip('', null, false, 'plus', async () => { const f = await create(); if (f) setSel(f.id); }, ' add').setAttribute('aria-label', 'Tạo thư mục mới');
   }
-  return { get list() { return list; }, get sel() { return sel; }, byId, find, count, fresh, ensure, adopt, normalize, setSel, create, rename, remove, move, menu, pick, bar, parentOf, kids, tops, chain, within, pathOf, label };
+  return { get list() { return list; }, get sel() { return sel; }, replace, byId, find, count, fresh, ensure, adopt, normalize, setSel, create, rename, remove, move, menu, pick, bar, parentOf, kids, tops, chain, within, pathOf, label };
 })();
 
 function renderLibrary() {
@@ -3001,15 +3003,28 @@ const Sync = (() => {
     history.replaceState(null, '', location.pathname + location.search);
     if (q.get('state') !== ls('pdfr:gstate')) return;
     if (q.get('access_token')) {
-      tok = { t: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000, full: /auth\/drive(\s|$)/.test(q.get('scope') || '') || ls('pdfr:gfull') === '1' }; ls('pdfr:gfull', null);
+      // quyền thật sự được cấp: Google trả về trong "scope"; người dùng có thể bỏ tick ô Drive ở trang đăng nhập
+      const sc = q.get('scope'), wantFull = ls('pdfr:gfull') === '1';
+      const full = sc != null ? /auth\/drive(\s|$)/.test(sc) : wantFull, any = sc != null ? /auth\/drive(\.file)?(\s|$)/.test(sc) : true;
+      ls('pdfr:gfull', null);
+      if (!any) { needLogin = true; err = 'bạn chưa tick ô cho phép truy cập Google Drive khi đăng nhập. Bấm đồng bộ để đăng nhập lại và tick ô đó'; return; }
+      tok = { t: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000, full };
       ls('pdfr:gtok', JSON.stringify(tok)); ls('pdfr:gdrive', '1'); needLogin = false;
+      if (wantFull && !full) err = 'chưa có quyền xem file của người khác: khi đăng nhập Google, hãy tick ô "Xem, chỉnh sửa, tạo và xoá tất cả tệp trên Google Drive"';
     } else if (q.get('error')) { needLogin = true; if (q.get('error') === 'access_denied') err = 'bạn chưa cho phép truy cập Drive'; }
   }
   async function api(url, opts = {}) {
     if (!hasToken()) { needLogin = true; throw new Error('cần đăng nhập lại Google'); }
     const res = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + tok.t, ...(opts.headers || {}) } });
     if (res.status === 401) { tok = null; ls('pdfr:gtok', null); needLogin = true; throw new Error('cần đăng nhập lại Google'); }
-    if (!res.ok) { let m = res.status + ''; try { m = (await res.json()).error.message || m; } catch {} throw new Error(m); }
+    if (!res.ok) {
+      let m = res.status + '', why = '';
+      try { const e = (await res.json()).error; m = e.message || m; why = (e.errors && e.errors[0] && e.errors[0].reason) || ''; } catch {}
+      // thiếu quyền của cả phiên đăng nhập (scope) khác với thiếu quyền trên một file (insufficientFilePermissions)
+      if (res.status === 403 && (why === 'insufficientPermissions' || /authentication scopes/i.test(m))) { needLogin = true; ls('pdfr:gwide', '1'); m = '403 thiếu quyền Drive, cần đăng nhập lại và cho phép truy cập Drive'; }
+      else m = res.status + ' ' + m;
+      throw new Error(m);
+    }
     return res;
   }
   const json = async (url, opts) => (await api(url, opts)).json();
@@ -3126,10 +3141,13 @@ const Sync = (() => {
     try {
       await json(API + '/files/' + dir + '/permissions' + qs({ sendNotificationEmail: 'true', emailMessage: 'Mời bạn dùng chung thư mục tài liệu trong app Đọc PDF. Mở link này trong app: ' + joinLink(dir), fields: 'id' }),
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: email }) });
+      await markShared(dir, true);
       const ok = await copy(joinLink(dir));
       toast('Đã mời ' + email + ' (quyền chỉnh sửa). Google đã gửi email kèm link mời' + (ok ? ', link cũng đã được sao chép.' : '.'), 5000);
     } catch (e) { toast('Chưa mời được: ' + e.message, 5000); }
   }
+  // đánh dấu trên chính thư mục Drive: các máy khác của chủ thư mục biết để xin quyền đầy đủ, thấy được file người khác thêm
+  const markShared = (dir, on) => api(API + '/files/' + dir + qs({ fields: 'id' }), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appProperties: { pdfrShared: on ? '1' : null } }) }).catch(e => console.warn(e));
   async function unshare(dir) {
     const ok = await confirmBox('Tắt chia sẻ?', 'Mọi người khác sẽ mất quyền xem và sửa thư mục "Đọc PDF". File vẫn còn nguyên trong Drive của bạn.', 'Tắt chia sẻ', { icon: 'trash' });
     if (!ok) return;
@@ -3137,6 +3155,7 @@ const Sync = (() => {
       const r = await json(API + '/files/' + dir + '/permissions' + qs({ fields: 'permissions(id,role,type)' }));
       const others = (r.permissions || []).filter(x => x.role !== 'owner');
       for (const x of others) await api(API + '/files/' + dir + '/permissions/' + x.id, { method: 'DELETE' });
+      await markShared(dir, false);
       toast(others.length ? 'Đã tắt chia sẻ, thu hồi ' + others.length + ' quyền' : 'Thư mục chưa chia sẻ cho ai', 4000);
     } catch (e) { toast('Chưa tắt được: ' + e.message, 5000); }
   }
@@ -3166,6 +3185,7 @@ const Sync = (() => {
     if (!ok) return;
     try {
       await json(API + '/files/' + dir + '/permissions' + qs({ fields: 'id' }), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'anyone', role: 'writer' }) });
+      await markShared(dir, true);
       const c = await copy(dir);
       await confirmBox('Đã mở cho ai có link', 'Mã thư mục: ' + dir + (c ? ' (đã sao chép)' : '') + '. Gửi mã này cho Claude để gắn vào app, khi đó ai mở link app và đăng nhập Google đều vào thư mục này. Trong lúc chờ, link mời trong menu Chia sẻ đã dùng được.', 'Xong', { danger: false, icon: 'share' });
     } catch (e) { toast('Chưa mở được: ' + e.message, 5000); }
@@ -3202,6 +3222,7 @@ const Sync = (() => {
   // đổi thư mục: file trên máy sẽ được gửi lại vào thư mục mới, không xoá gì
   function reset() {
     folder = shared() ? share.id : null; seen = {}; saveSeen(); ls('pdfr:gfolder', null); gone = []; saveGone();
+    libId = null; ls('pdfr:glib', null); fsnap = {}; ls('pdfr:gfsnap', null);
     library.forEach(r => { r.synced = false; r.pending = true; delete r.gPdf; delete r.gMeta; delete r.gName; persist(r).catch(() => {}); });
   }
   async function leave() {
@@ -3216,7 +3237,7 @@ const Sync = (() => {
   }
   function disconnect() {
     if (tok) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(tok.t), { method: 'POST' }).catch(() => {});
-    tok = null; ['pdfr:gtok', 'pdfr:gdrive', 'pdfr:gfolder', 'pdfr:gseen'].forEach(k => ls(k, null));
+    tok = null; ['pdfr:gtok', 'pdfr:gdrive', 'pdfr:gfolder', 'pdfr:gseen', 'pdfr:glib', 'pdfr:gfsnap'].forEach(k => ls(k, null)); libId = null; fsnap = {};
     folder = null; seen = {}; ready = false;
     library.forEach(r => { r.synced = false; delete r.gPdf; delete r.gMeta; delete r.gName; persist(r).catch(() => {}); });
     status(); toast('Đã ngắt kết nối. File vẫn còn trên máy này và trong Drive.', 3500);
@@ -3319,18 +3340,78 @@ const Sync = (() => {
     if (r.page && cur !== rec) setMeta(rec.id, { page: r.page, pages: r.pages, zoom: r.zoom || 1 });
     persist(rec).catch(() => {});
   }
-  let pulling = false;
+  /* ----- đồng bộ danh sách thư mục (tên, cha con, thứ tự, thư mục trống) qua một file riêng trên Drive ----- */
+  // mỗi thư mục mang mốc thời gian sửa (u); thư mục đã xoá để lại dấu xoá; hai bên hợp nhất theo mốc mới hơn
+  let fsnap = {}; try { fsnap = JSON.parse(ls('pdfr:gfsnap') || '{}'); } catch {}
+  let libId = ls('pdfr:glib'), libT = 0, flT = null;
+  const fkey = f => JSON.stringify([f.name, f.parent || '']);
+  function localFolders() {
+    // lần đầu đồng bộ trên máy này: bản trên Drive được ưu tiên (u = 0), thư mục chỉ có trên máy vẫn được giữ
+    const first = !fsnap.f, now = first ? 0 : Date.now(), m = new Map(), tomb = { ...(fsnap.tomb || {}) }, cur = fsnap.f || {};
+    Folders.list.forEach((f, i) => { const o = cur[f.id]; m.set(f.id, { f, u: o && o.k === fkey(f) ? o.u : now, i }); });
+    for (const id in cur) if (!m.has(id) && !tomb[id]) tomb[id] = now;
+    const ord = Folders.list.map(f => f.id), ordChanged = JSON.stringify(ord) !== JSON.stringify(fsnap.ord || []);
+    return { m, tomb, ord, ordU: ordChanged ? now : fsnap.ordU || 0 };
+  }
+  function mergeFolders(L, R) {
+    const tomb = { ...(R.tomb || {}) };
+    for (const id in L.tomb) tomb[id] = Math.max(tomb[id] || 0, L.tomb[id]);
+    const out = new Map();
+    for (const x of R.folders || []) out.set(x.id, { f: { id: x.id, name: x.name, ...(x.parent ? { parent: x.parent } : {}) }, u: x.u || 0 });
+    for (const [id, x] of L.m) { const r = out.get(id); if (!r || x.u >= r.u) out.set(id, { f: { ...x.f }, u: x.u }); }
+    for (const [id, x] of out) if ((tomb[id] || 0) >= x.u) out.delete(id); else delete tomb[id];
+    const cut = Date.now() - 60 * 864e5; for (const id in tomb) if (tomb[id] < cut) delete tomb[id];
+    const base = (R.ordU || 0) > L.ordU ? R.ord || [] : L.ord, ord = [], seenO = new Set();
+    for (const id of [...base, ...L.ord, ...(R.ord || [])]) if (out.has(id) && !seenO.has(id)) { seenO.add(id); ord.push(id); }
+    return { list: ord.map(id => out.get(id).f), u: new Map(ord.map(id => [id, out.get(id).u])), tomb, ord, ordU: Math.max(R.ordU || 0, L.ordU) };
+  }
+  async function syncFolders(dir, files) {
+    const L = localFolders();
+    let R = { folders: [], tomb: {}, ord: [], ordU: 0 }, remote = null;
+    if (files) remote = files.find(f => f.appProperties && f.appProperties.pdfr === 'lib') || null;
+    else if (libId) remote = { id: libId };
+    if (remote) {
+      libId = remote.id; ls('pdfr:glib', libId);
+      try { R = await json(API + '/files/' + remote.id + qs({ alt: 'media' })); } catch (e) { if (/404|not found/i.test(e.message)) { libId = null; ls('pdfr:glib', null); remote = null; } else throw e; }
+    } else if (files) { libId = null; ls('pdfr:glib', null); }
+    const M = mergeFolders(L, R);
+    const changedLocal = JSON.stringify(M.list) !== JSON.stringify(Folders.list);
+    if (changedLocal) { Folders.replace(M.list); renderLibrary(); }
+    const data = { v: 1, t: Date.now(), folders: M.list.map(f => ({ ...f, u: M.u.get(f.id) })), tomb: M.tomb, ord: M.ord, ordU: M.ordU };
+    const same = JSON.stringify([R.folders, R.tomb, R.ord, R.ordU]) === JSON.stringify([data.folders, data.tomb, data.ord, data.ordU]);
+    if (!same) {
+      const body = JSON.stringify(data);
+      if (libId) await updateMedia(libId, body, 'application/json');
+      else { libId = (await createFile({ name: 'Thư mục (Đọc PDF).json', parents: [dir], mimeType: 'application/json', appProperties: { pdfr: 'lib' } }, body, 'application/json')).id; ls('pdfr:glib', libId); }
+    }
+    fsnap = { f: Object.fromEntries(M.list.map(f => [f.id, { k: fkey(f), u: M.u.get(f.id) }])), tomb: M.tomb, ord: M.ord, ordU: M.ordU };
+    ls('pdfr:gfsnap', JSON.stringify(fsnap));
+  }
+  function pushFolders() {
+    if (!ready) return;
+    clearTimeout(flT);
+    flT = setTimeout(() => queue('lib', async () => { if (pulling) return pushFolders(); try { await syncFolders(await ensureFolder(), null); } catch (e) { console.warn('drive lib', e); } }), 2000);
+  }
+  let pulling = false, sharedChk = 0;
   async function pull() {
     if (!ready || pulling) return;
     pulling = true; busy++; addWork(SMALL);
     try {
+      if (shared() && !tok.full) { needLogin = true; ls('pdfr:gwide', '1'); throw new Error('cần đăng nhập lại và cho phép app xem, sửa file trong Drive để dùng thư mục chung'); }
       const dir = await ensureFolder();
+      // máy khác của chủ thư mục: thư mục đã được chia sẻ mà máy này mới có quyền hẹp thì xin quyền đầy đủ để thấy file người khác thêm
+      if (!shared() && !tok.full && Date.now() - sharedChk > 600000) {
+        sharedChk = Date.now();
+        const fm = await json(API + '/files/' + dir + qs({ fields: 'appProperties' })).catch(() => ({}));
+        if (fm.appProperties && fm.appProperties.pdfrShared === '1') { ls('pdfr:gwide', '1'); needLogin = true; throw new Error('thư mục đã được chia sẻ, cần đăng nhập lại một lần để thấy file người khác thêm vào'); }
+      }
       let files = [], pageToken;
       do {
         const r = await json(API + '/files' + qs({ q: `'${dir}' in parents and trashed=false`, fields: 'nextPageToken,files(id,modifiedTime,appProperties)', pageSize: '1000', ...(pageToken ? { pageToken } : {}) }));
         files = files.concat(r.files || []); pageToken = r.nextPageToken;
       } while (pageToken);
       for (const g of gone.slice()) await trash(g).catch(e => console.warn(e));
+      await queue('lib', () => syncFolders(dir, files)).catch(e => console.warn('drive lib', e));
       const goneIds = new Set(gone.map(g => g.rid));
       const metas = files.filter(f => f.appProperties && f.appProperties.pdfr === 'meta' && !goneIds.has(f.appProperties.rid));
       const remoteIds = new Set(metas.map(f => f.appProperties.rid));
@@ -3403,7 +3484,7 @@ const Sync = (() => {
       toast(err ? 'Chưa đồng bộ được: ' + err : needLogin ? 'Cần đăng nhập lại Google' : 'Đã đồng bộ xong', 2500);
     } finally { btn.classList.remove('spin'); }
   }
-  return { init, push, remove, blob, pull, syncNow, tap, menu, shared: () => shared() && share };
+  return { init, push, remove, blob, pull, syncNow, tap, menu, pushFolders, hasLib: () => !!libId, shared: () => shared() && share };
 })();
 
 
