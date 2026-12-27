@@ -702,6 +702,17 @@ body.night .fhl i{mix-blend-mode:screen}
 #vgo svg{width:22px;height:22px;stroke:#11142e;stroke-width:2.6}
 #vgo:disabled{background:rgba(255,255,255,.14);box-shadow:none}#vgo:disabled svg{stroke:rgba(255,255,255,.5)}
 #ptt{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:calc(env(safe-area-inset-bottom) + 14px);z-index:21;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;color:#ffd166;background:rgba(18,21,48,.82);border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 26px -10px rgba(0,0,0,.7),0 0 20px -8px rgba(255,209,102,.5);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .18s,background .18s,opacity .2s}
+/* sóng âm */
+.wave{display:none;align-items:center;gap:10px;width:100%;box-sizing:border-box}
+.wave.on{display:flex}
+.wave .wbars{flex:1;height:34px;display:flex;align-items:center;gap:3px;overflow:hidden}
+.wave .wbars i{flex:1;max-width:5px;height:100%;border-radius:3px;background:#ffd166;transform:scaleY(.06);transition:transform .08s linear}
+.wave.busy .wbars i{background:rgba(255,209,102,.55);transition:none}
+.wave .wtime{flex:none;font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;color:rgba(233,236,255,.8);min-width:36px;text-align:right}
+.wave.busy .wtime{color:rgba(233,236,255,.65)}
+#vwave{width:min(86%,360px);padding:2px 0}
+.cbox .wave{padding:7px 10px 3px;min-height:38px}
+.cbox.rec #cinput{display:none}
 #ptt svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;pointer-events:none}
 #ptt.on{transform:scale(1.14);background:#ff5a6a;color:#fff;border-color:#ff5a6a;animation:cmicP 1.1s ease-in-out infinite alternate}
 #ptt.on.far{background:#5b5f78;border-color:#5b5f78;animation:none;transform:scale(1)}
@@ -848,6 +859,7 @@ body.sky #cont{left:86px}
   <section class="vsheet" role="dialog" aria-label="Điều khiển bằng giọng nói">
     <button class="cib" id="vclose" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button>
     <button class="vorb" aria-label="Nói"><svg class="i"><use href="#i-mic"/></svg></button>
+    <div id="vwave" class="wave"></div>
     <div id="vsay"></div>
     <button class="vlogl" id="vlogBtn">Nhật ký giọng nói</button>
     <div class="cin"><input id="vinput" type="text" placeholder="Hoặc gõ lệnh…" enterkeyhint="send" autocomplete="off"><button id="vgo" aria-label="Làm"><svg class="i"><use href="#i-send"/></svg></button></div>
@@ -866,7 +878,7 @@ body.sky #cont{left:86px}
     </header>
     <div class="cseg"><button data-s="page" class="on">Trang này</button><button data-s="doc">Cả tài liệu</button></div>
     <div id="clist"></div>
-    <div class="cin ccomp"><div class="cbox"><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
+    <div class="cin ccomp"><div class="cbox"><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
   </section>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -3817,6 +3829,42 @@ const Trans = (() => {
 /* ================= Hỏi Claude =================
    Gọi thẳng Claude API từ trình duyệt bằng API key của chính người dùng.
    Key chỉ nằm trong localStorage của máy này: không có trong mã nguồn, không đồng bộ lên Drive. */
+/* Sóng âm và đồng hồ khi ghi âm, kiểu ChatGPT/Claude: thanh chạy theo âm lượng giọng nói, đồng hồ đếm giây. */
+function waveUI(host, n = 32) {
+  host.innerHTML = '<span class="wbars"></span><span class="wtime">0:00</span>';
+  const bars = host.querySelector('.wbars'), time = host.querySelector('.wtime');
+  const hs = new Array(n).fill(0.06);
+  for (let i = 0; i < n; i++) bars.appendChild(document.createElement('i'));
+  const els = [...bars.children];
+  let t0 = performance.now(), raf = 0, an = null, ac = null, buf = null, last = 0, mode = '';
+  const draw = () => {
+    raf = 0;
+    const now = performance.now();
+    if (mode === 'rec') {
+      let lv = 0;
+      if (an) { an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128); lv = Math.min(1, Math.sqrt(sum / buf.length) / 28); }
+      if (now - last > 70) { last = now; hs.shift(); hs.push(Math.max(0.06, lv)); els.forEach((e, i) => e.style.transform = `scaleY(${hs[i].toFixed(3)})`); }
+      const sec = Math.floor((now - t0) / 1000); time.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    } else if (mode === 'busy') {   // đang chép chữ: sóng chạy nhẹ
+      els.forEach((e, i) => e.style.transform = `scaleY(${(0.18 + 0.14 * Math.sin(now / 160 - i * 0.45)).toFixed(3)})`);
+    }
+    if (mode) raf = requestAnimationFrame(draw);
+  };
+  return {
+    rec(stream, analyser) {
+      mode = 'rec'; t0 = performance.now(); host.classList.add('on'); host.classList.remove('busy'); time.textContent = '0:00';
+      try {
+        if (analyser) an = analyser;
+        else { ac = new (window.AudioContext || window.webkitAudioContext)(); an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(stream).connect(an); }
+        buf = new Uint8Array(an.fftSize);
+      } catch { an = null; }
+      if (!raf) raf = requestAnimationFrame(draw);
+    },
+    busy(label) { mode = 'busy'; host.classList.add('on', 'busy'); time.textContent = label || 'Đang chép chữ…'; if (!raf) raf = requestAnimationFrame(draw); this.release(); },
+    release() { an = null; if (ac) { try { ac.close(); } catch {} ac = null; } },
+    stop() { mode = ''; if (raf) cancelAnimationFrame(raf); raf = 0; this.release(); host.classList.remove('on', 'busy'); }
+  };
+}
 const Ask = (() => {
   const KEY = 'pdfr:akey', MKEY = 'pdfr:amodel', EKEY = 'pdfr:aeffort';
   // các model Claude hiện ra, giống màn "Mô hình" của app Claude (mã gửi đi theo tài liệu chính thức)
@@ -4785,6 +4833,8 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     /* "Nghe bằng máy chủ AI" đang bật: tự ghi âm khi giữ, nhả ra thì gửi đoạn ghi âm đi chuyển thành chữ */
     const srvOn = () => { try { const v = (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' }); return v && v.on && custom() && !!apiKey() ? v : null; } catch { return null; } };
     let mr = null, ms = null, recWant = false, discard = false;
+    const cw = waveUI($('#cwave')), cbox = root.querySelector('.cbox');
+    const waveOff = () => { cw.stop(); cbox.classList.remove('rec'); };
     const dropMic = () => { if (ms) { ms.getTracks().forEach(t => t.stop()); ms = null; } };
     async function recStart(v) {
       recWant = true; discard = false; ui('wait'); input.blur();
@@ -4798,17 +4848,20 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       m.onstop = async () => {
         mr = null; dropMic();
         const blob = new Blob(chunks, { type: m.mimeType || type || 'audio/webm' });
-        if (discard) { ui(''); return; }
-        if (blob.size < 2000) { ui(''); return toast('Chưa nghe thấy gì. Giữ micro và nói.', 2500); }
-        ui('wait'); mic.disabled = true;
+        if (discard) { ui(''); waveOff(); return; }
+        if (blob.size < 2000) { ui(''); waveOff(); return toast('Chưa nghe thấy gì. Giữ micro và nói.', 2500); }
+        ui('wait'); mic.disabled = true; cw.busy('Đang chép chữ…');
         try {
           const hint = cur ? cur.name.replace(/\.pdf$/i, '') : '';
           const t = await transcribe(blob, v.model, hint);
           if (t) { set(base + t); input.focus({ preventScroll: true }); } else toast('Chưa nghe rõ. Giữ micro và nói lại.', 2500);
-        } catch (e) { toast('⚠️ Máy chủ không chuyển được giọng nói: ' + oaiErr(e), 5000); }
-        finally { mic.disabled = false; ui(''); }
+        } catch (e) {
+          if ([400, 404, 405, 415, 422].includes(e.status)) { try { localStorage.setItem('pdfr:vsrv', JSON.stringify({ on: false, model: 'whisper-1', auto: true })); } catch {} toast('⚠️ Model của người bán không nhận âm thanh. Đã chuyển về nhận dạng của iPhone, giữ micro để nói lại.', 6000); }
+          else toast('⚠️ Không chuyển được giọng nói thành chữ: ' + oaiErr(e), 5000);
+        }
+        finally { mic.disabled = false; ui(''); waveOff(); }
       };
-      m.start(); ui('on');
+      m.start(); ui('on'); cbox.classList.add('rec'); cw.rec(ms);
     }
     function recStop(cancel) { recWant = false; discard = !!cancel; if (mr && mr.state !== 'inactive') { try { mr.stop(); } catch {} } else if (!mr) ui(''); }
     mic.addEventListener('pointerdown', e => {
@@ -5328,13 +5381,17 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     if (mrec) { try { mrec.onstop = null; mrec.stop(); } catch {} mrec = null; }
     if (mstream) { mstream.getTracks().forEach(t => t.stop()); mstream = null; }
     if (actx) { try { actx.close(); } catch {} actx = null; }
-    listening = false;
+    listening = false; vw.stop();
   }
 
   /* ----- nghe bằng máy chủ AI: thu âm rồi gửi máy chủ chuyển thành chữ (tự bật, tốn tiền) ----- */
   const SRVK = 'pdfr:vsrv';
   const srv = () => { try { const v = (JSON.parse(localStorage.getItem(SRVK) || 'null') || { on: true, model: 'whisper-1' }); return v && v.on && Ask.custom() && Ask.hasKey() ? v : null; } catch { return null; } };
   let mrec = null, mstream = null, actx = null;
+  const vw = waveUI($('#vwave'));
+  // model của người bán không nhận âm thanh: tự chuyển về nhận dạng của máy để không bị kẹt
+  const audioUnsupported = e => [400, 404, 405, 415, 422].includes(e.status);
+  const srvOff = () => { try { localStorage.setItem(SRVK, JSON.stringify({ on: false, model: 'whisper-1', auto: true })); } catch {} };
   async function record() {
     stopAll();
     const my = ++sid;
@@ -5352,17 +5409,23 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       mrec = null; if (mstream) { mstream.getTracks().forEach(t => t.stop()); mstream = null; } if (actx) { try { actx.close(); } catch {} actx = null; }
       listening = false; sync();
       const blob = new Blob(chunks, { type: mt });
+      vw.busy('Đang chép chữ…');
       log('#' + my, 'thu xong', Math.round((performance.now() - t0) / 100) / 10 + 's', Math.round(blob.size / 1024) + 'KB');
-      if (blob.size < 2000) { say.textContent = 'Chưa nghe thấy gì. Chạm vòng tròn để nói lại.'; return; }
-      say.textContent = 'Đang chuyển giọng nói thành chữ…';
+      if (blob.size < 2000) { vw.stop(); say.textContent = 'Chưa nghe thấy gì. Giữ nút micro và nói.'; return; }
+      say.textContent = '';
       const tA = performance.now();
       try {
         const hint = [...Folders.list.map(f => f.name), ...library.map(r => r.name.replace(/\.pdf$/i, ''))].join(', ').slice(0, 1500);
         const text = await Ask.transcribe(blob, srv().model, hint);
         log('#' + my, 'máy chủ nghe ra:', JSON.stringify(text), Math.round(performance.now() - tA) + 'ms');
-        if (!text.trim()) { say.textContent = 'Chưa nghe rõ. Chạm vòng tròn để nói lại.'; return; }
+        vw.stop();
+        if (!text.trim()) { say.textContent = 'Chưa nghe rõ. Giữ nút micro và nói lại.'; return; }
         tSpeak = t0; run(text);
-      } catch (e) { log('#' + my, 'chuyển chữ lỗi', e.status || '', e.message); say.textContent = '⚠️ Máy chủ không chuyển được giọng nói (' + (e.status || e.message) + '). Có thể người bán không có model chuyển giọng nói; tắt chế độ này trong nút chìa khoá.'; }
+      } catch (e) {
+        vw.stop(); log('#' + my, 'chuyển chữ lỗi', e.status || '', e.message);
+        if (audioUnsupported(e)) { srvOff(); say.textContent = '⚠️ Model của người bán không nhận âm thanh (' + Ask.oaiErr(e) + '). App đã chuyển về nhận dạng của iPhone, giữ micro để nói lại. Bật lại được trong nút chìa khoá › Nghe bằng máy chủ AI.'; }
+        else say.textContent = '⚠️ Không chuyển được giọng nói thành chữ: ' + Ask.oaiErr(e);
+      }
     };
     mrec.start(); listening = true; sync(); say.textContent = holding ? 'Đang nghe… nhả tay để chạy lệnh' : 'Đang nghe… nói xong ngừng một chút'; log('#' + my, 'bắt đầu thu âm', type || 'mặc định');
     // tự dừng khi im lặng 1,2 giây sau khi đã nói, tối đa 12 giây
@@ -5370,6 +5433,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       actx = new (window.AudioContext || window.webkitAudioContext)();
       const an = actx.createAnalyser(); an.fftSize = 1024; actx.createMediaStreamSource(mstream).connect(an);
       const buf = new Uint8Array(an.fftSize); let spoke = false, quietSince = 0;
+      vw.rec(mstream, an); say.textContent = holding ? 'Nhả tay để chạy lệnh' : 'Nói xong ngừng một chút';
       const tick = () => {
         if (my !== sid || !mrec) return;
         an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
