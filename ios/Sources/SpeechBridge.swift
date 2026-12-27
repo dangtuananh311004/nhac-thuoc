@@ -1,0 +1,223 @@
+import AVFoundation
+import Speech
+import UIKit
+import WebKit
+
+/// Bộ nghe gốc của Apple cho trang web: nhận lệnh start/stop/auto/abort từ speech-shim.js và gửi chữ về.
+final class SpeechBridge: NSObject, WKScriptMessageHandler {
+    weak var webView: WKWebView?
+    weak var presenter: UIViewController?
+    private let allowedHost: String
+
+    private final class Session {
+        let id: Int
+        var autoStop: Bool
+        let engine = AVAudioEngine()
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        var task: SFSpeechRecognitionTask?
+        var committed = ""      // các câu trước, khi bộ nghe tách câu sau khoảng lặng
+        var current = ""
+        var boundary = false
+        var alternatives: [String] = []
+        var stopping = false
+        var audioOn = false
+        var silence: Timer?
+        var deadline: Timer?
+        var text: String { [committed, current].filter { !$0.isEmpty }.joined(separator: " ") }
+        init(id: Int, autoStop: Bool) { self.id = id; self.autoStop = autoStop }
+    }
+    private var session: Session?
+
+    init(allowedHost: String) {
+        self.allowedHost = allowedHost
+        super.init()
+        let nc = NotificationCenter.default
+        nc.addObserver(self, selector: #selector(interrupted), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        nc.addObserver(self, selector: #selector(audioInterrupted), name: AVAudioSession.interruptionNotification, object: nil)
+    }
+
+    /// Xin quyền ngay lần mở đầu, để hộp hỏi quyền không cắt ngang thao tác giữ nút.
+    static func requestPermissions(_ done: @escaping (Bool) -> Void) {
+        SFSpeechRecognizer.requestAuthorization { status in
+            AVAudioSession.sharedInstance().requestRecordPermission { mic in
+                DispatchQueue.main.async { done(mic && status == .authorized) }
+            }
+        }
+    }
+
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == allowedHost,
+              let body = message.body as? [String: Any],
+              let cmd = body["cmd"] as? String, let id = body["id"] as? Int else { return }
+        if cmd == "start" {
+            if let old = session { end(old) }
+            let s = Session(id: id, autoStop: !(body["continuous"] as? Bool ?? false))
+            session = s
+            let lang = body["lang"] as? String ?? "vi-VN"
+            let hints = body["hints"] as? [String] ?? []
+            Self.requestPermissions { [weak self] ok in
+                guard let self, self.session === s else { return }
+                if ok { self.begin(s, lang: lang, hints: hints) } else { self.denied(s) }
+            }
+            return
+        }
+        guard let s = session, s.id == id else { return }
+        switch cmd {
+        case "stop": finish(s)
+        case "auto": s.autoStop = true; armSilence(s)
+        case "abort": end(s)
+        default: break
+        }
+    }
+
+    // MARK: - Một phiên nghe
+
+    private func begin(_ s: Session, lang: String, hints: [String]) {
+        if s.stopping { return fail(s, "no-speech") }   // đã nhả tay trước khi micro kịp mở
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang)) else {
+            return fail(s, "iPhone chưa hỗ trợ nghe tiếng Việt")
+        }
+        guard recognizer.isAvailable else { return fail(s, "network") }
+        do {
+            let audio = AVAudioSession.sharedInstance()
+            try audio.setCategory(.record, mode: .measurement, options: .duckOthers)
+            try audio.setActive(true, options: .notifyOthersOnDeactivation)
+            let input = s.engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else { return fail(s, "audio-capture") }
+            s.request.shouldReportPartialResults = true
+            s.request.taskHint = .dictation
+            s.request.contextualStrings = hints
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [request = s.request] buffer, _ in
+                request.append(buffer)
+            }
+            s.audioOn = true
+            s.engine.prepare()
+            try s.engine.start()
+        } catch {
+            return fail(s, "audio-capture", error.localizedDescription)
+        }
+        s.task = recognizer.recognitionTask(with: s.request) { [weak self, weak s] result, error in
+            DispatchQueue.main.async {
+                guard let self, let s, self.session === s else { return }
+                if let result { self.received(s, result) }
+                if let error, self.session === s { self.failed(s, error as NSError) }
+            }
+        }
+        send(s, "start")
+        send(s, "audiostart")
+        armSilence(s)
+        // Trang web coi phiên không có gì sau 4 giây là treo; báo "vẫn đang nghe" để người dùng kịp nghĩ.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self, weak s] in
+            guard let self, let s, self.session === s, s.text.isEmpty, !s.stopping else { return }
+            self.send(s, "result", ["alts": [""], "final": false])
+        }
+    }
+
+    private func received(_ s: Session, _ r: SFSpeechRecognitionResult) {
+        let t = r.bestTranscription.formattedString
+        if !t.isEmpty {
+            // Sau một khoảng lặng, bộ nghe có thể bắt đầu lại từ câu mới: giữ câu cũ.
+            if s.boundary, !s.current.isEmpty, !t.lowercased().hasPrefix(s.current.prefix(6).lowercased()) {
+                s.committed = s.text
+            }
+            s.boundary = false
+            s.current = t
+            s.alternatives = r.transcriptions.dropFirst().prefix(4).map(\.formattedString)
+        }
+        if r.speechRecognitionMetadata != nil { s.boundary = true }
+        if r.isFinal { return deliverFinal(s) }
+        guard !t.isEmpty else { return }
+        send(s, "result", ["alts": [s.text], "final": false])
+        armSilence(s)
+    }
+
+    private func failed(_ s: Session, _ e: NSError) {
+        if !s.text.isEmpty { return deliverFinal(s) }
+        if e.localizedDescription.localizedCaseInsensitiveContains("dictation") {
+            return fail(s, "hãy bật Đọc chính tả trong Cài đặt › Cài đặt chung › Bàn phím", e.localizedDescription)
+        }
+        if s.stopping || [203, 1110].contains(e.code) { return fail(s, "no-speech") }
+        if e.domain == NSURLErrorDomain { return fail(s, "network", e.localizedDescription) }
+        fail(s, "\(e.domain) \(e.code)", e.localizedDescription)
+    }
+
+    /// Chế độ chạm: ngừng nói thì tự chốt câu.
+    private func armSilence(_ s: Session) {
+        s.silence?.invalidate()
+        guard s.autoStop, !s.stopping else { return }
+        s.silence = Timer.scheduledTimer(withTimeInterval: s.text.isEmpty ? 7 : 1.8, repeats: false) { [weak self, weak s] _ in
+            guard let self, let s, self.session === s else { return }
+            self.finish(s)
+        }
+    }
+
+    /// Nhả tay: tắt micro ngay, đợi bộ nghe trả nốt chữ cuối, tối đa 1,2 giây.
+    private func finish(_ s: Session) {
+        guard !s.stopping else { return }
+        s.stopping = true
+        guard s.task != nil else { return }
+        stopAudio(s)
+        s.request.endAudio()
+        s.deadline = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { [weak self, weak s] _ in
+            guard let self, let s, self.session === s else { return }
+            self.deliverFinal(s)
+        }
+    }
+
+    private func deliverFinal(_ s: Session) {
+        guard !s.text.isEmpty else { return fail(s, "no-speech") }
+        let alts = s.committed.isEmpty ? s.alternatives : []
+        send(s, "result", ["alts": [s.text] + alts, "final": true])
+        end(s)
+    }
+
+    private func fail(_ s: Session, _ code: String, _ message: String = "") {
+        send(s, "error", ["error": code, "message": message])
+        end(s)
+    }
+
+    private func end(_ s: Session) {
+        stopAudio(s)
+        s.silence?.invalidate()
+        s.deadline?.invalidate()
+        s.task?.cancel()
+        s.task = nil
+        if session === s { session = nil }
+        send(s, "end")
+    }
+
+    private func stopAudio(_ s: Session) {
+        guard s.audioOn else { return }
+        s.audioOn = false
+        s.engine.inputNode.removeTap(onBus: 0)
+        s.engine.stop()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func denied(_ s: Session) {
+        fail(s, "aborted")
+        let a = UIAlertController(title: "App chưa được phép nghe",
+                                  message: "Mở Cài đặt rồi bật Micrô và Nhận dạng giọng nói cho Đọc PDF.",
+                                  preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Để sau", style: .cancel))
+        a.addAction(UIAlertAction(title: "Mở Cài đặt", style: .default) { _ in
+            if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+        })
+        presenter?.present(a, animated: true)
+    }
+
+    @objc private func interrupted() { if let s = session { finish(s) } }
+
+    @objc private func audioInterrupted(_ n: Notification) {
+        guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+        DispatchQueue.main.async { self.interrupted() }
+    }
+
+    private func send(_ s: Session, _ type: String, _ data: [String: Any] = [:]) {
+        webView?.callAsyncJavaScript("window.__nativeSpeech && window.__nativeSpeech(id, type, data)",
+                                     arguments: ["id": s.id, "type": type, "data": data],
+                                     in: nil, in: .page, completionHandler: nil)
+    }
+}

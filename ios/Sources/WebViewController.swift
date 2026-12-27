@@ -1,0 +1,207 @@
+import AuthenticationServices
+import UIKit
+import WebKit
+
+/// Mở app web Đọc PDF toàn màn hình. App web cập nhật thì bản cài cũng có bản mới, không cần cài lại.
+final class WebViewController: UIViewController {
+    private static let home = URL(string: "https://dangtuananh311004.github.io/nhac-thuoc/pdf-reader/")!
+    private static let host = "dangtuananh311004.github.io"
+    private static let authScheme = "docpdf"
+
+    private var webView: WKWebView!
+    private let speech = SpeechBridge(allowedHost: WebViewController.host)
+    private var authSession: ASWebAuthenticationSession?
+    private var downloads: [ObjectIdentifier: URL] = [:]
+    private let failure = UIStackView()
+    private var triedCache = false
+
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let bg = UIColor(named: "LaunchBG")
+        view.backgroundColor = bg
+
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        if let url = Bundle.main.url(forResource: "speech-shim", withExtension: "js"),
+           let js = try? String(contentsOf: url, encoding: .utf8) {
+            config.userContentController.addUserScript(
+                WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        }
+        config.userContentController.add(speech, contentWorld: .page, name: "speech")
+
+        webView = WKWebView(frame: view.bounds, configuration: config)
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.isOpaque = false
+        webView.backgroundColor = bg
+        webView.scrollView.backgroundColor = bg
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.bounces = false
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        if #available(iOS 16.4, *) { webView.isInspectable = true }
+        view.addSubview(webView)
+        speech.webView = webView
+        speech.presenter = self
+
+        buildFailureView()
+        loadHome()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if !UserDefaults.standard.bool(forKey: "skipPermissions") { SpeechBridge.requestPermissions { _ in } }
+    }
+
+    private func loadHome(cache: URLRequest.CachePolicy = .useProtocolCachePolicy) {
+        failure.isHidden = true
+        webView.load(URLRequest(url: Self.home, cachePolicy: cache, timeoutInterval: 20))
+    }
+
+    private func buildFailureView() {
+        let label = UILabel()
+        label.text = "Không tải được app.\nKiểm tra mạng rồi thử lại."
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.textColor = .white
+        let button = UIButton(type: .system)
+        button.setTitle("Thử lại", for: .normal)
+        button.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+        button.addAction(UIAction { [weak self] _ in self?.triedCache = false; self?.loadHome() }, for: .touchUpInside)
+        failure.axis = .vertical
+        failure.spacing = 16
+        failure.addArrangedSubview(label)
+        failure.addArrangedSubview(button)
+        failure.isHidden = true
+        failure.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(failure)
+        NSLayoutConstraint.activate([
+            failure.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            failure.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+        ])
+    }
+
+    // MARK: - Đăng nhập Google
+
+    /// Google không cho đăng nhập trong khung web nhúng, nên đăng nhập qua trình duyệt hệ thống.
+    /// Google trả kết quả về trang web; trang thấy state bắt đầu bằng "app-" thì chuyển tiếp về docpdf://
+    private func signIn(_ url: URL) {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+        var items = parts.queryItems ?? []
+        let state = items.first { $0.name == "state" }?.value ?? ""
+        // Gia hạn ngầm: không tự bật cửa sổ đăng nhập, để app web hiện nút "Đăng nhập lại".
+        if items.contains(where: { $0.name == "prompt" && $0.value == "none" }) {
+            return returnToPage(fragment: "error=login_required&state=" + state)
+        }
+        items = items.map { $0.name == "state" ? URLQueryItem(name: "state", value: "app-" + state) : $0 }
+        parts.queryItems = items
+        guard let start = parts.url else { return }
+        let s = ASWebAuthenticationSession(url: start, callbackURLScheme: Self.authScheme) { [weak self] back, _ in
+            guard let self else { return }
+            self.authSession = nil
+            guard let fragment = back.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false)?.percentEncodedFragment }) else { return }
+            self.returnToPage(fragment: fragment.replacingOccurrences(of: "state=app-", with: "state="))
+        }
+        s.presentationContextProvider = self
+        authSession = s
+        s.start()
+    }
+
+    private func returnToPage(fragment: String) {
+        webView.callAsyncJavaScript(
+            "history.replaceState(null, '', location.pathname + location.search + '#' + f); location.reload()",
+            arguments: ["f": fragment], in: nil, in: .page, completionHandler: nil)
+    }
+
+    private func share(_ url: URL) {
+        let a = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        a.popoverPresentationController?.sourceView = view
+        a.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 40, width: 1, height: 1)
+        present(a, animated: true)
+    }
+}
+
+extension WebViewController: ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { view.window ?? ASPresentationAnchor() }
+}
+
+extension WebViewController: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.shouldPerformDownload { return decisionHandler(.download) }
+        guard let url = action.request.url, action.targetFrame?.isMainFrame == true,
+              url.scheme != "blob", url.scheme != "about" else { return decisionHandler(.allow) }
+        if url.host == Self.host { return decisionHandler(.allow) }
+        decisionHandler(.cancel)
+        if url.host == "accounts.google.com" { signIn(url) } else { UIApplication.shared.open(url) }
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { triedCache = false }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let e = error as NSError
+        if e.code == NSURLErrorCancelled || e.domain == "WebKitErrorDomain" { return }
+        // Mất mạng: thử bản đã lưu trong máy trước khi báo lỗi.
+        if !triedCache { triedCache = true; return loadHome(cache: .returnCacheDataDontLoad) }
+        failure.isHidden = false
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+}
+
+extension WebViewController: WKDownloadDelegate {
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent((suggestedFilename as NSString).lastPathComponent)
+        downloads[ObjectIdentifier(download)] = url
+        completionHandler(url)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        if let url = downloads.removeValue(forKey: ObjectIdentifier(download)) { share(url) }
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloads[ObjectIdentifier(download)] = nil
+        let a = UIAlertController(title: "Không lưu được file", message: error.localizedDescription, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Đóng", style: .cancel))
+        present(a, animated: true)
+    }
+}
+
+extension WebViewController: WKUIDelegate {
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(origin.host == Self.host && frame.isMainFrame && type == .microphone ? .grant : .deny)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url, ["https", "http", "mailto"].contains(url.scheme ?? "") { UIApplication.shared.open(url) }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        present(a, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Huỷ", style: .cancel) { _ in completionHandler(false) })
+        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+        present(a, animated: true)
+    }
+}
