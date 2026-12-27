@@ -621,7 +621,25 @@ body.sky #home{overflow:hidden!important}
 #csend.stop svg{fill:#11142e;stroke:none}
 #csend:disabled{background:rgba(255,255,255,.14);box-shadow:none}#csend:disabled svg{stroke:rgba(255,255,255,.5)}
 #askBtn svg{color:#ffd166}
-#title{max-width:calc(100% - 274px)}
+#title{max-width:calc(100% - 326px)}
+@media (max-width:400px){#top{gap:6px}#reader .ib,#reader .editbtn{width:40px;height:40px}#title{max-width:calc(100% - 290px);padding:0 10px}}
+/* ===== Tìm trong file ===== */
+#findbar{position:absolute;z-index:5;left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 64px);height:46px;display:flex;align-items:center;gap:4px;padding:0 6px 0 14px;border-radius:23px;background:rgba(18,21,48,.86);border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 28px -12px rgba(0,0,0,.9);color:#fff;opacity:0;transform:translateY(-8px);pointer-events:none;transition:opacity .2s,transform .3s var(--spring)}
+#findbar.show{opacity:1;transform:none;pointer-events:auto}
+#findbar>svg{width:18px;height:18px;flex:none;stroke:rgba(255,255,255,.6)}
+#finput{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font-size:16px;padding:0 6px}
+#finput::-webkit-search-cancel-button{display:none}
+#fcount{flex:none;font-size:13px;color:#ffd166;font-variant-numeric:tabular-nums;padding:0 4px;white-space:nowrap}
+#findbar button{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff}
+#findbar button:disabled{opacity:.35}
+#findbar button svg{width:20px;height:20px}
+body.finding #pill{top:calc(env(safe-area-inset-top) + 118px)}
+body.finding #zhud{top:calc(env(safe-area-inset-top) + 176px)}
+#findBtn.on{background:#ffd166!important;color:#11142e!important;border-color:#ffd166!important}
+.fhl{position:absolute;inset:0;z-index:3;pointer-events:none}
+.fhl i{position:absolute;background:rgba(255,209,102,.38);border-radius:2px;mix-blend-mode:multiply}
+.fhl i.cur{background:rgba(255,120,40,.55);outline:2px solid #ff7a28;outline-offset:1px}
+body.night .fhl i{mix-blend-mode:screen}
 /* ===== Giọng nói ===== */
 #voice{position:fixed;inset:0;z-index:19}
 #voice .vlogl{display:block;margin:2px auto 8px;font-size:12px;color:rgba(255,255,255,.45);text-decoration:underline;background:none;border:0}
@@ -733,6 +751,7 @@ body.sky #home{overflow:hidden!important}
 <section id="reader" class="hidden">
   <div id="viewer"><div id="pages"></div></div>
   <div id="loading">Đang mở…</div>
+  <div id="findbar" aria-hidden="true"><svg class="i"><use href="#i-search"/></svg><input id="finput" type="search" placeholder="Tìm trong file…" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><span id="fcount"></span><button id="fprev" aria-label="Kết quả trước"><svg class="i"><use href="#i-up"/></svg></button><button id="fnext" aria-label="Kết quả sau"><svg class="i"><use href="#i-down"/></svg></button><button id="fclose" aria-label="Đóng tìm"><svg class="i"><use href="#i-x"/></svg></button></div>
   <div id="pill">1 / 1</div>
   <div id="zhud">100%</div>
   <div class="bar" id="top">
@@ -741,6 +760,7 @@ body.sky #home{overflow:hidden!important}
     <button class="ib" id="rmicBtn" aria-label="Điều khiển bằng giọng nói"><svg class="i"><use href="#i-mic"/></svg></button>
     <button class="ib" id="askBtn" aria-label="Hỏi Claude"><svg class="i"><use href="#i-spark"/></svg></button>
     <button class="editbtn" id="editBtn"><svg class="i"><use href="#i-pen"/></svg><span>Sửa</span></button>
+    <button class="ib" id="findBtn" aria-label="Tìm trong file"><svg class="i"><use href="#i-search"/></svg></button>
     <button class="ib" id="menuBtn" aria-label="Thêm"><svg class="i"><use href="#i-more"/></svg></button>
   </div>
   <div class="bar" id="bottom">
@@ -2070,6 +2090,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem('pdfr:cfg')) || {}); } 
 const saveCfg = () => localStorage.setItem('pdfr:cfg', JSON.stringify(cfg));
 
 async function openReader(rec, src) {
+  if (typeof Find !== 'undefined') Find.close();
   if (!window.pdfjsLib) return alertLib();
   const token = ++openToken;
   const landed = Trans.open(src, rec.thumb);
@@ -2935,6 +2956,119 @@ const Gap = (() => {
   reader.addEventListener('touchcancel', reset, { capture: true });
 })();
 
+/* ===== Tìm chữ trong file đang đọc ===== */
+// Bản vẽ hay tách mã như "QEV 0501-41" thành nhiều đoạn chữ hoặc nhiều dòng, nên so khớp trên chuỗi chỉ gồm chữ và số
+// (bỏ dấu, khoảng trắng, gạch nối): "qev050141". File ảnh quét không có lớp chữ thì báo rõ.
+const Find = (() => {
+  const bar = $('#findbar'), inp = $('#finput'), cnt = $('#fcount'), prevB = $('#fprev'), nextB = $('#fnext'), btn = $('#findBtn');
+  const compact = t => norm(t).replace(/[^a-z0-9]/g, '');
+  let forRec = null, texts = [], building = null, hits = [], at = -1, timer = 0, token = 0, open = false;
+  // chữ của từng trang (theo thứ tự trang gốc), đọc dần một lần cho mỗi file
+  function build() {
+    if (forRec === cur && building) return building;
+    forRec = cur; texts = []; const rec = cur, n = pageProxies.length;
+    return building = (async () => {
+      for (let i = 0; i < n; i++) {
+        if (cur !== rec) return;
+        let items = [];
+        try { items = (await pageProxies[i].getTextContent()).items.filter(x => x.str && x.str.trim()); } catch {}
+        let flat = '', map = [];
+        items.forEach((x, k) => { const c = compact(x.str); flat += c; for (let j = 0; j < c.length; j++) map.push(k); });
+        texts[i] = { items, flat, map };
+        if (open && (i % 20 === 19)) cnt.textContent = 'Đọc ' + (i + 1) + '/' + n;
+      }
+    })();
+  }
+  function clear() { document.querySelectorAll('.fhl').forEach(x => x.remove()); }
+  function rectOf(idx, it) {
+    const vp = pageProxies[idx].getViewport({ scale: 1, rotation: pageRot(idx) });
+    const [a, b, c, d, e, f] = it.transform, L = Math.hypot(a, b) || 1, H = Math.hypot(c, d) || it.height || 10;
+    const ux = a / L, uy = b / L, w = it.width || L * it.str.length * 0.5;
+    const vx = -uy, vy = ux;   // hướng lên của chữ
+    const pts = [[e - vx * H * 0.22, f - vy * H * 0.22], [e + ux * w - vx * H * 0.22, f + uy * w - vy * H * 0.22], [e + vx * H * 0.95, f + vy * H * 0.95], [e + ux * w + vx * H * 0.95, f + uy * w + vy * H * 0.95]].map(p => vp.convertToViewportPoint(p[0], p[1]));
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    return { l: Math.min(...xs) / vp.width * 100, t: Math.min(...ys) / vp.height * 100, w: (Math.max(...xs) - Math.min(...xs)) / vp.width * 100, h: (Math.max(...ys) - Math.min(...ys)) / vp.height * 100 };
+  }
+  function paint() {
+    clear();
+    const byPos = new Map();
+    hits.forEach((h, i) => { if (!byPos.has(h.pos)) byPos.set(h.pos, []); byPos.get(h.pos).push([h, i]); });
+    // chỉ vẽ ở các trang gần trang đang xem, để file nhiều trang không bị nặng
+    for (const [pos, list] of byPos) {
+      if (Math.abs(pos - curPage) > 3 && !(at >= 0 && hits[at].pos === pos)) continue;
+      const d = els[pos - 1]; if (!d) continue;
+      const layer = document.createElement('div'); layer.className = 'fhl';
+      for (const [h, i] of list) for (const k of h.items) {
+        const r = rectOf(d._idx, texts[d._idx].items[k]);
+        const m = document.createElement('i'); if (i === at) m.className = 'cur';
+        m.style.cssText = `left:${r.l}%;top:${r.t}%;width:${r.w}%;height:${r.h}%`;
+        layer.appendChild(m);
+      }
+      d.appendChild(layer);
+    }
+  }
+  function show() {
+    cnt.textContent = hits.length ? (at + 1) + '/' + hits.length : cnt.textContent;
+    prevB.disabled = nextB.disabled = hits.length < 1;
+    paint();
+    if (at < 0) return;
+    const h = hits[at], d = els[h.pos - 1];
+    goTo(h.pos, false);
+    const m = d.querySelector('.fhl i.cur');
+    if (m) {
+      const top = d.offsetTop + m.offsetTop - viewer.clientHeight * 0.35, left = d.offsetLeft + m.offsetLeft - viewer.clientWidth / 2 + m.offsetWidth / 2;
+      viewer.scrollTo({ top: Math.max(0, top), left: Math.max(0, left), behavior: 'auto' });
+    }
+  }
+  async function run() {
+    const q = compact(inp.value), my = ++token;
+    hits = []; at = -1; clear();
+    if (!q) { cnt.textContent = ''; prevB.disabled = nextB.disabled = true; return; }
+    if (!pdf) return;
+    cnt.textContent = 'Đang tìm…';
+    await build(); if (my !== token) return;
+    els.forEach((d, i) => {
+      const T = texts[d._idx]; if (!T || !T.flat) return;
+      let p = T.flat.indexOf(q);
+      while (p >= 0) { hits.push({ pos: i + 1, items: [...new Set(T.map.slice(p, p + q.length))] }); p = T.flat.indexOf(q, p + q.length); }
+    });
+    const noText = els.filter(d => !texts[d._idx] || texts[d._idx].flat.length < 3).length;
+    if (!hits.length) {
+      cnt.textContent = noText === els.length ? 'File ảnh quét' : 'Không thấy';
+      prevB.disabled = nextB.disabled = true;
+      if (noText === els.length) toast('File này là ảnh quét, không có lớp chữ nên không tìm được. Bạn có thể hỏi Trợ lý ✦ về nội dung.', 5000);
+      else if (noText) toast('Không thấy. Có ' + noText + ' trang là ảnh quét, không tìm chữ trong đó được.', 4000);
+      return;
+    }
+    // bắt đầu từ kết quả gần trang đang xem nhất
+    at = Math.max(0, hits.findIndex(h => h.pos >= curPage));
+    show();
+  }
+  function step(k) { if (!hits.length) return; at = (at + k + hits.length) % hits.length; show(); }
+  function openBar() {
+    if (!pdf) return;
+    open = true; bar.classList.add('show'); bar.setAttribute('aria-hidden', 'false'); document.body.classList.add('finding'); btn.classList.add('on');
+    inp.focus(); inp.select();
+    if (forRec !== cur) { forRec = null; building = null; hits = []; at = -1; cnt.textContent = ''; }
+    build();
+  }
+  function close() {
+    open = false; token++; bar.classList.remove('show'); bar.setAttribute('aria-hidden', 'true'); document.body.classList.remove('finding'); btn.classList.remove('on');
+    inp.blur(); clear(); hits = []; at = -1;
+  }
+  btn.onclick = () => open ? close() : openBar();
+  $('#fclose').onclick = close;
+  prevB.onclick = () => step(-1); nextB.onclick = () => step(1);
+  inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 350); });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); if (hits.length && compact(inp.value) && at >= 0) step(e.shiftKey ? -1 : 1); else { clearTimeout(timer); run(); } }
+    if (e.key === 'Escape') close();
+  });
+  // cuộn hay phóng to thì vẽ lại vùng đánh dấu quanh trang đang xem
+  let pt = 0; viewer.addEventListener('scroll', () => { if (!hits.length) return; clearTimeout(pt); pt = setTimeout(paint, 200); }, { passive: true });
+  return { close, open: openBar, get on() { return open; } };
+})();
+$('#backBtn').addEventListener('click', () => Find.close());
 $('#backBtn').onclick = async () => {
   openToken++;
   const rec = cur;
