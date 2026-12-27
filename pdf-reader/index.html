@@ -2311,6 +2311,8 @@ function redrawAnns() {
 }
 
 function currentFromScroll() {
+  // cuộn tới cuối tài liệu thì là trang cuối (trang cuối ngắn hơn màn hình nên không lên tới vạch giữa được)
+  if (els.length && viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 4 && els[els.length - 1].getBoundingClientRect().top < viewer.clientHeight * 0.9) return els[els.length - 1]._pos;
   const mid = viewer.scrollTop + viewer.clientHeight * 0.35;
   let lo = 0, hi = els.length - 1, n = 1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (els[m].offsetTop <= mid) { n = els[m]._pos; lo = m + 1; } else hi = m - 1; }
@@ -5029,7 +5031,7 @@ const Voice = (() => {
       : `Đang ở màn hình thư viện (bầu trời sao)${Folders.sel && Folders.byId(Folders.sel) ? ', đang mở thư mục ' + dk(Folders.byId(Folders.sel)) : ''}.`;
     return { fmap, dmap, text: `THƯ MỤC (mã | đường dẫn):\n${dl.join('\n') || '(chưa có)'}\n\nFILE${pool !== library ? ` (chỉ ${pool.length}/${library.length} file gần với câu nói nhất)` : ''} (mã | tên | thư mục | số trang):\n${fl.join('\n') || '(chưa có)'}\n\nTRẠNG THÁI: ${state}` };
   }
-  const SYSTEM = `Bạn điều khiển một app đọc PDF trên điện thoại bằng lời nói tiếng Việt của người dùng. Câu nói đến từ nhận giọng nói nên có thể sai chính tả, thiếu dấu, nghe nhầm số hay mã (ví dụ "lô hai hai" là "Lô 22", "ca em" là "KM", "e lê" là "ELE").
+  const SYSTEM = `Bạn điều khiển một app đọc PDF trên điện thoại bằng lời nói của người dùng. Người dùng có thể nói tiếng Việt, tiếng Anh, hoặc trộn hai thứ tiếng trong cùng một câu (ví dụ "check cái pump list", "open folder Piping", "zoom lên 200%"); hiểu cả hai như nhau. Tên file, thư mục, mã thiết bị bằng tiếng Anh phải giữ nguyên như trong danh sách, không dịch, không phiên âm; khi tạo hay đổi tên thư mục thì dùng đúng chữ người dùng nói. Câu nói đến từ nhận giọng nói nên có thể sai chính tả, thiếu dấu, nghe nhầm số hay mã (ví dụ "lô hai hai" là "Lô 22", "ca em" là "KM", "e lê" là "ELE").
 Hãy hiểu ý và trả về JSON gồm "reply" (một câu tiếng Việt thật ngắn, tối đa 12 chữ, nói bạn làm gì, hoặc hỏi lại nếu không rõ) và "actions" (danh sách thao tác theo thứ tự).
 Mỗi thao tác có đủ các trường op, file, folder, page, text; trường không dùng thì để "" hoặc 0. "file" và "folder" là MÃ trong danh sách (f12, d3), không phải tên.
 - open_file: mở file (file). Có thể kèm goto_page sau đó.
@@ -5132,6 +5134,39 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     }
     return null;
   }
+  /* Lệnh tiếng Anh hoặc trộn: đổi phần từ khoá lệnh sang tiếng Việt không dấu để dùng chung bộ nhận lệnh nhanh ở trên.
+     Chỉ đổi từ khoá ở đầu câu (và "to", "in", "page" đúng vị trí), tên file, thư mục giữ nguyên. Không khớp thì trả lại câu cũ. */
+  function enCmd(raw) {
+    const t = String(raw || '').trim().replace(/[.!?。]+$/, '').replace(/\s+/g, ' ');
+    const self = x => /^(this|this file|current file|this document|cái này|file này)$/i.test(x.trim()) ? 'file nay' : x;
+    const R1 = [
+      [/^(?:go to |goto |jump to |go )?next(?: page)?$/i, 'trang sau'],
+      [/^(?:go to |go )?(?:previous|prev) page$|^(?:previous|prev|go back a page|back a page|page back)$/i, 'trang truoc'],
+      [/^(?:go to |go )?(?:the )?first page$/i, 'trang dau'],
+      [/^(?:go to |go )?(?:the )?(?:last|final) page$/i, 'trang cuoi'],
+      [/^(?:go to |goto |jump to |open |turn to )?page (\d+)$/i, 'trang $1'],
+      [/^(?:go )?(?:forward|ahead) (\d+) pages?$/i, 'tien $1 trang'],
+      [/^(?:go )?back (\d+) pages?$/i, 'lui $1 trang'],
+      [/^fit(?: to)?(?: the)? (?:width|screen|page)$|^fit$|^reset zoom$/i, 'vua khung'],
+      [/^(?:go )?back to (?:the )?(?:library|home(?: screen)?)$|^(?:go home|home|close(?: the)?(?: file| document| drawing)?|exit(?: file)?)$/i, 've thu vien'],
+      [/^(?:turn on |turn off |toggle |enable |disable )?(?:night|dark) mode(?: on| off)?$/i, 'che do ban dem'],
+      [/^zoom(?: in)?(?: to)? (\d+) ?(?:%|percent)$/i, 'zoom $1%'],
+      [/^zoom in(?: a bit| more)?$/i, 'phong to'], [/^zoom out(?: a bit| more)?$/i, 'thu nho'],
+      [/^(?:show )?all(?: files)?$/i, 'tat ca']
+    ];
+    for (const [re, to] of R1) if (re.test(t)) return t.replace(re, to);
+    let m;
+    if ((m = /^(?:search(?: for)?|find|look for|look up)\s+(.+)$/i.exec(t))) return 'tim ' + m[1];
+    if ((m = /^(?:open|go to|show)\s+(?:the\s+)?folder\s+(.+)$/i.exec(t))) return 'mo thu muc ' + m[1];
+    if ((m = /^(?:create|make|add|new)(?: a)?(?: new)? folder(?: named| called)?\s+(.+?)(?:\s+(?:in|inside|under)\s+(?:the\s+)?(?:folder\s+)?(.+))?$/i.exec(t))) return 'tao thu muc ' + m[1] + (m[2] ? ' trong ' + m[2] : '');
+    if ((m = /^rename(?: the)?(?: folder)?\s+(.+?)\s+(?:to|as)\s+(.+)$/i.exec(t))) return 'doi ten ' + m[1] + ' thanh ' + m[2];
+    if ((m = /^move(?: the)?(?: file)?\s+(.+?)\s+(?:to|into|in)\s+(?:the\s+)?(?:folder\s+)?(.+)$/i.exec(t))) return 'chuyen ' + self(m[1]) + ' vao ' + m[2];
+    if ((m = /^delete(?: the)?\s+folder\s+(.+)$/i.exec(t))) return 'xoa thu muc ' + m[1];
+    if ((m = /^delete(?: the)?(?: file)?\s+(.+)$/i.exec(t))) return 'xoa ' + self(m[1]);
+    if ((m = /^(?:open|show|read)(?: the)?(?: file| document| drawing)?\s+(.+?)(?:,?\s+(?:page|trang)\s+(\d+))?$/i.exec(t))) return 'mo ' + m[1] + (m[2] ? ' trang ' + m[2] : '');
+    // trộn: "mở file X page 5", "sang page 5"
+    return t.replace(/\s+page\s+(\d+)$/i, ' trang $1').replace(/^(sang|qua|tới|toi|đến|den) page (\d+)$/i, '$1 trang $2');
+  }
   function quick(raw) {
     const t0 = strip(raw).replace(/ ?phan tram/g, '%'), t = nums(t0), R = inReader();
     const n = (t.match(/\d+/) || [])[0] | 0;
@@ -5163,7 +5198,11 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     const tRun = performance.now(), tHear = tSpeak ? (tRun - tSpeak) / 1000 : 0, hl = hearLabel; tSpeak = 0; hearLabel = '';
     const secs = x => x.toFixed(1).replace('.', ',') + ' s';
     let fast = null;
-    for (const x of [q, ...(alts || [])]) { try { fast = quick(x) || named(x); } catch { fast = null; } if (fast) { q = x; break; } }
+    for (const x of [q, ...(alts || [])]) {
+      try { fast = quick(x) || named(x); } catch { fast = null; }
+      if (!fast) { const e = enCmd(x); if (e !== x.trim()) try { fast = quick(e) || named(e); if (fast) log('lệnh tiếng Anh/trộn hiểu là:', JSON.stringify(e)); } catch { fast = null; } }
+      if (fast) { q = x; break; }
+    }
     log('lệnh:', JSON.stringify(q), fast ? '→ app tự làm: ' + fast.map(a => a.op).join(',') : '→ gửi AI');
     if (fast) {
       if (tHear || hl) setTimeout(() => toast((hl || 'Nghe ' + secs(tHear)) + ' · app làm ngay, không cần AI', 2400), 50);
@@ -5553,7 +5592,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   root.querySelector('.vback').onclick = close;
   $('#vclose').onclick = close;
   $('#vlogBtn').onclick = showLog;
-  return { open, close, run: typed, holdStart, holdEnd, holdHint, holdLoose };
+  return { open, close, run: typed, enCmd, holdStart, holdEnd, holdHint, holdLoose };
 })();
 $('#apiBtn').onclick = () => Ask.setup();
 Ask.mark(); setInterval(Ask.mark, 2000);
