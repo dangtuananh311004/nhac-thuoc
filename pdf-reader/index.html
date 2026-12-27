@@ -3461,7 +3461,7 @@ const Ask = (() => {
   const oai = () => custom() && prov().fmt !== 'anthropic';
   const apiKey = () => localStorage.getItem(custom() ? CKEY : KEY) || '';
   const model = () => { if (custom()) return prov().model || ''; const m = localStorage.getItem(MKEY); return MODELS.some(x => x[0] === m) ? m : MODELS[0][0]; };
-  const effort = () => { const e = localStorage.getItem(EKEY); return EFFORTS.some(x => x[0] === e) ? e : 'medium'; };
+  const effort = () => { const e = localStorage.getItem(EKEY); return EFFORTS.some(x => x[0] === e) ? e : custom() ? 'high' : 'medium'; };
   const modelName = () => custom() ? (prov().model || 'chưa đặt model') : MODELS.find(m => m[0] === model())[1];
   // khi máy chủ người bán chặn CORS: gọi qua trạm trung chuyển của riêng bạn (Cloudflare Worker), trạm chuyển tiếp tới máy chủ
   const baseOf = () => String(prov().relay || prov().base || '').trim().replace(/\/+$/, '');
@@ -3582,29 +3582,54 @@ const Ask = (() => {
     sendB.disabled = !has || (!stream && !input.value.trim());
     const l = left();
     root.querySelector('.ctt b').textContent = custom() ? 'Trợ lý' : 'Claude';
-    $('#cmodel').textContent = modelName() + (custom() ? '' : ' · ' + effortName()) + ' · ' + (scope === 'doc' ? 'cả tài liệu' : 'trang ' + curPage) + (l != null && !custom() ? ' · còn ~' + money(Math.max(0, l)) : '');
+    $('#cmodel').textContent = modelName() + (custom() && !oai() ? '' : ' · ' + effortName()) + ' · ' + (scope === 'doc' ? 'cả tài liệu' : 'trang ' + curPage) + (l != null && !custom() ? ' · còn ~' + money(Math.max(0, l)) : '');
     root.querySelectorAll('.cseg button').forEach(b => b.classList.toggle('on', b.dataset.s === scope));
   }
 
   /* ----- ngữ cảnh gửi kèm ----- */
+  const QKEY = 'pdfr:aqual';
+  const qual = () => localStorage.getItem(QKEY) || 'high';
   async function pageContext() {
     const n = curPage, d = els[n - 1];
     const pg = pageProxies[d._idx];
     const vp1 = pg.getViewport({ scale: 1, rotation: pageRot(d._idx) });
-    const sc = Math.min(2.5, 1568 / Math.max(vp1.width, vp1.height));
+    const hi = qual() === 'high';
+    const side = hi ? 3136 : 1568;   // nét cao: dựng gấp đôi rồi cắt thành 4 ảnh phóng to
+    const sc = Math.min(hi ? 6 : 2.5, side / Math.max(vp1.width, vp1.height));
     const vp = pg.getViewport({ scale: sc, rotation: pageRot(d._idx) });
     const c = document.createElement('canvas');
     c.width = Math.round(vp.width); c.height = Math.round(vp.height);
     const ctx = c.getContext('2d', { alpha: false });
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
     await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-    const img = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    const jpg = (x, y, w, h, max) => {
+      const k = Math.min(1, max / Math.max(w, h));
+      const t = document.createElement('canvas');
+      t.width = Math.round(w * k); t.height = Math.round(h * k);
+      t.getContext('2d', { alpha: false }).drawImage(c, x, y, w, h, 0, 0, t.width, t.height);
+      const u = t.toDataURL('image/jpeg', 0.88).split(',')[1];
+      t.width = t.height = 0;
+      return u;
+    };
+    const img = jpg(0, 0, c.width, c.height, 1568);
+    const tiles = [];
+    if (hi) {
+      const W = c.width, H = c.height, ox = Math.round(W * 0.06), oy = Math.round(H * 0.06);
+      const names = ['trên bên trái', 'trên bên phải', 'dưới bên trái', 'dưới bên phải'];
+      [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([i, j], k) => {
+        const x = i ? Math.round(W / 2) - ox : 0, y = j ? Math.round(H / 2) - oy : 0;
+        const w = Math.round(W / 2) + ox, h = Math.round(H / 2) + oy;
+        tiles.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpg(x, y, Math.min(w, W - x), Math.min(h, H - y), 1568) } },
+          { type: 'text', text: `[Phóng to phần ${names[k]} của trang ${n}]` });
+      });
+    }
     c.width = c.height = 0;
     let text = '';
     try { text = (await pg.getTextContent()).items.map(i => i.str + (i.hasEOL ? '\n' : '')).join('').replace(/[ \t]+/g, ' ').trim(); } catch {}
     return [
       { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: img } },
-      { type: 'text', text: `[Ảnh chụp trang ${n}/${els.length} mà người dùng đang xem.${text ? ' Chữ trích từ trang:]\n' + text.slice(0, 20000) : ' Trang này không có lớp chữ, hãy đọc từ ảnh.]'}` }
+      ...tiles,
+      { type: 'text', text: `[Ảnh chụp toàn trang ${n}/${els.length} mà người dùng đang xem${tiles.length ? ', kèm 4 ảnh phóng to từng góc để đọc chữ nhỏ' : ''}.${text ? ' Chữ trích từ trang:]\n' + text.slice(0, 20000) : ' Trang này không có lớp chữ, hãy đọc từ ảnh.]'}` }
     ];
   }
   async function docContext(rec) {
@@ -3629,19 +3654,41 @@ const Ask = (() => {
     return [{ type: 'text', text: `[Chữ trích từ toàn bộ tài liệu "${cur.name}"${n >= 400000 ? ', đã cắt bớt vì quá dài' : ''}]\n` + out.join('\n') }];
   }
   /* ----- máy chủ kiểu OpenAI (/chat/completions) ----- */
+  // ảnh chỉ gửi ở câu hỏi mới nhất; các lượt trước giữ phần chữ để đỡ tốn token
+  const lastUser = msgs => { for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].role === 'user') return i; return -1; };
+  const noImg = (m, keep) => keep || typeof m.content === 'string' || m.role !== 'user' ? m
+    : { ...m, content: m.content.filter(b => b.type !== 'image').map(b => b.type === 'text' && /^\[Phóng to/.test(b.text) ? null : b).filter(Boolean) };
   function toOpenAI(msgs, system) {
     const out = system ? [{ role: 'system', content: system }] : [];
+    const li = lastUser(msgs);
+    msgs = msgs.map((m, i) => noImg(m, i === li));
     for (const m of msgs) {
       if (typeof m.content === 'string') { out.push({ role: m.role, content: m.content }); continue; }
       if (m.role === 'assistant') { out.push({ role: 'assistant', content: m.content.filter(b => b.type === 'text').map(b => b.text).join('') }); continue; }
       const parts = [];
       for (const b of m.content) {
         if (b.type === 'text') parts.push({ type: 'text', text: b.text });
-        else if (b.type === 'image') parts.push({ type: 'image_url', image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` } });
+        else if (b.type === 'image') parts.push({ type: 'image_url', image_url: { url: `data:${b.source.media_type};base64,${b.source.data}`, detail: 'high' } });
       }
       out.push({ role: 'user', content: parts });
     }
     return out;
+  }
+  // gửi mức suy luận (reasoning_effort); máy chủ không nhận thì gửi lại không có nó
+  const OEFF = { low: 'low', medium: 'medium', high: 'high', xhigh: 'high', max: 'high' };
+  async function callEffort(body, onText, signal) {
+    const b = { ...body, reasoning_effort: OEFF[effort()] || 'high' };
+    try { return await callOpenAI(b, onText, signal); }
+    catch (e) {
+      if (e.status !== 400 && e.status !== 422) throw e;
+      delete b.reasoning_effort;
+      try { return await callOpenAI(b, onText, signal); }
+      catch (e2) {
+        if (e2.status !== 400 && e2.status !== 422) throw e2;
+        delete b.max_completion_tokens; b.max_tokens = 8000;
+        return await callOpenAI(b, onText, signal);
+      }
+    }
   }
   class OAIError extends Error { constructor(status, body) { super('HTTP ' + status); this.status = status; this.body = body; } }
   async function callOpenAI(body, onText, signal) {
@@ -3685,7 +3732,7 @@ const Ask = (() => {
     return { text, usage, finish, model: mdl };
   }
   /* ----- máy chủ kiểu Anthropic (/v1/messages): gọi thẳng, chỉ gửi các header cơ bản để máy chủ người bán không chặn ----- */
-  const toAnth = msgs => msgs.map(m => m.role === 'assistant' && typeof m.content !== 'string'
+  const toAnth = msgs => msgs.map((m, i, a) => noImg(m, i === lastUser(a))).map(m => m.role === 'assistant' && typeof m.content !== 'string'
     ? { role: 'assistant', content: m.content.filter(b => b.type === 'text').map(b => b.text).join('') || '…' } : m);
   async function callAnth(body, onText, signal) {
     let res, last;
@@ -3758,7 +3805,8 @@ const Ask = (() => {
     const msgs = c.api.concat([{ role: 'user', content }]);
     const system = `Bạn là trợ lý đọc tài liệu bên trong app đọc PDF trên điện thoại. Người dùng đang đọc file "${rec.name}" (${els.length} trang); nhiều file là bản vẽ kỹ thuật (P&ID, sơ đồ điện, bố trí thiết bị).
 Trả lời bằng tiếng Việt, trừ khi người dùng hỏi bằng ngôn ngữ khác hoặc nhờ dịch. Viết ngắn gọn, dễ đọc trên màn hình nhỏ: đoạn ngắn, gạch đầu dòng khi cần, không dùng bảng.
-Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" để người dùng chạm vào là tới trang đó. Nếu tài liệu không có thông tin để trả lời, nói rõ như vậy thay vì đoán.`;
+Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" để người dùng chạm vào là tới trang đó. Nếu tài liệu không có thông tin để trả lời, nói rõ như vậy thay vì đoán.
+Đọc kỹ cả ảnh lẫn phần chữ trích từ trang trước khi trả lời. Với bản vẽ, dùng các ảnh phóng to để đọc chữ nhỏ, ghi đúng mã thiết bị, số tag, kích cỡ đường ống và thông số như trên bản vẽ, lần theo đường nối giữa các thiết bị khi được hỏi về dòng chảy hay liên động. Chỗ nào ảnh mờ, không đọc chắc được thì nói rõ là chưa chắc.`;
     const m = model();
     let text = '', raf = 0;
     const paint = () => { raf = 0; ab.innerHTML = md(text) || ab.innerHTML; if (list.scrollHeight - list.scrollTop - list.clientHeight < 120) list.scrollTop = list.scrollHeight; };
@@ -3770,14 +3818,15 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       try {
         const onT = t => { text += t; if (!raf) raf = requestAnimationFrame(paint); };
         const r = oai()
-          ? await callOpenAI({ model: m, stream: true, stream_options: { include_usage: true }, max_tokens: 8000, messages: toOpenAI(msgs, system) }, onT, ctl.signal)
+          ? await callEffort({ model: m, stream: true, stream_options: { include_usage: true }, max_completion_tokens: 16000, messages: toOpenAI(msgs, system) }, onT, ctl.signal)
           : await callAnth({ model: m, stream: true, max_tokens: 8000, system, messages: toAnth(msgs) }, onT, ctl.signal);
         if (raf) cancelAnimationFrame(raf);
         text = r.text || text;
         if (r.finish === 'length') text += '\n\n_(Câu trả lời dài quá nên bị cắt.)_';
         const u = oaiUsage(r.usage); const tok = u.input_tokens + u.output_tokens;
         addUsage({ tok, usd: 0 });
-        am.meta = tok ? num(tok) + ' token' : '';
+        const said = String(r.model || '').trim();
+        am.meta = [tok ? num(tok) + ' token' : '', said ? 'máy chủ báo model: ' + said + (said.toLowerCase().includes(m.toLowerCase()) ? '' : ' (khác model đã chọn: ' + m + ')') : 'máy chủ không báo model'].filter(Boolean).join(' · ');
         am.text = text; delete am.live;
         ab.innerHTML = md(text) + (am.meta ? `<div class="cmeta">${esc(am.meta)}</div>` : '');
         list.scrollTop = list.scrollHeight;
@@ -3867,11 +3916,13 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     const rec = cur;
     actionSheet(custom() ? 'Trợ lý' : 'Hỏi Claude', [
       { label: 'Nhà cung cấp: ' + (custom() ? 'máy chủ khác' : 'Claude'), icon: 'sync', fn: () => setTimeout(pickProv, 320) },
-      ...(custom() ? [{ label: 'Máy chủ, key và model', icon: 'key', fn: () => setTimeout(provForm, 320) }] : [
+      ...(custom() ? [{ label: 'Máy chủ, key và model', icon: 'key', fn: () => setTimeout(provForm, 320) },
+        ...(oai() ? [{ label: 'Mức suy luận: ' + effortName(), icon: 'spark', fn: () => setTimeout(pickEffort, 320) }] : [])] : [
         { label: 'Model: ' + modelName(), icon: 'spark', fn: () => setTimeout(pickModel, 320) },
         { label: 'Mức suy nghĩ: ' + effortName(), icon: 'spark', fn: () => setTimeout(pickEffort, 320) },
         { label: 'Chi phí và số dư', icon: 'save', fn: () => setTimeout(costSheet, 320) },
         { label: apiKey() ? 'Đổi API key' : 'Dán API key', icon: 'key', fn: setKey }]),
+      { label: 'Độ nét ảnh trang: ' + (qual() === 'high' ? 'Cao (đọc rõ chữ nhỏ)' : 'Thường (đỡ tốn token)'), icon: 'spark', fn: () => { localStorage.setItem(QKEY, qual() === 'high' ? 'normal' : 'high'); toast(qual() === 'high' ? 'Ảnh trang nét cao: gửi thêm 4 ảnh phóng to' : 'Ảnh trang thường: chỉ gửi 1 ảnh'); } },
       ...(rec && chatOf(rec).ui.length ? [{ label: 'Xoá cuộc trò chuyện', icon: 'trash', danger: true, fn: () => { chats.delete(rec.id); localStorage.removeItem('pdfr:chat:' + rec.id); render(); } }] : []),
       ...(apiKey() ? [{ label: 'Xoá API key khỏi máy này', icon: 'reset', danger: true, fn: () => { localStorage.removeItem(custom() ? CKEY : KEY); client = null; render(); toast('Đã xoá API key'); } }] : [])
     ]);
