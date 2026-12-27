@@ -1040,7 +1040,7 @@ const Folders = (() => {
       for (const r of own) { r.folder = g.id; touch(r); moved.push(r); }
       if (sel === f.id && !kids(f.id).length) sel = g.id;
     }
-    if (moved.length) { save(); fresh(); (async () => { for (const r of moved) await persist(r).catch(() => {}); })(); }
+    if (moved.length) { save(); fresh(); moved.forEach(r => persist(r).catch(() => {})); }
     return moved.length;
   }
   async function create(name, pid = '') {
@@ -1052,7 +1052,8 @@ const Folders = (() => {
     }
     const f = child(name, pid); renderLibrary(); return f;
   }
-  const resync = async fid => { for (const r of library) if (r.folder && within(r.folder, fid)) { touch(r); await persist(r).catch(() => {}); } };
+  // đổi tên thư mục: ghi lại mọi file bên trong cùng lúc, Drive tự gộp lần gửi của từng file sau 2 giây
+  const resync = fid => Promise.all(library.filter(r => r.folder && within(r.folder, fid)).map(r => { touch(r); return persist(r).catch(() => {}); }));
   async function rename(f, name) {
     if (name == null) { const r = await askText({ title: 'Đổi tên thư mục', value: f.name, ok: 'Lưu', icon: 'folder' }); if (!r || !r.value || !clean(r.value)) return; name = r.value; }
     f.name = clean(name); save(); renderLibrary(); resync(f.id);
@@ -1064,8 +1065,8 @@ const Folders = (() => {
     for (const k of ks) { if (up) k.parent = up.id; else delete k.parent; }
     list = list.filter(x => x !== f);
     save();
-    for (const r of library) if (r.folder === f.id) { if (up) r.folder = up.id; else delete r.folder; touch(r); await persist(r).catch(() => {}); }
-    for (const k of ks) resync(k.id);
+    await Promise.all(library.filter(r => r.folder === f.id).map(r => { if (up) r.folder = up.id; else delete r.folder; touch(r); return persist(r).catch(() => {}); }));
+    ks.forEach(k => resync(k.id));
     if (sel === f.id) sel = up ? up.id : '';
     try { localStorage.setItem('pdfr:fsel', sel); } catch {}
     renderLibrary();
@@ -2988,6 +2989,8 @@ const Sync = (() => {
     return { id: rec.id, name: rec.name, size: rec.size || 0, added: rec.added || 0, opened: rec.opened || 0, pages: rec.pages || 0,
       edits: rec.edits || newEdits(), page: m.page || 0, zoom: m.zoom || 1, t: rec.t || Date.now(), pdf: rec.gPdf || null, folder: Folders.byId(rec.folder) ? Folders.pathOf(rec.folder) : '', fchain: Folders.byId(rec.folder) ? Folders.chain(rec.folder).map(f => ({ id: f.id, name: f.name })) : [] };
   }
+  // tối đa 4 lần gửi lên Drive cùng lúc: đổi tên thư mục nhiều file không bị Google chặn vì gửi dồn
+  const lim = (() => { let n = 0; const q = []; const next = () => { if (n >= 4 || !q.length) return; n++; const [fn, res, rej] = q.shift(); Promise.resolve().then(fn).then(res, rej).finally(() => { n--; next(); }); }; return fn => new Promise((res, rej) => { q.push([fn, res, rej]); next(); }); })();
   const queue = (id, fn) => { const p = (chains.get(id) || Promise.resolve()).then(fn, fn); chains.set(id, p.catch(() => {})); return p; };
   const cleanName = n => n.replace(/[\\/]/g, '_');
   async function upload(rec) {
@@ -3019,7 +3022,7 @@ const Sync = (() => {
   function push(rec) {
     if (!ready || !rec) return;
     clearTimeout(timers.get(rec.id));
-    timers.set(rec.id, setTimeout(() => queue(rec.id, () => upload(rec)), 2000));
+    timers.set(rec.id, setTimeout(() => queue(rec.id, () => lim(() => upload(rec))), 2000));
   }
   // file đã xoá trên máy này, chờ xoá trên Drive
   let gone = []; try { gone = JSON.parse(ls('pdfr:gdel') || '[]'); } catch {}
