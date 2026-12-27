@@ -42,6 +42,7 @@ svg.i{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 .acts{display:flex;gap:8px}
 .hbtn{height:40px;min-width:40px;border-radius:99px;display:flex;align-items:center;justify-content:center;gap:6px;background:rgba(255,255,255,.1);color:#fff;padding:0 10px;font-weight:600;font-size:14.5px}
 .hbtn svg{width:20px;height:20px}
+#apiBtn{position:relative}#apiBtn .adot{position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:#8a8fb0;box-shadow:0 0 0 2px rgba(10,14,40,.9)}#apiBtn.on .adot{background:#4ade80}
 .hbtn.add{background:#fff;color:#1d1b19;padding:0 14px 0 11px}
 .hbtn.add svg{color:var(--acc)}
 .hbtn:active{transform:scale(.95)}
@@ -685,9 +686,10 @@ body.sky #home{overflow:hidden!important}
         <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><radialGradient id="i26a" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#1a1f4a"/><stop offset="1" stop-color="#05060f"/></radialGradient></defs><rect width="64" height="64" fill="url(#i26a)"/><circle cx="6" cy="8" r=".5" fill="#fff" opacity=".6"/><circle cx="56" cy="6" r=".5" fill="#fff" opacity=".6"/><circle cx="58" cy="50" r=".5" fill="#fff" opacity=".6"/><circle cx="8" cy="40" r=".5" fill="#fff" opacity=".6"/><circle cx="40" cy="56" r=".5" fill="#fff" opacity=".6"/><circle cx="52" cy="40" r=".5" fill="#fff" opacity=".6"/><circle cx="12" cy="58" r=".5" fill="#fff" opacity=".6"/><path d="M18 16 L30 12 L44 18 L46 30 L34 36 L20 32 L22 50" stroke="#ffd166" stroke-opacity=".6" fill="none"/><circle cx="18" cy="16" r="2" fill="#ffd166" opacity=".25"/><circle cx="18" cy="16" r="1.1" fill="#fff"/><circle cx="30" cy="12" r="3.2" fill="#ffd166" opacity=".25"/><circle cx="30" cy="12" r="1.6" fill="#fff"/><circle cx="44" cy="18" r="2" fill="#ffd166" opacity=".25"/><circle cx="44" cy="18" r="1.1" fill="#fff"/><circle cx="46" cy="30" r="3.2" fill="#ffd166" opacity=".25"/><circle cx="46" cy="30" r="1.6" fill="#fff"/><circle cx="34" cy="36" r="2" fill="#ffd166" opacity=".25"/><circle cx="34" cy="36" r="1.1" fill="#fff"/><circle cx="20" cy="32" r="2" fill="#ffd166" opacity=".25"/><circle cx="20" cy="32" r="1.1" fill="#fff"/><circle cx="22" cy="50" r="2" fill="#ffd166" opacity=".25"/><circle cx="22" cy="50" r="1.1" fill="#fff"/></svg></span></div>
         <div class="acts">
           <button class="hbtn" id="syncBtn" aria-label="Đồng bộ Google Drive"><svg class="i"><use href="#i-sync"/></svg><i class="sdot"></i></button>
-          <button class="hbtn add" id="addBtn" aria-label="Thêm PDF"><svg class="i"><use href="#i-plus"/></svg></button>
+          <button class="hbtn" id="apiBtn" aria-label="API key và model AI"><svg class="i"><use href="#i-key"/></svg><i class="adot"></i></button>
           <button class="hbtn" id="micBtn" aria-label="Điều khiển bằng giọng nói"><svg class="i"><use href="#i-mic"/></svg></button>
           <button class="hbtn" id="searchBtn" aria-label="Tìm tài liệu"><svg class="i"><use href="#i-search"/></svg></button>
+          <button class="hbtn add" id="addBtn" aria-label="Thêm PDF"><svg class="i"><use href="#i-plus"/></svg></button>
         </div>
       </div>
       <div class="hmeta"><span id="count"></span><button class="sync" id="sync"></button></div>
@@ -3931,7 +3933,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
 
   function pickProv() {
     actionSheet('Nhà cung cấp', [
-      { label: (custom() ? '' : '✓ ') + 'Claude · key mua từ Anthropic', icon: 'spark', fn: () => { localStorage.setItem(PKEY, JSON.stringify({ ...prov(), type: 'claude' })); client = null; render(); } },
+      { label: (custom() ? '' : '✓ ') + 'Claude · key mua từ Anthropic', icon: 'spark', fn: () => { localStorage.setItem(PKEY, JSON.stringify({ ...prov(), type: 'claude' })); client = null; render(); if (!apiKey()) setTimeout(setKey, 320); } },
       { label: (custom() ? '✓ ' : '') + 'Máy chủ khác · key mua từ người bán', icon: 'sync', fn: () => setTimeout(provForm, 320) }
     ]);
   }
@@ -4123,7 +4125,10 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     if (n >= 1 && n <= els.length) { close(); setTimeout(() => goTo(n), 250); }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('show') && !modal.classList.contains('show')) close(); });
-  return { open, close, send, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, callAnth, oaiErr, errText: e => custom() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
+  // nút chìa khoá ở màn hình chính: chưa có key thì chọn nhà cung cấp, có rồi thì mở cài đặt
+  function setup() { if (!apiKey()) pickProv(); else settings(); }
+  function mark() { const b = document.getElementById('apiBtn'); if (b) b.classList.toggle('on', !!apiKey()); }
+  return { open, close, send, setup, mark, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, callAnth, oaiErr, errText: e => custom() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
 })();
 $('#askBtn').onclick = () => Ask.open();
 /* ================= Điều khiển bằng giọng nói =================
@@ -4274,7 +4279,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     const t0 = strip(raw).replace(/ ?phan tram/g, '%'), t = nums(t0), R = inReader();
     const n = (t.match(/\d+/) || [])[0] | 0;
     if (R) {
-      if (/^(trang )?(sau|tiep|ke tiep|tiep theo|ke|duoi|ke tiep theo)( trang)?$|^(sang|qua|xuong|toi|den) trang( sau| tiep| tiep theo| ke| ke tiep| duoi)?$|^lat( sang)? trang$|^(tiep|tiep theo|sau)$/.test(t0)) return [{ op: 'next_page' }];
+      if (/^(trang )?(sau|tiep|ke tiep|tiep theo|ke|duoi|ke tiep theo)( trang)?$|^(sang|qua|xuong) trang( sau| tiep| tiep theo| ke| ke tiep| duoi)?$|^(toi|den) trang( sau| tiep| tiep theo| ke| ke tiep)$|^lat( sang)? trang$|^(tiep|tiep theo|sau)$/.test(t0)) return [{ op: 'next_page' }];
       if (/^(trang )?(truoc|lui|lui lai|tren)( trang)?$|^(quay lai|ve|len) trang( truoc| tren)?$|^(lui|lui lai|quay lai)( mot| 1)? trang$/.test(t0)) return [{ op: 'prev_page' }];
       let mm;
       if ((mm = /^(lui|lui lai|quay lai|ve truoc|len) (\d+) trang$/.exec(t)) && +mm[2]) return [{ op: 'goto_page', page: Math.max(1, curPage - mm[2]) }];
@@ -4466,6 +4471,8 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   return { open, close, run: typed };
 })();
 $('#micBtn').onclick = () => Voice.open();
+$('#apiBtn').onclick = () => Ask.setup();
+Ask.mark(); setInterval(Ask.mark, 2000);
 $('#rmicBtn').onclick = () => Voice.open();
 $('#syncBtn').onclick = () => { if (longPressed) { longPressed = false; return; } Sync.tap(); };
 onLongPress($('#syncBtn'), () => Sync.menu());
