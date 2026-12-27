@@ -4411,7 +4411,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       { label: 'Nhà cung cấp: ' + (custom() ? 'máy chủ khác' : 'Claude'), icon: 'sync', fn: () => setTimeout(pickProv, 320) },
       ...(custom() ? [{ label: 'Máy chủ, key và model', icon: 'key', fn: () => setTimeout(provForm, 320) },
         { label: 'Đo tốc độ, chọn model cho giọng nói', icon: 'spark', fn: () => setTimeout(speedTest, 320) },
-        ...([{ label: 'Nghe bằng máy chủ AI: ' + ((() => { try { return JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null')?.on; } catch { return false; } })() ? 'Bật' : 'Tắt'), icon: 'spark', fn: () => setTimeout(toggleSrvVoice, 320) }]),
+        ...([{ label: 'Nghe bằng máy chủ AI: ' + ((() => { try { return (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' })?.on; } catch { return false; } })() ? 'Bật' : 'Tắt'), icon: 'spark', fn: () => setTimeout(toggleSrvVoice, 320) }]),
         ...(oai() ? [{ label: 'Mức suy luận: ' + effortName(), icon: 'spark', fn: () => setTimeout(pickEffort, 320) }] : [])] : [
         { label: 'Model: ' + modelName(), icon: 'spark', fn: () => setTimeout(pickModel, 320) },
         { label: 'Mức suy nghĩ: ' + effortName(), icon: 'spark', fn: () => setTimeout(pickEffort, 320) },
@@ -4646,7 +4646,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     return t;
   }
   async function toggleSrvVoice() {
-    let v = null; try { v = JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null'); } catch {}
+    let v = null; try { v = (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' }); } catch {}
     if (v && v.on) { localStorage.setItem('pdfr:vsrv', JSON.stringify({ ...v, on: false })); toast('Đã tắt. Giọng nói dùng lại nhận dạng của máy.'); return; }
     const P = prov();
     const ids = await listModels({ ...P, base: P.relay || P.base, key: apiKey() }).catch(() => []);
@@ -4783,7 +4783,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       if (ending) { const x = ending, t0 = Date.now(); const w = setInterval(() => { if (ending !== x || Date.now() - t0 > 2500) { clearInterval(w); if (down) start(); else ui(''); } }, 100); } else start();
     }
     /* "Nghe bằng máy chủ AI" đang bật: tự ghi âm khi giữ, nhả ra thì gửi đoạn ghi âm đi chuyển thành chữ */
-    const srvOn = () => { try { const v = JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null'); return v && v.on && custom() && !!apiKey() ? v : null; } catch { return null; } };
+    const srvOn = () => { try { const v = (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' }); return v && v.on && custom() && !!apiKey() ? v : null; } catch { return null; } };
     let mr = null, ms = null, recWant = false, discard = false;
     const dropMic = () => { if (ms) { ms.getTracks().forEach(t => t.stop()); ms = null; } };
     async function recStart(v) {
@@ -5333,7 +5333,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
 
   /* ----- nghe bằng máy chủ AI: thu âm rồi gửi máy chủ chuyển thành chữ (tự bật, tốn tiền) ----- */
   const SRVK = 'pdfr:vsrv';
-  const srv = () => { try { const v = JSON.parse(localStorage.getItem(SRVK) || 'null'); return v && v.on && Ask.custom() && Ask.hasKey() ? v : null; } catch { return null; } };
+  const srv = () => { try { const v = (JSON.parse(localStorage.getItem(SRVK) || 'null') || { on: true, model: 'whisper-1' }); return v && v.on && Ask.custom() && Ask.hasKey() ? v : null; } catch { return null; } };
   let mrec = null, mstream = null, actx = null;
   async function record() {
     stopAll();
