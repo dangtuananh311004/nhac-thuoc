@@ -1002,6 +1002,23 @@ const Folders = (() => {
     for (const part of path.split('/').map(x => x.trim()).filter(Boolean)) f = child(part, f && f.id);
     return f || child(path, '');
   }
+  // nhận thư mục từ Drive: theo mã thư mục nếu có (đổi tên ở máy khác vẫn khớp), không thì theo đường dẫn tên
+  function adopt(r) {
+    const ch = Array.isArray(r.fchain) ? r.fchain.filter(x => x && x.id && x.name) : [];
+    if (!ch.length) return ensure(r.folder);
+    let pid = '', changed = false, f = null;
+    for (const x of ch) {
+      f = byId(x.id);
+      if (!f) { f = { id: String(x.id), name: clean(x.name) }; if (pid) f.parent = pid; list.push(f); changed = true; }
+      else {
+        if (f.name !== clean(x.name)) { f.name = clean(x.name); changed = true; }
+        if ((f.parent || '') !== pid) { if (pid) f.parent = pid; else delete f.parent; changed = true; }
+      }
+      pid = f.id;
+    }
+    if (changed) save();
+    return f;
+  }
   async function create(name, pid = '') {
     if (name == null) {
       const p = byId(pid);
@@ -1129,7 +1146,7 @@ const Folders = (() => {
     else if (sel === LOOSE && !nl) sel = '';
     chip('', null, false, 'plus', async () => { const f = await create(); if (f) setSel(f.id); }, ' add').setAttribute('aria-label', 'Tạo thư mục mới');
   }
-  return { get list() { return list; }, get sel() { return sel; }, byId, find, count, ensure, setSel, create, rename, remove, move, menu, pick, bar, parentOf, kids, tops, chain, within, pathOf, label };
+  return { get list() { return list; }, get sel() { return sel; }, byId, find, count, ensure, adopt, setSel, create, rename, remove, move, menu, pick, bar, parentOf, kids, tops, chain, within, pathOf, label };
 })();
 
 function renderLibrary() {
@@ -2860,7 +2877,7 @@ const Sync = (() => {
   function body(rec) {
     const m = getMeta(rec.id);
     return { id: rec.id, name: rec.name, size: rec.size || 0, added: rec.added || 0, opened: rec.opened || 0, pages: rec.pages || 0,
-      edits: rec.edits || newEdits(), page: m.page || 0, zoom: m.zoom || 1, t: rec.t || Date.now(), pdf: rec.gPdf || null, folder: Folders.byId(rec.folder) ? Folders.pathOf(rec.folder) : '' };
+      edits: rec.edits || newEdits(), page: m.page || 0, zoom: m.zoom || 1, t: rec.t || Date.now(), pdf: rec.gPdf || null, folder: Folders.byId(rec.folder) ? Folders.pathOf(rec.folder) : '', fchain: Folders.byId(rec.folder) ? Folders.chain(rec.folder).map(f => ({ id: f.id, name: f.name })) : [] };
   }
   const queue = (id, fn) => { const p = (chains.get(id) || Promise.resolve()).then(fn, fn); chains.set(id, p.catch(() => {})); return p; };
   const cleanName = n => n.replace(/[\\/]/g, '_');
@@ -2932,12 +2949,12 @@ const Sync = (() => {
     if (!rec) {
       if (!r.pdf) return;
       rec = { id: r.id, name: r.name, size: r.size, added: r.added, opened: r.opened, pages: r.pages, thumb: null, edits, t: r.t, gPdf: r.pdf, gMeta: metaId, gName: r.name, synced: true };
-      if (r.folder) rec.folder = Folders.ensure(r.folder).id;
+      if (r.folder) rec.folder = Folders.adopt(r).id;
       library.push(rec);
     } else if ((r.t || 0) > (rec.t || 0)) {
       const was = JSON.stringify(rec.edits), structural = JSON.stringify([rec.edits.order, rec.edits.rot]) !== JSON.stringify([edits.order, edits.rot]);
       Object.assign(rec, { name: r.name, gName: r.name, opened: r.opened, pages: r.pages || rec.pages, edits, t: r.t, gPdf: r.pdf || rec.gPdf, gMeta: metaId, synced: true });
-      if ('folder' in r) { if (r.folder) rec.folder = Folders.ensure(r.folder).id; else delete rec.folder; }
+      if ('folder' in r) { if (r.folder) rec.folder = Folders.adopt(r).id; else delete rec.folder; }
       if (was !== JSON.stringify(edits)) {
         rec.thumb = null;
         if (cur === rec && pdf) { undoStack = []; clearAnnCanvases(); if (structural) { const n = curPage; buildPages(); goTo(Math.min(n, els.length), false); } else redrawAnns(); updateUI(); }
