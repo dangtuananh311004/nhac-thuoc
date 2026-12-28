@@ -11,6 +11,13 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: Lấy model nghe tiếng Việt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ios/Model
+          gh release download nghe-v1 --dir ios/Model --pattern 'chunkformer*' || echo "chưa có model, chỉ thử biên dịch"
+          ls -l ios/Model
       - name: Tạo project
         working-directory: ios
         run: |
@@ -31,11 +38,12 @@ jobs:
           path: |
             ios/build/DocPDF.ipa
       - name: Đưa lên Releases
+        if: ${{ hashFiles('ios/Model/chunkformer.onnx') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view ios-v1.1.0 >/dev/null 2>&1 || gh release create ios-v1.1.0 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.1" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn."
-          gh release upload ios-v1.1.0 ios/build/DocPDF.ipa --clobber
+          gh release view ios-v1.2.0 >/dev/null 2>&1 || gh release create ios-v1.2.0 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.2" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn. Bộ nghe tiếng Việt trong app: khanhld/chunkformer-ctc-large-vie (Khanh Le), giấy phép CC BY-NC 4.0, đã chuyển sang ONNX và nén 8 bit."
+          gh release upload ios-v1.2.0 ios/build/DocPDF.ipa --clobber
   thu:
     if: ${{ !contains(github.event.head_commit.message, '[chỉ đóng gói]') }}
     strategy:
@@ -46,6 +54,13 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: Lấy model nghe tiếng Việt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ios/Model
+          gh release download nghe-v1 --dir ios/Model --pattern 'chunkformer*' || echo "chưa có model, chỉ thử biên dịch"
+          ls -l ios/Model
       - name: Dựng app và mở máy giả lập
         working-directory: ios
         run: |
@@ -58,11 +73,14 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
           xcrun simctl bootstatus "$SIM" -b | tail -2
       - name: Mở thử và in ảnh
+        env:
+          GH_TOKEN: ${{ github.token }}
         working-directory: ios
         run: |
+          gh release download nghe-v1 --pattern 'cau-thu.wav' --output thu.wav || true
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/DocPDF.app
           xcrun simctl privacy "$SIM" grant microphone com.docpdf.reader || true
-          xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES
+          xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES -thuWav "$PWD/thu.wav"
           for t in 8 45; do
             sleep $t
             xcrun simctl io "$SIM" screenshot --type=jpeg a.jpg

@@ -69,6 +69,16 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             }
             return
         }
+        if cmd == "transcribe" {     // trang gửi đoạn đã thu, model trong máy chép thành chữ
+            guard let b64 = body["b64"] as? String, let pcm = Data(base64Encoded: b64) else { return }
+            ChunkFormer.shared.transcribe(pcm) { [weak self] result in
+                switch result {
+                case .success(let text): self?.reply(id, ["text": text])
+                case .failure(let e): self?.reply(id, ["error": e.localizedDescription])
+                }
+            }
+            return
+        }
         guard let s = session, s.id == id else { return }
         switch cmd {
         case "stop": finish(s)
@@ -250,6 +260,11 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
         DispatchQueue.main.async { self.interrupted() }
+    }
+
+    private func reply(_ id: Int, _ data: [String: Any]) {
+        webView?.callAsyncJavaScript("window.__chunkformer && window.__chunkformer(id, data)",
+                                     arguments: ["id": id, "data": data], in: nil, in: .page, completionHandler: nil)
     }
 
     private func send(_ s: Session, _ type: String, _ data: [String: Any] = [:]) {

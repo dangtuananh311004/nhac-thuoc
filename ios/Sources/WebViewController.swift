@@ -29,6 +29,11 @@ final class WebViewController: UIViewController {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        if ChunkFormer.available {
+            config.userContentController.addUserScript(
+                WKUserScript(source: "window.__docpdfChunk = true", injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+            ChunkFormer.shared.warm()
+        }
         if let url = Bundle.main.url(forResource: "speech-shim", withExtension: "js"),
            let js = try? String(contentsOf: url, encoding: .utf8) {
             config.userContentController.addUserScript(
@@ -52,6 +57,11 @@ final class WebViewController: UIViewController {
 
         buildFailureView()
         loadHome()
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        ChunkFormer.shared.unload()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -184,6 +194,13 @@ extension WebViewController: WKNavigationDelegate {
     #if DEBUG
     /// Chạy trên máy giả lập khi đóng gói: trang có hiện không, micro gốc có trả âm thanh về trang không.
     private func selfTest() {
+        // Câu mẫu cho bộ nghe trong máy: -thuWav <file wav 16 kHz, 16 bit, một kênh, đầu file 44 byte>
+        if let p = UserDefaults.standard.string(forKey: "thuWav"), let d = FileManager.default.contents(atPath: p), d.count > 44 {
+            for _ in 0..<2 {
+                let t = Date()
+                ChunkFormer.shared.transcribe(d.subdata(in: 44..<d.count)) { NSLog("DocPDF TUTEST nghe %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0)) }
+            }
+        }
         webView.callAsyncJavaScript("""
             const out = { chu: document.body.innerText.length, nut: !!document.querySelector('#ptt'), thuAm: pcmRec.name, lan: [] };
             for (let i = 0; i < 3; i++) {
