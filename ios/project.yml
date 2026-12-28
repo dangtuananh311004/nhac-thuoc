@@ -2,10 +2,6 @@ name: DocPDF
 options:
   bundleIdPrefix: com.docpdf
   deploymentTarget: { iOS: "16.0" }
-packages:
-  onnxruntime:
-    url: https://github.com/microsoft/onnxruntime-swift-package-manager
-    from: 1.20.0
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -23,13 +19,19 @@ targets:
         optional: true
         buildPhase: resources
     dependencies:
-      - package: onnxruntime
-        product: onnxruntime
+      # thư viện tĩnh chính thức của ONNX Runtime, workflow tải về lúc đóng gói
+      - framework: Vendor/onnxruntime.xcframework
+        embed: false
+      - sdk: CoreML.framework
+        weak: true
+      - sdk: libc++.tbd
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.docpdf.reader
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/DocPDF-Bridging-Header.h
+        HEADER_SEARCH_PATHS: $(SRCROOT)/Vendor/Headers
     info:
       path: Info.plist
       properties:

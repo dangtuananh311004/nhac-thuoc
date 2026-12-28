@@ -6,18 +6,49 @@ on:
 permissions:
   contents: write
 jobs:
+  model:   # tải ChunkFormer từ Hugging Face, đổi sang ONNX 8 bit (giữ lại giữa các lần, chỉ làm lại khi đổi export.py)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: giu
+        with:
+          path: ra
+          key: chunkformer-${{ hashFiles('ios/model/**') }}
+      - uses: actions/setup-python@v5
+        if: steps.giu.outputs.cache-hit != 'true'
+        with: { python-version: '3.13' }
+      - name: Đổi model
+        if: steps.giu.outputs.cache-hit != 'true'
+        run: |
+          pip install -q -r ios/model/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+          git clone -q https://github.com/khanld/chunkformer nguon && git -C nguon checkout -q 24b12583947d2338bb39f005637ee43a64c364e7
+          mkdir goc && cd goc
+          for f in config.yaml global_cmvn vocab.txt pytorch_model.bin; do
+            curl -fsSL --retry 3 -o $f https://huggingface.co/khanhld/chunkformer-ctc-large-vie/resolve/311fc03558a895dc2b32957f2fb4236c7fb1455b/$f
+          done
+          echo "c9c9d6e0dab607655c8babb01718066f6e08ccc8e6419acc1a67df971ad7ee99  pytorch_model.bin" | sha256sum -c
+          cd .. && python ios/model/export.py goc nguon tam
+          mkdir -p ra && mv tam/int8.onnx ra/chunkformer.onnx && cp goc/vocab.txt ra/chunkformer-vocab.txt
+          python -c "import soundfile as sf; x,r=sf.read('nguon/samples/audios/audio_2.wav',dtype='int16'); sf.write('ra/cau-thu.wav',x,r,'PCM_16')"
+          ls -l ra
+      - uses: actions/upload-artifact@v4
+        with: { name: model, path: ra, compression-level: 0, retention-days: 3 }
   build:
+    needs: model
     runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Lấy model nghe tiếng Việt
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with: { name: model, path: ios/Model }
+      - name: Lấy ONNX Runtime
         run: |
-          mkdir -p ios/Model
-          gh release download nghe-v1 --dir ios/Model --pattern 'chunkformer*' || echo "chưa có model, chỉ thử biên dịch"
-          ls -l ios/Model
+          mv ios/Model/cau-thu.wav ios/thu.wav && ls -l ios/Model
+          curl -fsSL --retry 3 -o /tmp/ort.zip https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.30.0.zip
+          shasum -a 256 /tmp/ort.zip
+          unzip -q /tmp/ort.zip -d ios/Vendor && ls ios/Vendor ios/Vendor/onnxruntime.xcframework
       - name: Tạo project
         working-directory: ios
         run: |
@@ -38,13 +69,13 @@ jobs:
           path: |
             ios/build/DocPDF.ipa
       - name: Đưa lên Releases
-        if: ${{ hashFiles('ios/Model/chunkformer.onnx') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view ios-v1.2.0 >/dev/null 2>&1 || gh release create ios-v1.2.0 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.2" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn. Bộ nghe tiếng Việt trong app: khanhld/chunkformer-ctc-large-vie (Khanh Le), giấy phép CC BY-NC 4.0, đã chuyển sang ONNX và nén 8 bit."
           gh release upload ios-v1.2.0 ios/build/DocPDF.ipa --clobber
   thu:
+    needs: model
     if: ${{ !contains(github.event.head_commit.message, '[chỉ đóng gói]') }}
     strategy:
       fail-fast: false
@@ -54,13 +85,14 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Lấy model nghe tiếng Việt
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with: { name: model, path: ios/Model }
+      - name: Lấy ONNX Runtime
         run: |
-          mkdir -p ios/Model
-          gh release download nghe-v1 --dir ios/Model --pattern 'chunkformer*' || echo "chưa có model, chỉ thử biên dịch"
-          ls -l ios/Model
+          mv ios/Model/cau-thu.wav ios/thu.wav && ls -l ios/Model
+          curl -fsSL --retry 3 -o /tmp/ort.zip https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.30.0.zip
+          shasum -a 256 /tmp/ort.zip
+          unzip -q /tmp/ort.zip -d ios/Vendor && ls ios/Vendor ios/Vendor/onnxruntime.xcframework
       - name: Dựng app và mở máy giả lập
         working-directory: ios
         run: |
@@ -73,11 +105,8 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
           xcrun simctl bootstatus "$SIM" -b | tail -2
       - name: Mở thử và in ảnh
-        env:
-          GH_TOKEN: ${{ github.token }}
         working-directory: ios
         run: |
-          gh release download nghe-v1 --pattern 'cau-thu.wav' --output thu.wav || true
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/DocPDF.app
           xcrun simctl privacy "$SIM" grant microphone com.docpdf.reader || true
           xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES -thuWav "$PWD/thu.wav"

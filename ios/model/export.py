@@ -1,6 +1,10 @@
-"""Gộp fbank + encoder + CTC thành một file ONNX: vào là PCM 16 kHz (thang int16), ra là mã chữ từng khung."""
-import sys,math,torch,time,os
-sys.path.insert(0,'/tmp/cfgh/chunkformer-main')
+"""Gộp fbank + encoder + CTC của ChunkFormer thành một file ONNX cho app iPhone: vào là PCM 16 kHz (thang int16),
+ra là mã chữ từng khung 80 ms. ios.yml chạy file này lúc đóng gói.
+
+    python export.py <thư mục khanhld/chunkformer-ctc-large-vie> <mã nguồn github.com/khanld/chunkformer> <thư mục ra>
+"""
+import sys,math,torch,os
+sys.path.insert(0,sys.argv[2])
 from chunkformer import ChunkFormerModel
 from chunkformer.onnx.wrappers import EncoderFullOnnx
 import torchaudio.compliance.kaldi as K
@@ -40,25 +44,28 @@ class Net(torch.nn.Module):
         if e.normalize_before and e.final_norm: h=e.after_norm(h)
         return s.ctc(h)[0].argmax(-1)
 if __name__=='__main__':
-    src,out=sys.argv[1:3]; os.makedirs(out,exist_ok=True)
+    src,repo,out=sys.argv[1:4]; os.makedirs(out,exist_ok=True)
     m=ChunkFormerModel.from_pretrained(src).eval(); net=Net(m).eval()
     import soundfile as sf
-    x=torch.tensor(sf.read('/tmp/cfgh/chunkformer-main/samples/audios/audio_1.wav',dtype='int16')[0]).float()
+    x=torch.tensor(sf.read(repo+'/samples/audios/audio_1.wav',dtype='int16')[0]).float()
     ref=K.fbank(x[None],num_mel_bins=80,frame_length=25,frame_shift=10,dither=0.0,energy_floor=0.0,sample_frequency=16000)
     f=net.fb(x); print('fbank lệch tối đa',(f-ref).abs().max().item(),f.shape,ref.shape)
     import glob,soundfile,types
     G={}
-    for p in sorted(glob.glob('/tmp/cfgh/chunkformer-main/samples/audios/*.wav')):   # kết quả của bản gốc, trước khi thay lớp conv
+    for p in sorted(glob.glob(repo+'/samples/audios/*.wav')):   # kết quả của bản gốc, trước khi thay lớp conv
         w=soundfile.read(p,dtype='int16')[0].astype('float32')
         with torch.no_grad(): ff=K.fbank(torch.tensor(w)[None],num_mel_bins=80,dither=0.0,energy_floor=0.0)[None]; G[p]=m.model.ctc.ctc_lo(EncoderFullOnnx(m.model.encoder)(ff,torch.tensor([ff.shape[1]]))[0])[0].argmax(-1).numpy()
     for b in m.model.encoder.encoders: b.conv_module.forward=types.MethodType(conv_full,b.conv_module)
     with torch.no_grad(): torch.onnx.export(net,(x,),out+'/f32.onnx',input_names=['pcm'],output_names=['ids'],dynamic_axes={'pcm':{0:'n'},'ids':{0:'t'}},opset_version=17,dynamo=False)
     from onnxruntime.quantization import quantize_dynamic,QuantType
-    quantize_dynamic(out+'/f32.onnx',out+'/int8.onnx',weight_type=QuantType.QInt8,op_types_to_quantize=['MatMul','Gemm'],per_channel=True)
+    import onnx
+    # phổ năng lượng chênh lệch rất lớn, nén 8 bit lớp mel là hỏng hết chữ: để nguyên lớp đó
+    fb=[n.name for n in onnx.load(out+'/f32.onnx',load_external_data=False).graph.node if n.op_type=='MatMul' and '/fb/' in n.name]
+    quantize_dynamic(out+'/f32.onnx',out+'/int8.onnx',weight_type=QuantType.QInt8,op_types_to_quantize=['MatMul'],per_channel=True,nodes_to_exclude=fb)
     import onnxruntime as ort
     ss=ort.InferenceSession(out+'/f32.onnx'); s8=ort.InferenceSession(out+'/int8.onnx')
     for p,g in G.items():
         w=soundfile.read(p,dtype='int16')[0].astype('float32')
         o=ss.run(None,{'pcm':w})[0]; q=s8.run(None,{'pcm':w})[0]; print('khớp bản gốc: f32',(o==g).mean(),'int8',(q==g).mean(),len(g))
+        assert (o==g).all() and (q==g).mean()>0.95, 'model đổi xong nghe khác bản gốc'
     print({k:os.path.getsize(out+'/'+k)//2**20 for k in os.listdir(out)})
-    torch.save(net.state_dict(),out+'/x') if 0 else None
