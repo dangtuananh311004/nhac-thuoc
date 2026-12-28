@@ -46,9 +46,11 @@ jobs:
       - name: Lấy ONNX Runtime
         run: |
           mv ios/Model/cau-thu.wav ios/thu.wav && ls -l ios/Model
-          curl -fsSL --retry 3 -o /tmp/ort.zip https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.30.0.zip
-          shasum -a 256 /tmp/ort.zip
-          unzip -q /tmp/ort.zip -d ios/Vendor && ls ios/Vendor ios/Vendor/onnxruntime.xcframework
+          curl -fsSL --retry 3 -o /tmp/ort.zip https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.30.0/microsoft.ml.onnxruntime.1.30.0.nupkg
+          echo "30df119bd9164eaa187666d93147448fdd4a9a1a3caf83f1505daf7af2d1c5d2  /tmp/ort.zip" | shasum -a 256 -c
+          unzip -q /tmp/ort.zip 'build/native/include/*' 'runtimes/ios/*' -d /tmp/ort
+          mkdir -p ios/Vendor && mv /tmp/ort/build/native/include ios/Vendor/Headers
+          unzip -q /tmp/ort/runtimes/ios/native/onnxruntime.xcframework.zip -d ios/Vendor && ls ios/Vendor ios/Vendor/onnxruntime.xcframework
       - name: Tạo project
         working-directory: ios
         run: |
@@ -90,9 +92,11 @@ jobs:
       - name: Lấy ONNX Runtime
         run: |
           mv ios/Model/cau-thu.wav ios/thu.wav && ls -l ios/Model
-          curl -fsSL --retry 3 -o /tmp/ort.zip https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.30.0.zip
-          shasum -a 256 /tmp/ort.zip
-          unzip -q /tmp/ort.zip -d ios/Vendor && ls ios/Vendor ios/Vendor/onnxruntime.xcframework
+          curl -fsSL --retry 3 -o /tmp/ort.zip https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.30.0/microsoft.ml.onnxruntime.1.30.0.nupkg
+          echo "30df119bd9164eaa187666d93147448fdd4a9a1a3caf83f1505daf7af2d1c5d2  /tmp/ort.zip" | shasum -a 256 -c
+          unzip -q /tmp/ort.zip 'build/native/include/*' 'runtimes/ios/*' -d /tmp/ort
+          mkdir -p ios/Vendor && mv /tmp/ort/build/native/include ios/Vendor/Headers
+          unzip -q /tmp/ort/runtimes/ios/native/onnxruntime.xcframework.zip -d ios/Vendor && ls ios/Vendor ios/Vendor/onnxruntime.xcframework
       - name: Dựng app và mở máy giả lập
         working-directory: ios
         run: |
