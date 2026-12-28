@@ -867,7 +867,7 @@ body.sky #cont{left:86px}
     <div id="vwave" class="wave"></div>
     <div id="vsay"></div>
     <div class="voptions">
-      <button class="vlogl" id="voiceMode">Bộ nghe Việt – Anh</button>
+    <button class="vlogl" id="voiceMode">Việt – Anh tự động</button>
       <button class="vlogl" id="vlogBtn">Nhật ký giọng nói</button>
     </div>
     <div class="cin"><input id="vinput" type="text" placeholder="Hoặc gõ lệnh…" enterkeyhint="send" autocomplete="off"><button id="vgo" aria-label="Làm"><svg class="i"><use href="#i-send"/></svg></button></div>
@@ -892,7 +892,6 @@ body.sky #cont{left:86px}
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
-const deviceLanguage = () => localStorage.getItem('pdfr:localLang') === 'en-US' ? 'en-US' : 'vi-VN';
 const canRecord = () => window.__docpdfApp || !!navigator.mediaDevices?.getUserMedia;
 const PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/';
 let pdfEngine;
@@ -4026,14 +4025,62 @@ function wav16(pcm) {
   for (let i = 0; i < pcm.length; i++) dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i] * g)) * 0x7fff, true);
   return new Uint8Array(dv.buffer);
 }
-// Móc tương thích với DocPDF 1.1, nơi cầu nối chỉ bật khi có cả pcmRec và liveStt.
+// DocPDF 1.1 kiểm tra tên hàm này trước khi bật cầu nối PCM.
 function liveStt() {
   return { stop() {}, reuse: async () => null };
 }
-function nativePreview(R, show) {
-  if (R.ended) R.onText = t => { if (!document.querySelector('#ptt.far')) show(t); };
-  return { stop() { if (R.ended) R.onText = null; }, reuse: async () => null };
-}
+const localSpeech = (() => {
+  let worker, loading, nextId = 0, status = '';
+  const pending = new Map();
+  function reset(message) {
+    worker?.terminate();
+    worker = loading = null;
+    status = '';
+    for (const job of pending.values()) { clearTimeout(job.timer); job.reject(new Error(message)); }
+    pending.clear();
+  }
+  function request(pcm) {
+    return new Promise((resolve, reject) => {
+      if (!worker) {
+        worker = new Worker('./voice-worker.js?v=1.3', { type: 'module' });
+        worker.onerror = () => reset('Không tải được bộ nghe trên máy. Kiểm tra mạng rồi thử lại.');
+        worker.onmessage = ({ data }) => {
+          if (data.progress) {
+            const { loaded, total } = data.progress;
+            status = 'Đang tải bộ nghe · ' + Math.floor(100 * loaded / total) + '%';
+            return;
+          }
+          const job = pending.get(data.id);
+          if (!job) return;
+          if (data.error) return reset('Bộ nghe trên máy gặp lỗi. Kiểm tra mạng rồi thử lại.');
+          clearTimeout(job.timer); pending.delete(data.id);
+          job.resolve(data.text || '');
+        };
+      }
+    const id = ++nextId;
+      const timer = setTimeout(() => reset('Bộ nghe phản hồi quá chậm. Hãy thử lại.'), 120000);
+      pending.set(id, { resolve, reject, timer });
+      worker.postMessage({ id, pcm });
+    });
+  }
+  function prepare() {
+    if (!loading) {
+      status = 'Đang tải bộ nghe Việt – Anh · khoảng 100 MB lần đầu';
+      loading = request().then(() => { status = ''; }).catch(e => { loading = null; throw e; });
+    }
+    return loading;
+  }
+  async function read(pcm, notify) {
+    const ready = prepare();
+    const update = () => { if (notify && status) notify(status); };
+    update();
+    const timer = setInterval(update, 300);
+    try { await ready; } finally { clearInterval(timer); }
+    if (notify) notify('Đang chép chữ trên máy…');
+    return request(pcm);
+  }
+  return { prepare, read };
+})();
 const Ask = (() => {
   const KEY = 'pdfr:akey', MKEY = 'pdfr:amodel', EKEY = 'pdfr:aeffort';
   // các model Claude hiện ra, giống màn "Mô hình" của app Claude (mã gửi đi theo tài liệu chính thức)
@@ -4665,7 +4712,6 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     actionSheet(custom() ? 'Trợ lý' : 'Hỏi Claude', [
       { label: 'Nhà cung cấp: ' + (custom() ? 'máy chủ khác' : 'Claude'), icon: 'sync', fn: () => setTimeout(pickProv, 320) },
       voiceItem(),
-      soxItem(),
       ...(custom() ? [{ label: 'Máy chủ, key và model', icon: 'key', fn: () => setTimeout(provForm, 320) },
         { label: 'Đo tốc độ, chọn model cho giọng nói', icon: 'spark', fn: () => setTimeout(speedTest, 320) },
         ...([{ label: 'Nghe bằng máy chủ AI: ' + ((() => { try { return (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' })?.on; } catch { return false; } })() ? 'Bật' : 'Tắt'), icon: 'spark', fn: () => setTimeout(toggleSrvVoice, 320) }]),
@@ -4684,8 +4730,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     actionSheet('Nhà cung cấp', [
       { label: (custom() ? '' : '✓ ') + 'Claude · key mua từ Anthropic', icon: 'spark', fn: () => { localStorage.setItem(PKEY, JSON.stringify({ ...prov(), type: 'claude' })); client = null; render(); if (!apiKey()) setTimeout(setKey, 320); } },
       { label: (custom() ? '✓ ' : '') + 'Máy chủ khác · key mua từ người bán', icon: 'sync', fn: () => setTimeout(provForm, 320) },
-      voiceItem(),
-      soxItem()
+      voiceItem()
     ]);
   }
   // biểu mẫu máy chủ khác: kiểu API, địa chỉ, key, model chat, model cho giọng nói
@@ -4847,11 +4892,12 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   } catch {}
   // Key riêng cho micro, chỉ giữ trong bộ nhớ của trang đang mở.
   let gptVoiceKey = '';
-  const voiceSource = () => gptVoiceKey ? 'GPT' : soxKey() ? 'Soniox' : sellerOn() ? 'Máy chủ AI' : deviceLanguage() === 'en-US' ? 'Máy · English' : 'Máy · Tiếng Việt';
-  const voiceItem = () => ({ label: 'Bộ nghe Việt – Anh · ' + voiceSource(), icon: 'mic', fn: voiceMenu });
-  const refreshVoiceMode = () => { $('#voiceMode').textContent = 'Bộ nghe Việt – Anh · ' + voiceSource(); };
+  const voiceSource = () => gptVoiceKey ? 'GPT' : soxKey() ? 'Soniox' : sellerOn() ? 'Máy chủ AI' : 'Trên máy';
+  const voiceItem = () => ({ label: 'Việt – Anh tự động · ' + voiceSource(), icon: 'mic', fn: voiceMenu });
+  const refreshVoiceMode = () => { $('#voiceMode').textContent = 'Việt – Anh tự động · ' + voiceSource(); };
   function voiceMenu() {
-    actionSheet('Bộ nghe Việt – Anh', [
+    actionSheet('Việt – Anh tự động', [
+      { label: 'Đang dùng · ' + voiceSource(), icon: 'mic', fn: () => toast('Nói cả tiếng Việt và tiếng Anh trong cùng một câu.') },
       { label: 'GPT · ' + (gptVoiceKey ? 'Đổi API key' : 'Dùng API key OpenAI'), icon: 'key', fn: async () => {
         const r = await askText({ title: 'GPT · Việt – Anh', placeholder: 'sk-…', secret: true, icon: 'key', ok: 'Dùng GPT',
           hint: 'Gửi âm thanh tới OpenAI khi nhả micro. API tính phí theo mức sử dụng. Key chỉ dùng cho giọng nói và sẽ mất khi tải lại trang.' });
@@ -4863,10 +4909,10 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       ...(gptVoiceKey ? [{ label: 'Tắt GPT và xoá key của phiên này', icon: 'trash', fn: () => { gptVoiceKey = ''; refreshVoiceMode(); toast('Bộ nghe hiện tại · ' + voiceSource()); } }] : []),
       { label: 'Soniox · ' + (soxKey() ? 'Đã có key' : 'Cài đặt'), icon: 'spark', fn: soxMenu },
       ...(!custom() ? [] : [{ label: 'Máy chủ AI · ' + (sellerOn() ? 'Bật' : 'Tắt'), icon: 'sync', fn: toggleSrvVoice }]),
-      ...[['vi-VN', 'Tiếng Việt'], ['en-US', 'English']].map(([lang, label]) => ({
-        label: (deviceLanguage() === lang ? '✓ ' : '') + 'Bộ nghe của máy · ' + label, icon: 'mic',
-        fn: () => { localStorage.setItem('pdfr:localLang', lang); refreshVoiceMode(); toast('Ngôn ngữ của máy · ' + label); }
-      }))
+      { label: 'Bộ nghe trên máy', icon: 'book', fn: () => {
+        toast('Tải bộ nghe Việt – Anh lần đầu, khoảng 100 MB. Âm thanh được xử lý trên máy.', 5000);
+        localSpeech.prepare().then(() => toast('Bộ nghe trên máy đã sẵn sàng')).catch(e => toast(e.message, 5200));
+      } }
     ]);
   }
   async function sttCall(blob, mdl, hint, directKey = '') {
@@ -5129,7 +5175,6 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       { label: 'Xoá key, dùng cách nghe cũ', icon: 'trash', danger: true, fn: () => { localStorage.removeItem(SOXK); toast('Đã xoá key Soniox khỏi máy này'); } }
     ]);
   }
-  const soxItem = () => ({ label: 'Bộ nghe Soniox: ' + (soxKey() ? 'Bật (…' + soxKey().slice(-4) + ')' : 'chưa có key'), icon: 'spark', fn: () => setTimeout(soxMenu, 320) });
   const serverVoice = () => !!(gptVoiceKey || soxKey() || sellerOn());
   function voiceError(e) {
     if (e.sox) return e.message;
@@ -5142,8 +5187,9 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   function listen(R, hint, show) {
     vtime = {};
     if (!gptVoiceKey && soxKey()) return soxLive(R, hint, show);
-    // Một bản chép cho cả câu. Bản nháp của Apple không tham gia quyết định lệnh.
-    return R.ended ? nativePreview(R, show) : liveStt(R, hint, show);
+    // Chỉ dùng âm thanh gốc. Chữ nháp của Apple có thể làm sai từ tiếng Anh.
+    if (!serverVoice()) localSpeech.prepare().catch(() => {});
+    return { stop() {}, reuse: async () => null };
   }
   async function finishAudio(R) {
     R.close();
@@ -5151,9 +5197,18 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     return R.snap();
   }
   /* Chỉ trả kết quả đã chốt của bộ nghe được chọn. */
-  async function hear(live, R, total, pcm, hint, onPart) {
-    let text = await live.reuse(total, pcm);
-    if (text == null) text = await transcribeWav(wav16(pcm), hint, onPart);
+  async function hear(live, R, total, pcm, hint, onProgress) {
+    let text, issue;
+    if (serverVoice()) {
+      try {
+        text = await live.reuse(total, pcm);
+        if (text == null) text = await transcribeWav(wav16(pcm), hint);
+      } catch (e) { issue = voiceError(e); }
+    }
+    if (text == null) {
+      const result = await localSpeech.read(pcm, onProgress);
+      return { text: result, src: 'Trên máy · Whisper', kb: Math.round(pcm.length / 512), issue };
+    }
     text = String(text || '').trim();
     const v = vtime;
     const src = /^(Soniox|OpenAI)/.test(v.model || '') ? v.model : 'người bán, ' + (v.model || 'chưa rõ model');
@@ -5161,7 +5216,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   }
   async function toggleSrvVoice() {
     let v = null; try { v = (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' }); } catch {}
-    if (v && v.on) { localStorage.setItem('pdfr:vsrv', JSON.stringify({ ...v, on: false })); toast('Đã tắt. Giọng nói dùng lại nhận dạng của máy.'); return; }
+    if (v && v.on) { localStorage.setItem('pdfr:vsrv', JSON.stringify({ ...v, on: false })); refreshVoiceMode(); toast('Đã tắt máy chủ AI. Bộ nghe hiện tại · ' + voiceSource()); return; }
     const P = prov();
     const ids = await listModels({ ...P, base: P.relay || P.base, key: apiKey() }).catch(() => []);
     const m = audioModels(ids).stt[0] || 'gpt-4o-transcribe';
@@ -5255,59 +5310,23 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); send(); } });
   input.addEventListener('focus', () => setTimeout(() => { fit(); list.scrollTop = list.scrollHeight; }, 350));
   sendB.onclick = () => { if (stream) stream.abort(); else send(); };
-  /* Nói câu hỏi: chữ nghe được điền vào ô để xem, sửa rồi mới gửi (không tự gửi, tránh tốn token khi nghe sai mã thiết bị).
-     iPhone (lỗi WebKit 321436): để phiên tự kết thúc, phiên treo thì chuyển sang micro bàn phím. */
+  // Câu hỏi được chép vào ô nhập để người dùng đọc lại trước khi gửi.
   (() => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('#cmic');
-    const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    let r = null, closing = null, ending = null, base = '', wd = 0, got = false, n = 0, down = 0, pid = null;
+    const mic = $('#cmic');
+    let base = '', down = 0, pid = null;
     const set = v => { input.value = v; input.dispatchEvent(new Event('input')); };
     const ui = st => { mic.classList.toggle('on', st === 'on'); mic.classList.toggle('wait', st === 'wait'); mic.setAttribute('aria-label', st === 'on' ? 'Nhả tay để dừng' : 'Giữ để nói câu hỏi'); };
     const kb = msg => { ui(''); toast(msg, 4500); input.focus(); };
-    function start() {
-      const my = ++n; got = false;
-      base = input.value.trim(); base = base ? base + ' ' : '';
-      let x; try { x = new SR(); } catch { return kb('Không mở được micro. Bấm 🎤 trên bàn phím để nói.'); }
-      r = x; x.lang = deviceLanguage(); x.interimResults = true; x.continuous = true;
-      const mine = () => (r === x || closing === x) && my === n;
-      x.onresult = e => { if (!mine()) return; got = true; clearTimeout(wd); let t = ''; for (const q of e.results) t += q[0].transcript; set(base + t.trim()); };
-      x.onerror = e => {
-        if (!mine()) return; clearTimeout(wd); r = null; closing = null; ui('');
-        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') kb('App chưa được phép dùng micro. Vào Cài đặt iPhone › Safari › Micro để cho phép, hoặc bấm 🎤 trên bàn phím.');
-        else if (e.error === 'no-speech') toast('Chưa nghe thấy gì. Giữ micro và nói.', 2500);
-        else if (e.error !== 'aborted') kb('Nhận giọng nói lỗi (' + e.error + '). Bấm 🎤 trên bàn phím để nói.');
-      };
-      x.onend = () => { if (ending === x) ending = null; if (closing === x) closing = null; if (r !== x || my !== n) return; clearTimeout(wd); r = null; ui(''); };
-      try { x.start(); ui('on'); } catch { r = null; return kb('Micro đang bận. Bấm 🎤 trên bàn phím để nói.'); }
-      // không trả chữ trong 4 giây: iPhone đã treo phiên nghe
-      wd = setTimeout(() => { if (r === x && my === n && !got) { r = null; ending = x; if (!IOS) try { x.abort(); } catch {} kb('Máy chưa trả chữ. Bấm 🎤 trên bàn phím để nói câu hỏi.'); } }, 4000);
-    }
-    // nhả tay: dừng nghe, chữ nằm trong ô để xem lại và sửa (không tự gửi)
-    function finish(quiet) {
-      if (!r) return;
-      const x = r; r = null; clearTimeout(wd); ui('');
-      if (!IOS) { closing = x; try { x.stop(); } catch {} }
-      else { closing = x; ending = x; setTimeout(() => { if (closing === x) closing = null; }, 700); }   // iPhone: không gọi stop(), nhận thêm chữ cuối một chút
-      if (!quiet) setTimeout(() => { if (input.value.trim()) { input.focus({ preventScroll: true }); const L = input.value.length; try { input.setSelectionRange(L, L); } catch {} } }, IOS ? 700 : 300);
-    }
-    function begin() {
-      if (!SR) return kb('Máy này chưa nghe trực tiếp được. Bấm 🎤 trên bàn phím để nói.');
-      if (stream) return;
-      ui('wait'); input.blur();
-      if (ending) { const x = ending, t0 = Date.now(); const w = setInterval(() => { if (ending !== x || Date.now() - t0 > 2500) { clearInterval(w); if (down) start(); else ui(''); } }, 100); } else start();
-    }
-    /* "Nghe bằng máy chủ AI" đang bật: tự ghi âm khi giữ, nhả ra thì gửi đoạn ghi âm đi chuyển thành chữ */
     let recordingId = 0;
-    let mr = null, ms = null, recWant = false, discard = false;
+    let mr = null, recWant = false, discard = false;
     const cw = waveUI($('#cwave')), cbox = root.querySelector('.cbox');
     const waveOff = () => { cw.stop(); cbox.classList.remove('rec'); };
-    const dropMic = () => { if (ms) { ms.getTracks().forEach(t => t.stop()); ms = null; } };
     async function recStart() {
       const current = ++recordingId;
       recWant = true; discard = false; ui('wait'); input.blur();
       base = input.value.trim(); base = base ? base + ' ' : '';
       let R;
-      try { R = pcmRec(); await R.ready; }
+      try { R = (window.__docpdfRecorder || pcmRec)(); await R.ready; }
       catch { if (R) R.close(); if (current !== recordingId) return; if (!recWant) { ui(''); return; } recWant = false; return kb('Không mở được micro. Kiểm tra quyền Micro trong Cài đặt của thiết bị.'); }
       if (!recWant || current !== recordingId) { R.close(); if (current === recordingId) ui(''); return; }
       const hint = cur ? cur.name.replace(/\.pdf$/i, '') : '';
@@ -5322,10 +5341,11 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
           if (current !== recordingId) return;
           const total = pcm.length / 16000;
           if (total < 0.25 || !pcm.some(v => Math.abs(v) > 0.004)) { set(base.trim()); return toast('Chưa nghe thấy gì. Giữ micro và nói.', 2500); }
-          const t0 = performance.now(), h = await hear(live, R, total, pcm, hint);
+          const t0 = performance.now(), h = await hear(live, R, total, pcm, hint, msg => { if (current === recordingId) cw.busy(msg); });
           if (current !== recordingId) return;
           const t = h.text;
           Voice.log('khung chat · nghe bởi:', h.src, '·', JSON.stringify(t), '· ghi ' + total.toFixed(1) + ' s, chép ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s' + (h.why ? ' · vì: ' + h.why : ''));
+          if (h.issue) toast(h.issue + ' Đã chép trên máy, bạn có thể sửa trước khi gửi.', 5500);
           if (t) { set(base + t); input.focus({ preventScroll: true }); } else { set(base.trim()); toast('Chưa nghe rõ. Giữ micro và nói lại.', 2500); }
         } catch (e) {
           Voice.log('khung chat · chép chữ lỗi', e.status || '', e.message);
@@ -5341,18 +5361,15 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     mic.addEventListener('pointerdown', e => {
       e.preventDefault(); if (pid !== null) return;
       if (mr) { recStop(); return; }   // thao tác giữ trước bị ngắt: chạm là dừng ghi âm
-      if (r) { finish(); return; }   // đang nghe (thao tác giữ trước bị ngắt): chạm là dừng
-      if (serverVoice() && canRecord()) { pid = e.pointerId; try { mic.setPointerCapture(pid); } catch {} down = performance.now(); recStart(); return; }
+      if (!canRecord()) return kb('Dùng micro trên bàn phím để nhập câu hỏi.');
       pid = e.pointerId; try { mic.setPointerCapture(pid); } catch {}
-      down = performance.now(); begin();
+      down = performance.now(); recStart();
     });
     const up = loose => {
       if (pid === null) return; try { mic.releasePointerCapture(pid); } catch {} pid = null;
       const held = performance.now() - down; down = 0;
       if (loose) return;   // bị ngắt (hộp xin quyền micro): nghe tiếp, chạm micro để dừng
       if (recWant || mr) { if (held < 320) { recStop(true); toast('Giữ micro để nói, nhả ra để xem lại câu hỏi', 2600); } else recStop(); return; }
-      if (held < 320 && !got) { finish(true); ui(''); toast('Giữ micro để nói, nhả ra để xem lại câu hỏi', 2600); return; }
-      finish();
     };
     mic.addEventListener('pointerup', e => { if (e.pointerId === pid) up(false); });
     mic.addEventListener('pointercancel', e => { if (e.pointerId === pid) up(true); });
@@ -5400,8 +5417,7 @@ const Voice = (() => {
     }
   };
   const root = $('#voice'), orb = root.querySelector('.vorb'), say = $('#vsay'), inp = $('#vinput'), goB = $('#vgo');
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null, listening = false, busy = false, idle = 0, heard = '', holding = false, commits = 0;
+  let listening = false, busy = false, holding = false;
 
   /* ----- danh sách file và thư mục gửi cho Claude, dùng mã ngắn để đỡ tốn token ----- */
   function catalog(q = '') {
@@ -5443,7 +5459,7 @@ Mỗi thao tác có đủ các trường op, file, folder, page, text; trường
 Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22", "P&ID".`;
 
   const vdrop = new Set();
-  let tSpeak = 0, timing = '', lastQ = '', lastQT = 0, alts = [], hearLabel = '';
+  let timing = '', hearLabel = '';
   /* ----- lệnh rõ ràng: app tự hiểu ngay, không cần gọi AI ----- */
   const strip = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9%& -]+/g, ' ').replace(/\s+/g, ' ').trim();
   const DIG = { khong: 0, mot: 1, mod: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10 };
@@ -5590,21 +5606,23 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     return null;
   }
 
-  async function run(q, alts) {
+  async function run(q) {
     q = (q || '').trim();
     if (!q || busy) return;
     stop();
-    const tRun = performance.now(), tHear = tSpeak ? (tRun - tSpeak) / 1000 : 0, hl = hearLabel; tSpeak = 0; hearLabel = '';
+    const tRun = performance.now(), hl = hearLabel; hearLabel = '';
     const secs = x => x.toFixed(1).replace('.', ',') + ' s';
     let fast = null;
-    for (const x of [q, ...(alts || [])]) {
-      try { fast = quick(x) || named(x); } catch { fast = null; }
-      if (!fast) { const e = enCmd(x); if (e !== x.trim()) try { fast = quick(e) || named(e); if (fast) log('lệnh tiếng Anh/trộn hiểu là:', JSON.stringify(e)); } catch { fast = null; } }
-      if (fast) { q = x; break; }
-    }
+    try {
+      fast = quick(q) || named(q);
+      if (!fast) {
+        const translated = enCmd(q);
+        if (translated !== q) fast = quick(translated) || named(translated);
+      }
+    } catch { fast = null; }
     log('lệnh:', JSON.stringify(q), fast ? '→ app tự làm: ' + fast.map(a => a.op).join(',') : '→ gửi AI');
     if (fast) {
-      if (tHear || hl) setTimeout(() => toast((hl || 'Nghe ' + secs(tHear)) + ' · app làm ngay, không cần AI', 2400), 50);
+      if (hl) setTimeout(() => toast(hl, 2400), 50);
       stop(); say.textContent = '“' + q + '”'; inp.value = ''; sync(); close();
       for (const a of fast) {
         const cat = { fmap: new Map(a.f ? [['f', a.f]] : []), dmap: new Map(a.d ? [['d', a.d]] : []) };
@@ -5620,7 +5638,6 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     stop(); busy = true; root.classList.add('busy');
     say.textContent = '“' + q + '”'; inp.value = ''; sync();
     const cat = catalog(q);
-    const say2 = alts && alts.length ? q + '\n(Máy cũng nghe ra: ' + alts.slice(0, 3).map(a => '“' + a + '”').join(', ') + ')' : q;
     try {
       let txt;
       if (Ask.custom()) {
@@ -5628,7 +5645,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         const P = Ask.prov(), mdl = P.vmodel || P.model;
         const sys = SYSTEM + '\nChỉ trả về đúng một đối tượng JSON dạng {"reply": "...", "actions": [{"op": "...", "file": "", "folder": "", "page": 0, "text": ""}]}, không viết gì khác.\n\n' + cat.text;
         if (Ask.oai()) {
-          const body = { model: mdl, max_completion_tokens: 800, reasoning_effort: 'low', messages: [{ role: 'system', content: sys }, { role: 'user', content: say2 }], response_format: { type: 'json_object' } };
+          const body = { model: mdl, max_completion_tokens: 800, reasoning_effort: 'low', messages: [{ role: 'system', content: sys }, { role: 'user', content: q }], response_format: { type: 'json_object' } };
           let r;
           // máy chủ không nhận một trường nào thì bỏ dần, và nhớ lại để lần sau khỏi thử
           for (const k of vdrop) if (k === 'max_completion_tokens') { delete body.max_completion_tokens; body.max_tokens = 800; } else delete body[k];
@@ -5644,7 +5661,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
           Ask.count({ input_tokens: (r.usage.prompt_tokens || 0), output_tokens: (r.usage.completion_tokens || 0) }, '', true);
           txt = r.text;
         } else {
-          const r = await Ask.callAnth({ model: mdl, max_tokens: 800, system: sys, messages: [{ role: 'user', content: say2 }] }, () => {});
+          const r = await Ask.callAnth({ model: mdl, max_tokens: 800, system: sys, messages: [{ role: 'user', content: q }] }, () => {});
           Ask.count({ input_tokens: r.usage.prompt_tokens || 0, output_tokens: r.usage.completion_tokens || 0 }, '', true);
           txt = r.text;
         }
@@ -5654,7 +5671,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
           model: 'claude-haiku-5-5',
           max_tokens: 2000,
           system: [{ type: 'text', text: SYSTEM }, { type: 'text', text: cat.text, cache_control: { type: 'ephemeral' } }],
-          messages: [{ role: 'user', content: say2 }],
+          messages: [{ role: 'user', content: q }],
           output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } }
         });
         Ask.count(res.usage || {}, res.model || 'claude-haiku-5-5');
@@ -5664,7 +5681,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       let plan;
       try { const a = txt.indexOf('{'), b = txt.lastIndexOf('}'); plan = JSON.parse(txt.slice(a, b + 1)); } catch { throw new Error('Không hiểu được lệnh, bạn nói lại giúp nhé.'); }
       busy = false; root.classList.remove('busy');
-      timing = (hl ? hl + ' · ' : tHear ? 'Nghe ' + secs(tHear) + ' · ' : '') + 'AI ' + secs((performance.now() - tRun) / 1000);
+      timing = (hl ? hl + ' · ' : '') + 'AI ' + secs((performance.now() - tRun) / 1000);
       const acts = (plan.actions || []).filter(a => a.op && a.op !== 'none');
       if (!acts.length) { say.textContent = (plan.reply || 'Mình chưa hiểu, bạn nói lại nhé.') + ' (' + timing + ')'; return; }
       close();
@@ -5719,148 +5736,17 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   }
   function showLog() {
     stopAll(); sync();
-    const env = (navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'app màn hình chính' : 'trình duyệt') + ' · ' + (SR ? 'có' : 'không có') + ' nhận giọng nói của máy · ' + ('Bộ nghe · ' + Ask.voiceSource()) + ' · ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90);
+    const env = (navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'app màn hình chính' : 'trình duyệt') + ' · ' + 'Việt – Anh tự động · ' + Ask.voiceSource() + ' · ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90);
     say.innerHTML = '<div class="vlog"><pre></pre><div class="vlogb"><button data-a="copy">Sao chép</button><button data-a="clear">Xoá nhật ký</button></div></div>';
     say.querySelector('pre').textContent = env + '\n' + (vlog.slice(-40).join('\n') || '(trống)');
     say.querySelector('[data-a=copy]').onclick = async () => { try { await navigator.clipboard.writeText(env + '\n' + vlog.join('\n')); toast('Đã sao chép nhật ký'); } catch { toast('Không sao chép được, bạn chụp màn hình giúp nhé'); } };
     say.querySelector('[data-a=clear]').onclick = () => { vlog = []; localStorage.removeItem(LOGK); say.querySelector('pre').textContent = env + '\n(trống)'; };
   }
 
-  /* ----- nghe bằng nhận giọng nói của máy ----- */
-  // Mỗi lần nghe là một phiên có số riêng. Sự kiện đến muộn từ phiên cũ (đã huỷ) bị bỏ qua,
-  // để không làm tắt phiên mới, không chạy lại câu cũ, không hiện lỗi "aborted".
-  let sid = 0, lastStop = 0, retried = false, gotAny = false, dead = 0, wd = null;
-  // iPhone/iPad (lỗi WebKit 321436, iOS 27): sau một hai lần nghe, phiên mới "mở" nhưng không trả chữ, không báo lỗi, không kết thúc.
-  // Cách người dùng khác báo là đỡ được: không cắt ngang phiên bằng stop()/abort() mà để phiên tự kết thúc;
-  // không tự nghe lại; phiên treo thì báo ngay và đưa sang micro bàn phím.
-  let drainR = null, drainT = 0, drainWait = [];
-  function release(r) {
-    if (!IOS) { try { r.abort(); } catch {} return; }
-    drainR = r; clearTimeout(drainT);
-    drainT = setTimeout(() => { if (drainR === r) { log('phiên cũ chưa tự kết thúc, huỷ'); try { r.abort(); } catch {} drained(r); } }, 2500);
-  }
-  function drained(r) { if (drainR !== r) return; drainR = null; clearTimeout(drainT); const w = drainWait; drainWait = []; w.forEach(f => f()); }
-  const afterDrain = f => drainR ? drainWait.push(f) : f();
-  // không phát câu nhắc nữa (người dùng muốn bấm là nghe ngay): mở micro luôn
-  function prime(done) { return done(); }
-
-  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  function kbFallback(msg) {
-    say.innerHTML = '';
-    const t = document.createElement('div'); t.textContent = msg; say.append(t);
-    const b = document.createElement('button'); b.className = 'vkb'; b.textContent = 'Nói bằng micro của bàn phím';
-    b.onclick = () => { stopAll(); sync(); inp.focus(); say.textContent = 'Bấm 🎤 trên bàn phím, nói xong bấm Gửi.'; };
-    say.append(b);
-  }
-  function listen(isRetry) {
-    $('#voiceMode').textContent = 'Bộ nghe Việt – Anh · ' + Ask.voiceSource();
-    if (srv()) return record();
-    if (!SR) { inp.focus(); say.textContent = 'Máy này chưa nhận giọng nói trực tiếp. Bấm 🎤 trên bàn phím để nói, rồi bấm gửi. Hoặc bật “Nghe bằng máy chủ AI” trong nút chìa khoá.'; log('không có SpeechRecognition'); return; }
-    stopAll();
-    const my = ++sid;
-    if (!isRetry) retried = false;
-    // máy vừa tắt phiên trước thì đợi một chút mới mở phiên mới (iPhone hay báo lỗi nếu mở ngay)
-    if (IOS) {
-      listening = true; sync(); say.textContent = 'Chờ chút…';
-      afterDrain(() => { if (my !== sid) return; prime(() => { if (my === sid) start(my); }); });
-      return;
-    }
-    const gap = performance.now() - lastStop;
-    if (gap < 350) { setTimeout(() => { if (my === sid) start(my); }, 350 - gap); listening = true; sync(); say.textContent = 'Đang nghe…'; return; }
-    start(my);
-  }
-  function start(my) {
-    let r;
-    try { r = new SR(); } catch (e) { log('tạo SR lỗi', e.message); listening = false; sync(); say.textContent = 'Không mở được nhận giọng nói. Bấm 🎤 trên bàn phím để nói.'; return; }
-    rec = r; heard = ''; alts = []; gotAny = false; tSpeak = 0;
-    r.lang = deviceLanguage(); r.interimResults = true; r.continuous = holding; r.maxAlternatives = 5;
-    const mine = () => my === sid && rec === r;
-    const hung = () => {
-        log('#' + my, 'phiên treo: đã mở nhưng không trả chữ');
-        dead++; rec = null; release(r); listening = false; holding = false; lastStop = performance.now(); sync();
-        kbFallback(IOS ? 'iPhone đang không trả chữ (lỗi của iOS, hay gặp sau vài lần nói). Chạm vòng tròn để thử lại, hoặc nói qua bàn phím:' : 'Nhận giọng nói không trả chữ. Chạm vòng tròn để thử lại, hoặc nói qua bàn phím:');
-    };
-    let spoke = false;
-    // đã mở mà 4 giây không có tiếng nói hay chữ nào: coi như phiên treo (lỗi iOS) và báo ngay
-    const alive = () => { if (mine() && !spoke) { clearTimeout(wd); wd = setTimeout(() => { if (mine() && !gotAny) hung(); }, 4000); } };
-    r.onstart = () => { if (mine()) { log('#' + my, 'bắt đầu nghe'); alive(); } };
-    r.onaudiostart = () => { if (mine()) { log('#' + my, 'micro mở'); alive(); } };
-    r.onspeechstart = () => { if (mine()) { log('#' + my, 'có tiếng nói'); clearTimeout(wd); spoke = true; wd = setTimeout(() => { if (mine() && !gotAny) hung(); }, 6000); } };
-    r.onresult = e => {
-      if (!mine()) return log('#' + my, 'bỏ kết quả của phiên cũ');
-      gotAny = true; clearTimeout(wd); dead = 0;
-      let fin = '', tmp = '';
-      for (const x of e.results) (x.isFinal ? (fin += x[0].transcript) : (tmp += x[0].transcript));
-      const last = e.results[e.results.length - 1];
-      alts = last && last.length > 1 ? [...last].slice(1).map(a => (fin || tmp).replace(last[0].transcript, a.transcript).trim()).filter(Boolean) : [];
-      heard = (fin || tmp).trim(); say.textContent = heard || 'Đang nghe…';
-      if (heard && !tSpeak) tSpeak = performance.now();
-      clearTimeout(idle);
-      // đang giữ nút: chưa chốt, đợi người dùng nhả tay
-      if (holding) return log('#' + my, 'đang giữ, nghe:', JSON.stringify(heard));
-      if (fin) { log('#' + my, 'chốt câu:', JSON.stringify(heard), alts.length ? 'khác: ' + JSON.stringify(alts.slice(0, 3)) : ''); return commit(my); }
-      log('#' + my, 'đang nghe:', JSON.stringify(heard));
-      // tự chốt câu khi chữ đứng yên: chỉ với lệnh ngắn đã rõ; câu còn đang nói dở thì đợi lâu hơn
-      if (!heard) return;
-      let wait = 2600;
-      try { if (quick(heard)) wait = 900; else if (named(heard)) wait = 1500; } catch {}
-      if (/(\d|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|tram|linh|le|trang|vao|thanh|trong)$/.test(strip(heard))) wait += 600;   // có thể còn nói tiếp số hay tên
-      idle = setTimeout(() => { if (mine() && heard) { log('#' + my, 'tự chốt sau', wait, 'ms:', JSON.stringify(heard)); commit(my); } }, wait);
-    };
-    r.onnomatch = () => { if (mine()) log('#' + my, 'không khớp chữ nào'); };
-    r.onerror = e => {
-      if (!mine()) return log('#' + my, 'bỏ lỗi của phiên cũ:', e.error);
-      log('#' + my, 'lỗi:', e.error, e.message || '');
-      if (e.error === 'aborted') return;
-      // lỗi tạm thời: tự thử lại một lần
-      clearTimeout(wd);
-      if (!IOS && (e.error === 'network' || e.error === 'no-speech' || e.error === 'audio-capture') && !retried && !heard) {
-        retried = true; say.textContent = e.error === 'no-speech' ? 'Chưa nghe rõ, đang nghe lại…' : 'Đang thử nghe lại…';
-        rec = null; lastStop = performance.now();
-        setTimeout(() => { if (my === sid && root.classList.contains('show')) listen(true); }, 300);
-        return;
-      }
-      listening = false; rec = null; holding = false; lastStop = performance.now(); sync();
-      say.textContent = e.error === 'not-allowed' || e.error === 'service-not-allowed'
-        ? 'App chưa được phép dùng micro hoặc nhận giọng nói. Vào Cài đặt iPhone › Safari › Micro (và Nhận dạng giọng nói) để cho phép, hoặc bật “Nghe bằng máy chủ AI” trong nút chìa khoá.'
-        : e.error === 'no-speech' ? 'Chưa nghe thấy gì. Chạm vòng tròn để nói lại.'
-        : e.error === 'audio-capture' ? 'Micro đang bận. Chạm vòng tròn để nói lại.'
-        : e.error === 'network' ? 'Nhận giọng nói của máy cần mạng ổn định. Thử lại, hoặc bật “Nghe bằng máy chủ AI”.'
-        : 'Nhận giọng nói lỗi (' + e.error + '). Chạm vòng tròn để thử lại, hoặc bấm 🎤 trên bàn phím.';
-    };
-    r.onend = () => {
-      if (r === drainR) { log('#' + my, 'phiên cũ đã tự kết thúc'); drained(r); }
-      if (!mine()) return;
-      clearTimeout(wd);
-      log('#' + my, 'kết thúc phiên', heard ? 'có chữ' : 'không có chữ');
-      listening = false; rec = null; lastStop = performance.now(); sync();
-      if (heard && holding) { log('#' + my, 'phiên tự kết thúc khi còn giữ, đợi nhả tay'); say.textContent = heard; return; }
-      if (heard && !busy) { clearTimeout(idle); commit(my); }
-      else if (!gotAny && !busy && root.classList.contains('show') && !/lỗi|phép|nghe lại|thử|mạng/i.test(say.textContent)) say.textContent = 'Chưa nghe thấy gì. Chạm vòng tròn để nói lại.';
-    };
-    try {
-      r.start(); listening = true; say.textContent = 'Đang nghe…'; sync();
-      // phiên mở mà không có tín hiệu gì trong 3 giây: máy đã lặng lẽ bỏ qua, báo ngay thay vì treo ở "Đang nghe…"
-      clearTimeout(wd);
-      wd = setTimeout(() => {
-        if (!mine() || gotAny) return;
-        log('#' + my, 'phiên không mở được micro sau 3 giây');
-        dead++; rec = null; release(r); listening = false; holding = false; lastStop = performance.now(); sync();
-        if (dead >= 2 || IOS) kbFallback('Nhận giọng nói của máy đang không phản hồi. Chạm vòng tròn để thử lại, hoặc nói qua bàn phím:');
-        else say.textContent = 'Micro chưa mở được. Chạm vòng tròn để nói lại.';
-      }, 3000);
-    }
-    catch (e) { log('#' + my, 'start lỗi', e.name, e.message); listening = false; rec = null; sync(); say.textContent = 'Micro đang bận. Chạm vòng tròn để thử lại.'; }
-  }
-  function commit(my) {
-    if (my !== sid) return;
-    const q = heard, a = alts;
-    clearTimeout(idle); clearTimeout(wd); heard = '';
-    // chốt câu xong thì tắt phiên ngay để nhả micro; sự kiện đến sau của phiên này bị bỏ qua
-    if (rec) { const r = rec; rec = null; release(r); listening = false; lastStop = performance.now(); log('#' + my, IOS ? 'chốt câu, để phiên tự kết thúc' : 'tắt phiên sau khi chốt câu'); sync(); }
-    if (!q) return;
-    commits++;
-    run(q, a);
+  let sid = 0;
+  function listen() {
+    $('#voiceMode').textContent = 'Việt – Anh tự động · ' + Ask.voiceSource();
+    record();
   }
   /* ----- giữ để nói (nút micro nổi) ----- */
   function holdStart() {
@@ -5869,44 +5755,27 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     if (!root.classList.contains('show')) { warm(); root.classList.remove('hidden'); requestAnimationFrame(() => root.classList.add('show')); }
     inp.blur();
     listen();
-    if (!srv()) say.textContent = 'Đang nghe bằng ' + Ask.voiceSource() + ' · Nhả tay để chạy lệnh';
+    say.textContent = 'Đang nghe Việt – Anh… Nhả tay để chạy lệnh';
   }
-  function holdHint(far) { if (holding) say.textContent = far ? 'Nhả tay để huỷ' : (heard || 'Đang nghe… nhả tay để chạy lệnh'); }
+  function holdHint(far) { if (holding) say.textContent = far ? 'Nhả tay để huỷ' : 'Đang nghe Việt – Anh… Nhả tay để chạy lệnh'; }
   function holdLoose() {   // thao tác giữ bị ngắt (hộp xin quyền micro…): nghe tiếp như chế độ chạm, ngừng nói là tự chạy
     if (!holding) return; holding = false;
     log('thao tác giữ bị ngắt, nghe tiếp như chế độ chạm');
-    say.textContent = heard || 'Cứ nói lệnh, ngừng nói là app tự chạy';
+    say.textContent = 'Cứ nói lệnh, ngừng nói là app tự chạy';
   }
   function holdEnd(how, quiet) {
     if (!holding) return; holding = false;
-    if (how === 'cancel') { log('huỷ lệnh đang nói'); stopAll(); sync(); heard = ''; if (quiet) close(); else { say.textContent = 'Đã huỷ.'; setTimeout(() => { if (!listening && !busy) close(); }, 700); } return; }
+    if (how === 'cancel') { log('huỷ lệnh đang nói'); stopAll(); sync(); if (quiet) close(); else { say.textContent = 'Đã huỷ.'; setTimeout(() => { if (!listening && !busy) close(); }, 700); } return; }
     if (mrec) { log('nhả tay, dừng thu âm'); return mrec.stop(); }
-    const my = sid, c0 = commits;
-    const none = () => { if (my === sid && commits === c0 && !busy) { stopAll(); sync(); say.textContent = 'Chưa nghe thấy gì. Giữ nút micro, nói xong mới nhả.'; } };
-    if (!rec) { if (heard) commit(my); else none(); return; }
-    log('nhả tay, chốt câu');
-    if (!IOS) {
-      // máy khác: stop() để nhận nốt chữ cuối, kết quả cuối hoặc onend sẽ chốt câu
-      try { rec.stop(); } catch {}
-      setTimeout(() => { if (my === sid && commits === c0) { if (heard) commit(my); else none(); } }, 1500);
-    } else {
-      // iPhone: không gọi stop() (dễ làm phiên sau treo), đợi chữ cuối về một chút rồi chốt; commit tự để phiên kết thúc
-      setTimeout(() => { if (my === sid && commits === c0) { if (heard) commit(my); else none(); } }, 600);
-    }
+    stopAll(); sync(); say.textContent = 'Chưa nghe thấy gì. Giữ nút micro, nói xong mới nhả.';
   }
   function stop() { stopAll(); }
   function stopAll() {
-    clearTimeout(idle); clearTimeout(wd); sid++;
-    if (rec) { const r = rec; rec = null; release(r); lastStop = performance.now(); }
-    if (mrec) { try { mrec.onstop = null; mrec.stop(); } catch {} mrec = null; }
-    if (mstream) { mstream.getTracks().forEach(t => t.stop()); mstream = null; }
-    if (actx) { try { actx.close(); } catch {} actx = null; }
+    sid++;
+    if (mrec) { mrec.onstop = null; mrec.stop(); }
     listening = false; vw.stop();
   }
-
-  /* ----- nghe bằng máy chủ AI: thu âm rồi gửi máy chủ chuyển thành chữ (tự bật, tốn tiền) ----- */
-  const srv = Ask.serverVoice;
-  let mrec = null, mstream = null, actx = null;
+  let mrec = null;
   const vw = waveUI($('#vwave'));
   async function record() {
     stopAll();
@@ -5914,7 +5783,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     if (!canRecord()) { say.textContent = 'Máy này không thu âm được. Bấm 🎤 trên bàn phím để nói.'; log('không có getUserMedia'); return; }
     listening = true; sync();
     let R;
-    try { R = pcmRec(); await R.ready; }
+    try { R = (window.__docpdfRecorder || pcmRec)(); await R.ready; }
     catch (e) { if (R) R.close(); if (my !== sid) return; listening = false; sync(); log('micro bị chặn', e.name || e.message); say.textContent = 'Không mở được micro. Kiểm tra quyền Micro trong Cài đặt của thiết bị.'; return; }
     if (my !== sid) { R.close(); return; }
     const t0 = performance.now();
@@ -5934,7 +5803,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         const total = pcm.length / 16000;
         if (total < 0.25 || !pcm.some(v => Math.abs(v) > 0.004)) { vw.stop(); say.textContent = 'Chưa nghe thấy gì. Giữ nút micro và nói.'; return; }
         log('#' + my, 'thu xong', total.toFixed(1) + 's');
-        const h = await Ask.hear(live, R, total, pcm, hint);
+        const h = await Ask.hear(live, R, total, pcm, hint, msg => { if (my === sid) say.textContent = msg; });
         if (my !== sid) return;
         const text = h.text;
         log('#' + my, 'nghe bởi:', h.src, '·', JSON.stringify(text), '· ghi ' + sec(total * 1000) + ', chép ' + sec(performance.now() - tA) + (h.kb ? ', ' + h.kb + ' KB' : '') + (h.why ? ' · vì: ' + h.why : ''));
@@ -5942,6 +5811,11 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         vw.stop();
         if (my !== sid) return;
         if (!String(text || '').trim()) { say.textContent = 'Chưa nghe rõ. Giữ nút micro và nói lại.'; return; }
+        if (h.issue) {
+          inp.value = text;
+          say.textContent = h.issue + ' Đã chép trên máy. Kiểm tra rồi bấm gửi.';
+          sync(); return;
+        }
         say.textContent = text;
         run(text);
       } catch (e) {
@@ -5954,7 +5828,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     };
     // giống MediaRecorder để các chỗ khác (nhả tay, huỷ) gọi được: stop() là chốt, đặt onstop = null trước khi stop() là huỷ
     mrec = { onstop: true, stop() { const keep = !!this.onstop; if (mrec === this) mrec = null; end(keep); } };
-    say.textContent = holding ? 'Nhả tay để chạy lệnh' : 'Nói xong ngừng một chút';
+    say.textContent = holding ? 'Nói tiếng Việt và tiếng Anh · Nhả tay để chạy lệnh' : 'Nói tiếng Việt và tiếng Anh · Ngừng nói để chốt câu';
     try {
       const an = R.an, buf = new Uint8Array(an.fftSize); let spoke = false, quietSince = 0;
       vw.rec(R.stream, an);
@@ -5980,16 +5854,16 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   function open() {
     warm();
     root.classList.remove('hidden'); requestAnimationFrame(() => root.classList.add('show'));
-    say.textContent = 'Ví dụ: “mở bản vẽ Lô 22 trang 5”, “chuyển file này vào Điện”, “tạo thư mục Bơm trong KMDD”';
+    say.textContent = 'Ví dụ “Mở file Pump List, page six”';
     listen();
   }
   function close() { stop(); inp.blur(); root.classList.remove('show'); setTimeout(() => { if (!root.classList.contains('show')) root.classList.add('hidden'); }, 350); }
   orb.onclick = () => {
     if (mrec) { log('chạm để dừng thu âm'); return mrec.stop(); }
-    if (listening) { const q = heard, a = alts; log('chạm để dừng, chữ:', JSON.stringify(q)); stopAll(); sync(); if (q) run(q, a); else say.textContent = 'Đã dừng nghe. Chạm vòng tròn để nói.'; }
+    if (listening) { stopAll(); sync(); say.textContent = 'Đã dừng nghe. Chạm vòng tròn để nói.'; }
     else listen();
   };
-  const typed = q => { lastQ = ''; return run(q); };
+  const typed = q => { hearLabel = ''; return run(q); };
   goB.onclick = () => typed(inp.value);
   inp.addEventListener('input', () => { if (listening) { stop(); } sync(); });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); typed(inp.value); } if (e.key === 'Escape') close(); });
