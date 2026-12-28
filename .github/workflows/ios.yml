@@ -37,6 +37,7 @@ jobs:
         with: { name: model, path: ra, compression-level: 0, retention-days: 3 }
   build:
     needs: model
+    if: ${{ !contains(github.event.head_commit.message, '[chỉ thử]') }}
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -121,4 +122,4 @@ jobs:
             base64 -i b.jpg | fold -w 200 | awk -v v=$t '{print "ANH-" v ":" $0}'
           done
           echo "SONG: $(xcrun simctl spawn "$SIM" launchctl list | grep com.docpdf.reader || echo da-tat)"
-          xcrun simctl spawn "$SIM" log show --last 3m --style compact --predicate 'process == "DocPDF" AND eventMessage CONTAINS "DocPDF"' | cut -c1-500 | grep -E 'DocPDF (TUTEST|lỗi|tải|đã)|DocPDF:' | awk '{print "LOG:" $0}' || true
+          sed 's/^/LOG: /' "$(xcrun simctl get_app_container "$SIM" com.docpdf.reader data)/tmp/tutest.txt"
