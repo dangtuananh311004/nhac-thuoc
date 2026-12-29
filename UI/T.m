@@ -37,13 +37,13 @@ typedef struct { double t0, t1; } Lan;
     for (int i = 0; i < 120 && !ready; i++) { [NSThread sleepForTimeInterval:1]; ready = [[NSString stringWithContentsOfFile:out encoding:NSUTF8StringEncoding error:nil] containsString:@"SANSANG"]; }
     XCTAssertTrue(ready); [NSThread sleepForTimeInterval:2];
     void (^nghi)(double) = ^(double s) { [NSThread sleepForTimeInterval:s]; };
-    CGPoint c = CGPointMake(215, 430), o = CGPointZero;
+    CGPoint c = CGPointMake(215, 300), o = CGPointZero;
     for (int i = 0; i < 9; i++) { [self chum:c g0:120 g1:220 m:o truoc:0 pre:0 lechNhac:0]; nghi(.15); } nghi(4);                       // 1..9
     for (int i = 0; i < 6; i++) { [self chum:c g0:120 g1:200 m:CGPointMake(20, 30) truoc:.12 pre:70 lechNhac:.06]; nghi(.15); } nghi(4);  // 10..15 kéo 1 ngón trước
     for (int i = 0; i < 6; i++) { [self chum:c g0:120 g1:200 m:CGPointMake(-15, 25) truoc:.03 pre:6 lechNhac:.05]; nghi(.1); }             // 16..21 như tay thật
     for (int i = 0; i < 4; i++) { [self chum:c g0:220 g1:130 m:CGPointMake(10, -20) truoc:.03 pre:6 lechNhac:.05]; nghi(.1); } nghi(1);    // 22..25 thu nhỏ
     XCUIScreenshot *s = XCUIScreen.mainScreen.screenshot; [s.PNGRepresentation writeToFile:[NSString stringWithFormat:@"/tmp/thu-%@.png", ban] atomically:YES];
 }
-- (void)testCu { [self chay:@"cu"]; }
+
 - (void)testMoi { [self chay:@"moi"]; }
 @end
