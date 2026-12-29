@@ -1,7 +1,7 @@
 name: Đóng gói app Android
 on:
   push:
-    branches: [android-app, android-muot]
+    branches: [android-app]
     paths: ['android/**', '.github/workflows/android.yml']
 permissions:
   contents: read
@@ -63,20 +63,3 @@ jobs:
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: node android/thu/thu.mjs apk/debug/app-debug.apk cau-thu.wav && node android/thu/so-sanh.mjs apk/cu/cu.apk apk/debug/app-debug.apk
-  nhap:   # để bản chưa ký vào Release nháp, lấy về ký ngoài GitHub
-    needs: build
-    permissions: { contents: write }
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: apk, path: apk }
-      - env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          for i in 1 2 3; do
-            curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/vnd.android.package-archive' \
-              --data-binary @apk/release/app-release-unsigned.apk \
-              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/501834712/assets?name=chua-ky-1.3.0-${GITHUB_RUN_NUMBER}.apk" -o kq.json && break
-            sleep 15
-          done
-          jq '{name, size, state}' kq.json
