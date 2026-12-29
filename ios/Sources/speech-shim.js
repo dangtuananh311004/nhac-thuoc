@@ -153,6 +153,15 @@
     }
   }
 
+  /* ===== Đọc to câu trả lời (live chat) =====
+     say() xong khi đọc hết câu hoặc bị ngắt; true là đã đọc hết. */
+  const talking = new Map(); let said = 0;
+  window.__spoken = (id, ok) => { const f = talking.get(id); talking.delete(id); if (f) f(ok); };
+  window.DocPDFSpeak = {
+    say(text, lang) { return new Promise(ok => { const id = ++said; talking.set(id, ok); port.postMessage({ cmd: 'speak', id, text: String(text), lang: lang || 'vi-VN' }); }); },
+    stop() { port.postMessage({ cmd: 'hush', id: 0 }); }
+  };
+
   const words = t => t.split(/\s+/).filter(Boolean);
   const peak = (a, from = 0) => { let p = 0; for (let i = from; i < a.length; i++) p = Math.max(p, Math.abs(a[i])); return p; };
   const deaf = e => {

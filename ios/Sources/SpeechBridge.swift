@@ -29,6 +29,7 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         init(id: Int, autoStop: Bool, record: Bool) { self.id = id; self.autoStop = autoStop; self.record = record }
     }
     private var session: Session?
+    private lazy var speaker = Speaker { [weak self] id, ok in self?.spoken(id, ok) }
 
     init(allowedHost: String) {
         self.allowedHost = allowedHost
@@ -55,6 +56,7 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
               let body = message.body as? [String: Any],
               let cmd = body["cmd"] as? String, let id = body["id"] as? Int else { return }
         if cmd == "start" {
+            speaker.stop()             // đang đọc to mà mở micro: ngừng đọc, để không nghe lại chính mình
             if let old = session { end(old) }
             let s = Session(id: id, autoStop: !(body["continuous"] as? Bool ?? false),
                             record: body["record"] as? Bool ?? false)
@@ -75,6 +77,16 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             case "qwen": ChunkFormer.shared.unload(); Cohere.shared.unload(); Qwen.shared.warm()
             default: break
             }
+            return
+        }
+        if cmd == "speak" {          // live chat: đọc to một câu trả lời
+            if let s = session { end(s) }
+            speaker.say(id, body["text"] as? String ?? "", lang: body["lang"] as? String ?? "vi-VN")
+            return
+        }
+        if cmd == "hush" {           // người dùng ngắt lời hoặc tắt live chat
+            speaker.stop()
+            if session == nil { speaker.release() }
             return
         }
         if cmd == "getQwen" { return QwenStore.shared.ask(from: presenter) }
@@ -278,7 +290,10 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         presenter?.present(a, animated: true)
     }
 
-    @objc private func interrupted() { if let s = session { finish(s) } }
+    @objc private func interrupted() {
+        speaker.stop()
+        if let s = session { finish(s) }
+    }
 
     @objc private func audioInterrupted(_ n: Notification) {
         guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -291,11 +306,73 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
                                      arguments: ["id": id, "data": data], in: nil, in: .page, completionHandler: nil)
     }
 
+    private func spoken(_ id: Int, _ ok: Bool) {
+        webView?.callAsyncJavaScript("window.__spoken && window.__spoken(id, ok)",
+                                     arguments: ["id": id, "ok": ok], in: nil, in: .page, completionHandler: nil)
+    }
+
     private func send(_ s: Session, _ type: String, _ data: [String: Any] = [:]) {
         webView?.callAsyncJavaScript("window.__nativeSpeech && window.__nativeSpeech(id, type, data)",
                                      arguments: ["id": s.id, "type": type, "data": data],
                                      in: nil, in: .page, completionHandler: nil)
     }
+}
+
+/// Đọc to câu trả lời của AI bằng giọng có sẵn trong iPhone.
+private final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
+    private let synth = AVSpeechSynthesizer()
+    private let done: (Int, Bool) -> Void
+    private var current: (id: Int, utterance: AVSpeechUtterance)?
+
+    init(done: @escaping (Int, Bool) -> Void) {
+        self.done = done
+        super.init()
+        synth.delegate = self
+    }
+
+    func say(_ id: Int, _ text: String, lang: String) {
+        stop()
+        guard !text.isEmpty else { return done(id, true) }
+        do {
+            // Phiên thu âm để loa ở chế độ chỉ ghi: phải đổi sang phát thì mới có tiếng.
+            // .playback còn giúp nghe được khi iPhone đang gạt nút im lặng.
+            let audio = AVAudioSession.sharedInstance()
+            try audio.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
+            try audio.setActive(true)
+        } catch { return done(id, false) }
+        let u = AVSpeechUtterance(string: text)
+        u.voice = Self.voice(lang)
+        u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
+        current = (id, u)
+        synth.speak(u)
+    }
+
+    /// Báo cho trang là đã xong ngay, không chờ bộ đọc trả lời.
+    func stop() {
+        guard let c = current else { return }
+        current = nil
+        synth.stopSpeaking(at: .immediate)
+        done(c.id, false)
+    }
+
+    /// Trả loa lại cho app khác (nhạc đang phát…).
+    func release() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+
+    /// Giọng hay nhất đã tải về máy cho ngôn ngữ này.
+    private static func voice(_ lang: String) -> AVSpeechSynthesisVoice? {
+        let all = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == lang }
+        return all.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: lang)
+    }
+
+    private func ended(_ u: AVSpeechUtterance, _ ok: Bool) {
+        DispatchQueue.main.async {
+            guard let c = self.current, c.utterance === u else { return }
+            self.current = nil
+            self.done(c.id, ok)
+        }
+    }
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { ended(u, true) }
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { ended(u, false) }
 }
 
 /// Đổi âm thanh micro về 16 kHz, một kênh, 16 bit cho máy chủ AI.

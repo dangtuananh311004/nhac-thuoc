@@ -256,6 +256,16 @@ extension WebViewController: WKNavigationDelegate {
               try { await R.ready; await new Promise(r => setTimeout(r, 1500)); R.close(); await R.ended; const p = R.snap(); out.lan.push(R.seconds().toFixed(2) + 's đỉnh ' + Math.max(...p.slice(0, 60000)).toFixed(3)); }
               catch (e) { out.lan.push('lỗi ' + e.message); }
             }
+            if (window.DocPDFSpeak) {   // live chat: đọc to sau khi vừa thu âm, ngắt giữa chừng, rồi thu âm lại
+              const t1 = performance.now(), a = await Promise.race([DocPDFSpeak.say('Xin chào, đây là câu đọc thử của live chat.', 'vi-VN'), new Promise(r => setTimeout(r, 20000, 'quá 20 giây'))]);
+              report('đọc to: ' + a + ' · ' + Math.round(performance.now() - t1) + ' ms');
+              const t2 = performance.now(), p = DocPDFSpeak.say('Câu này dài và sẽ bị ngắt giữa chừng, nên không được đọc hết.', 'vi-VN');
+              await new Promise(r => setTimeout(r, 700)); DocPDFSpeak.stop();
+              report('ngắt lời: ' + await p + ' · ' + Math.round(performance.now() - t2) + ' ms');
+              const R = pcmRec();
+              try { await R.ready; await new Promise(r => setTimeout(r, 1000)); R.close(); await R.ended; report('thu âm lại sau khi đọc: ' + R.seconds().toFixed(2) + 's'); }
+              catch (e) { report('thu âm lại sau khi đọc: lỗi ' + e.message); }
+            }
             report('sau khi tải Qwen · bộ nghe: ' + Ask.voiceSource());
             localStorage.setItem('pdfr:ear', 'co');
             report('chọn Cohere · bộ nghe: ' + Ask.voiceSource());
