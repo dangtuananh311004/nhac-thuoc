@@ -607,6 +607,24 @@ body.sky #home{overflow:hidden!important}
 #chat.drag .csheet{transition:none}
 #chat .cgrab{height:22px;width:100%;cursor:pointer;touch-action:none}
 #chat .chead,#chat .cbar,#cup{touch-action:none}
+#csend.off{display:none}
+#clive{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.14)}
+#clive svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2.1}
+/* live chat: ô chữ nhường chỗ cho trạng thái đang nghe, đang nghĩ, đang nói */
+#lvbox{display:none;width:100%;align-items:center;gap:12px;padding:8px 8px 8px 6px;color:#fff;text-align:left}
+#chat.live #lvbox{display:flex}
+#chat.live #cinput,#chat.live #cwave,#chat.live #cmic,#chat.live #csend{display:none!important}
+#chat.live #cmchip{pointer-events:none;opacity:.6}
+#chat.live #clive{background:#ff5a6a;border-color:#ff5a6a}
+.lvorb{flex:none;width:46px;height:46px;display:grid;place-items:center}
+.lvorb i{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#ffd166 55%,#e8a93c);box-shadow:0 0 22px -4px rgba(255,209,102,.8);transform:scale(calc(1 + var(--lv,0)*.5));transition:transform .09s linear}
+#chat[data-live=think] .lvorb i{animation:lvth 1s ease-in-out infinite alternate}
+#chat[data-live=speak] .lvorb i{background:radial-gradient(circle at 35% 30%,#d8f3ff,#62c6ff 55%,#2f8fe0);box-shadow:0 0 22px -4px rgba(98,198,255,.8);animation:lvsp .42s ease-in-out infinite alternate}
+@keyframes lvth{from{opacity:.45;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+@keyframes lvsp{from{transform:scale(.95)}to{transform:scale(1.3)}}
+.lvt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lvt b{font-size:15px}
+.lvt small{font-size:13px;line-height:1.4;color:rgba(233,236,255,.72);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 /* dạng thanh: chỉ có ô lệnh ở cuối trang */
 .cbar{display:none}
 #chat.mini .cgrab,#chat.mini .chead,#chat.mini .cseg,#chat.mini #clist{display:none}
@@ -831,6 +849,7 @@ body.sky #cont{right:86px}
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></symbol>
+  <symbol id="i-live" viewBox="0 0 24 24"><path d="M3 11v2M7.5 8.5v7M12 4.5v15M16.5 8.5v7M21 11v2"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
@@ -981,7 +1000,7 @@ body.sky #cont{right:86px}
     </header>
     <div class="cseg"><button data-s="view">Màn hình</button><button data-s="page" class="on">Trang này</button><button data-s="doc">Cả tài liệu</button></div>
     <div id="clist"></div>
-    <div class="cin ccomp"><div class="cbox"><div class="cbar"><button id="cup" aria-label="Mở đoạn chat"><svg class="i"><use href="#i-up"/></svg><span></span></button><button id="cbarx" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
+    <div class="cin ccomp"><div class="cbox"><div class="cbar"><button id="cup" aria-label="Mở đoạn chat"><svg class="i"><use href="#i-up"/></svg><span></span></button><button id="cbarx" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div><button id="lvbox" type="button"><span class="lvorb"><i></i></span><span class="lvt"><b></b><small></small></span></button><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="clive" aria-label="Trò chuyện bằng giọng nói"><svg class="i"><use href="#i-live"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
   </section>
 </div>
 <script>
@@ -4804,7 +4823,9 @@ const Ask = (() => {
   const oai = () => custom() && prov().fmt !== 'anthropic';
   const apiKey = () => localStorage.getItem(custom() ? CKEY : KEY) || '';
   const model = () => { if (custom()) return prov().model || ''; const m = localStorage.getItem(MKEY); return MODELS.some(x => x[0] === m) ? m : MODELS[0][0]; };
-  const effort = () => { const e = localStorage.getItem(EKEY); return EFFORTS.some(x => x[0] === e) ? e : custom() ? 'high' : 'medium'; };
+  let liveOn = false, liveText = null;   // live chat đang chạy; hàm nhận chữ trả lời khi nó đang chảy về
+  const effort = () => { if (liveOn) return 'low';   // nói chuyện thì cần trả lời nhanh
+    const e = localStorage.getItem(EKEY); return EFFORTS.some(x => x[0] === e) ? e : custom() ? 'high' : 'medium'; };
   const modelName = () => custom() ? (prov().model ? prettyName(prov().model) : 'chưa đặt model') : MODELS.find(m => m[0] === model())[1];
   // khi máy chủ người bán chặn CORS: gọi qua trạm trung chuyển của riêng bạn (Cloudflare Worker), trạm chuyển tiếp tới máy chủ
   const baseOf = () => String(prov().relay || prov().base || '').trim().replace(/\/+$/, '');
@@ -4929,6 +4950,7 @@ const Ask = (() => {
     const has = !!apiKey();
     input.disabled = !has;
     sendB.classList.toggle('stop', !!stream);
+    sendB.classList.toggle('off', !stream && !input.value.trim());   // chưa có chữ: chỉ còn live chat và micro
     sendB.innerHTML = `<svg class="i"><use href="#i-${stream ? 'stop' : 'send'}"/></svg>`;
     sendB.disabled = !has || (!stream && !input.value.trim());
     const l = left();
@@ -5286,7 +5308,7 @@ Nét vẽ tay, khoanh tròn, tô sáng là do người dùng thêm vào để ch
     askPage = curPage;
     const rec = cur, c = chatOf(rec), sentScope = scope;
     clearInput(q);
-    if (root.classList.contains('mini')) { setBar(false); render(); }   // có câu hỏi rồi mới mở phần trả lời
+    if (root.classList.contains('mini') && !liveOn) { setBar(false); render(); }   // có câu hỏi rồi mới mở phần trả lời
     if (list.querySelector('.cwel')) list.innerHTML = '';
     const um = { role: 'user', key: c.key, text: q, ctx: scopeName() };
     const am = { role: 'assistant', key: c.key, text: '', live: true };
@@ -5305,7 +5327,7 @@ Nét vẽ tay, khoanh tròn, tô sáng là do người dùng thêm vào để ch
     const system = `Bạn là trợ lý đọc tài liệu bên trong app đọc PDF trên điện thoại. Người dùng đang đọc file "${rec.name}" (${els.length} trang); nhiều file là bản vẽ kỹ thuật (P&ID, sơ đồ điện, bố trí thiết bị).
 Trả lời bằng tiếng Việt, trừ khi người dùng hỏi bằng ngôn ngữ khác hoặc nhờ dịch. Viết ngắn gọn, dễ đọc trên màn hình nhỏ: đoạn ngắn, gạch đầu dòng khi cần, không dùng bảng.
 Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" để người dùng chạm vào là tới trang đó. Nếu tài liệu không có thông tin để trả lời, nói rõ như vậy thay vì đoán.
-Đọc kỹ cả ảnh lẫn phần chữ trích từ trang trước khi trả lời. Với bản vẽ, dùng các ảnh phóng to để đọc chữ nhỏ, ghi đúng mã thiết bị, số tag, kích cỡ đường ống và thông số như trên bản vẽ, lần theo đường nối giữa các thiết bị khi được hỏi về dòng chảy hay liên động. Chỗ nào ảnh mờ, không đọc chắc được thì nói rõ là chưa chắc.${sentScope === 'view' ? VIEW_SYS : ''}`;
+Đọc kỹ cả ảnh lẫn phần chữ trích từ trang trước khi trả lời. Với bản vẽ, dùng các ảnh phóng to để đọc chữ nhỏ, ghi đúng mã thiết bị, số tag, kích cỡ đường ống và thông số như trên bản vẽ, lần theo đường nối giữa các thiết bị khi được hỏi về dòng chảy hay liên động. Chỗ nào ảnh mờ, không đọc chắc được thì nói rõ là chưa chắc.${sentScope === 'view' ? VIEW_SYS : ''}${liveOn ? LIVE_SYS : ''}`;
     const m = model();
     let text = '', raf = 0;
     const paint = () => { raf = 0; ab.innerHTML = md(text) || ab.innerHTML; if (list.scrollHeight - list.scrollTop - list.clientHeight < 120) list.scrollTop = list.scrollHeight; };
@@ -5315,7 +5337,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       if (stream.stopped) return fail(rec, c, um, am, ab, 'Đã dừng.');
       stream = { abort: () => ctl.abort() }; updateIn();
       try {
-        const onT = t => { text += t; if (!raf) raf = requestAnimationFrame(paint); };
+        const onT = t => { text += t; if (liveText) liveText(text); if (!raf) raf = requestAnimationFrame(paint); };
         const r = oai()
           ? await callEffort({ model: m, stream: true, stream_options: { include_usage: true }, max_completion_tokens: 16000, messages: toOpenAI(msgs, system) }, onT, ctl.signal)
           : await anthEffort({ model: m, stream: true, max_tokens: 16000, system, messages: toAnth(msgs) }, onT, ctl.signal);
@@ -5336,7 +5358,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         if (raf) cancelAnimationFrame(raf);
         fail(rec, c, um, am, ab, oaiErr(e), text);
       } finally { stream = null; updateIn(); }
-      return;
+      return am;
     }
     try {
       const cl = await getClient();
@@ -5356,7 +5378,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       const s = custom() ? cl.messages.stream(req) : cl.beta.messages.stream(req);
       if (stream.stopped) s.abort();
       stream = s; updateIn();
-      s.on('text', t => { text += t; if (!raf) raf = requestAnimationFrame(paint); });
+      s.on('text', t => { text += t; if (liveText) liveText(text); if (!raf) raf = requestAnimationFrame(paint); });
       const fin = await s.finalMessage();
       if (raf) cancelAnimationFrame(raf);
       if (fin.stop_reason === 'refusal') return fail(rec, c, um, am, ab, 'Claude từ chối trả lời câu này.');
@@ -5376,6 +5398,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       if (raf) cancelAnimationFrame(raf);
       fail(rec, c, um, am, ab, errText(e), text);
     } finally { stream = null; updateIn(); }
+    return am;
   }
   function errText(e) {
     if (!sdk) return 'Không tải được bộ kết nối Claude. Hãy kiểm tra mạng.';
@@ -5391,11 +5414,13 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   function fail(rec, c, um, am, ab, msg, partial = '') {
     stream = null;
     am.text = (partial ? partial + '\n\n' : '') + '⚠️ ' + msg; am.err = !partial; delete am.live;
+    Object.defineProperty(am, 'failed', { value: msg });
     ab.className = 'cm bot' + (partial ? '' : ' err');
     ab.innerHTML = md(am.text);
     // câu hỏi không có câu trả lời thì không đưa vào lịch sử gửi đi
     if (partial) c.api.push({ role: 'user', content: um.text }, { role: 'assistant', content: partial });
     saveUI(rec, c); updateIn();
+    return am;
   }
 
   /* ----- cài đặt ----- */
@@ -6143,7 +6168,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   }
   function close() {
     if (stream) stream.abort();
-    dropVoice();
+    dropVoice(); liveStop();
     root.classList.remove('show');
     input.blur();
     setTimeout(() => { if (!root.classList.contains('show')) root.classList.add('hidden'); }, 420);
@@ -6293,6 +6318,154 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     mic.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   })();
   $('#cclose').onclick = $('#cbarx').onclick = close;
+  /* ----- Live chat: bạn nói, AI trả lời thành tiếng, rồi app tự nghe câu tiếp -----
+     Nghe bằng bộ nghe đang chọn, trả lời bằng model đang chọn, đọc to bằng giọng của máy.
+     Trong lúc AI nói thì micro tắt (để khỏi nghe lại chính nó); chạm vào ô để ngắt lời. */
+  const LIVE_SYS = `
+Người dùng đang TRÒ CHUYỆN BẰNG GIỌNG NÓI, câu trả lời của bạn sẽ được máy đọc to. Trả lời như đang nói chuyện: 1 đến 4 câu ngắn, vào thẳng ý chính, hỏi thêm mới nói kỹ hơn. Không dùng tiêu đề, gạch đầu dòng, in đậm, bảng, công thức hay ký hiệu khó đọc thành tiếng.
+Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ tiếng Anh viết theo âm Việt ("păm lít" là "pump list", "van" có thể là "valve"); hãy tự hiểu theo tài liệu, chỉ hỏi lại khi thật sự không đoán được.`;
+  const Speak = (() => {
+    const synth = window.speechSynthesis, plain = t => t.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/^\s*(#{1,6}|[-*•]|\d+[.)])\s+/gm, '').replace(/[*_`#|~]+/g, '').replace(/\s+/g, ' ').trim();
+    // câu không có dấu tiếng Việt và toàn từ tiếng Anh thì đọc bằng giọng Anh
+    const lang = t => !/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(t) && /\b(the|is|are|this|that|of|and|to|you)\b/i.test(t) ? 'en-US' : 'vi-VN';
+    let cancel = null;
+    return {
+      plain, ok: () => !!(window.DocPDFSpeak || synth),
+      // Safari chỉ cho đọc to nếu lần đầu là do người dùng chạm
+      unlock() { if (window.DocPDFSpeak || !synth) return; try { synth.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch {} },
+      say(t) {
+        t = plain(t); if (!/[\p{L}\p{N}]/u.test(t)) return Promise.resolve();
+        return new Promise(res => {
+          // phòng khi máy không báo đọc xong
+          const to = setTimeout(() => end(), 5000 + t.length * 130), end = () => { clearTimeout(to); if (cancel === end) cancel = null; res(); };
+          cancel = end;
+          if (window.DocPDFSpeak) { window.DocPDFSpeak.say(t, lang(t)).then(end, end); return; }
+          if (!synth) return end();
+          const u = new SpeechSynthesisUtterance(t), L = u.lang = lang(t), v = synth.getVoices().filter(x => x.lang.replace('_', '-').slice(0, 2) === L.slice(0, 2));
+          if (v.length) u.voice = v.find(x => /enhanced|premium|nâng cao/i.test(x.name)) || v.find(x => x.lang.replace('_', '-') === L) || v[0];
+          u.rate = 1.05; u.onend = u.onerror = end; synth.speak(u);
+        });
+      },
+      stop() { try { if (window.DocPDFSpeak) window.DocPDFSpeak.stop(); else if (synth) synth.cancel(); } catch {} if (cancel) cancel(); }
+    };
+  })();
+  let lid = 0, liveCut = null;   // lid đổi là mọi việc của phiên cũ tự dừng; liveCut: việc cần làm khi chạm vào ô
+  const lvBox = $('#lvbox'), lvB = lvBox.querySelector('b'), lvS = lvBox.querySelector('small');
+  const LV = { listen: 'Đang nghe, bạn nói đi', hear: 'Đang chép lời bạn…', think: 'Đang nghĩ…', speak: 'Đang trả lời · chạm để ngắt lời' };
+  const liveUI = (st, sub) => { root.dataset.live = st === 'hear' ? 'think' : st; lvB.textContent = LV[st]; if (sub != null) lvS.textContent = sub; if (st !== 'listen') lvBox.style.setProperty('--lv', 0); };
+  const pause = ms => new Promise(a => setTimeout(a, ms));
+  function liveStop(msg) {
+    if (!liveOn) return;
+    lid++; liveOn = false; liveText = null;
+    const cut = liveCut; liveCut = null; if (cut) cut(true);
+    Speak.stop(); if (stream) stream.abort();
+    root.classList.remove('live'); delete root.dataset.live;
+    updateIn(); if (msg) toast(msg, 4000);
+  }
+  /* Nghe một lượt, trả về câu nói; null là không nghe thấy gì. Tự chốt khi ngừng nói khoảng 1,3 giây. */
+  async function liveHear(my) {
+    if (!(serverVoice() && canRecord())) return liveHearSR(my);
+    const R = pcmRec(); let live = null, over = false;
+    const quit = () => { over = true; if (live) live.stop(); R.close(); };
+    liveCut = quit;
+    try { await R.ready; } catch (e) { R.close(); if (over || my !== lid) return null; throw new Error('Không mở được micro. Kiểm tra quyền Micro trong Cài đặt của thiết bị.'); }
+    if (over || my !== lid) { R.close(); return null; }
+    const hint = cur ? cur.name.replace(/\.pdf$/i, '') : '', buf = new Uint8Array(R.an.fftSize), t0 = performance.now();
+    let from = 0, loud = 0, quiet = 0, floor = 0, done = false;
+    liveCut = kill => { if (kill === true || !live) quit(); else done = true; };   // chạm khi đang nói: chốt câu luôn
+    while (!over && !done && my === lid) {
+      await pause(60);
+      R.an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
+      const lv = Math.sqrt(sum / buf.length), now = performance.now();
+      if (now - t0 < 250) continue;   // bỏ tiếng bật micro
+      lvBox.style.setProperty('--lv', Math.min(1, lv / 24).toFixed(2));
+      if (!live) {
+        // tiếng ồn nền: theo nhanh khi êm đi, theo chậm khi ồn lên
+        floor = !floor ? Math.min(lv, 8) : lv < floor ? lv : floor + (lv - floor) * 0.02;
+        loud = lv > Math.max(5, floor * 2.2) ? loud + 1 : 0;
+        if (loud >= 2) { from = Math.max(0, R.seconds() - 0.9); live = listen(R, hint, t => { if (my === lid && !over) lvS.textContent = t; }); lvS.textContent = ''; }
+        else if (now - t0 > 20000) { quit(); return null; }
+      } else {
+        quiet = lv > Math.max(4, floor * 1.6) ? 0 : quiet || now;
+        if ((quiet && now - quiet > 1300) || R.seconds() - from > 45) done = true;
+      }
+    }
+    if (over || my !== lid) { quit(); return null; }
+    liveUI('hear'); liveCut = quit;
+    const all = await finishAudio(R); live.stop();
+    if (over || my !== lid) return null;
+    const pcm = all.subarray(Math.floor(from * 16000));
+    let h; try { h = await hear(live, R, pcm.length / 16000, pcm, hint); } catch (e) { throw new Error(voiceError(e)); }
+    Voice.log('live chat · nghe bởi:', h.src, '·', JSON.stringify(h.text));
+    return over || my !== lid ? null : h.text;
+  }
+  // máy không thu âm riêng được: dùng nhận giọng nói của trình duyệt
+  function liveHearSR(my) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) throw new Error('Máy này chưa nghe trực tiếp được. Chọn bộ nghe trong nút micro ngoài trang đọc.');
+    return new Promise((res, rej) => {
+      const x = new SR(); let text = '', to = 0;
+      const end = v => { clearTimeout(to); x.onresult = x.onerror = x.onend = null; res(my === lid ? v : null); };
+      liveCut = kill => { try { x.abort(); } catch {} end(kill === true ? null : text || null); };
+      x.lang = deviceLanguage(); x.interimResults = true; x.continuous = false;
+      x.onresult = e => { text = [...e.results].map(q => q[0].transcript).join('').trim(); lvS.textContent = text; };
+      x.onerror = e => { if (/not-allowed/.test(e.error)) { clearTimeout(to); rej(new Error('App chưa được phép dùng micro.')); } else end(text || null); };
+      x.onend = () => end(text || null);
+      to = setTimeout(() => { try { x.abort(); } catch {} end(text || null); }, 25000);
+      try { x.start(); } catch { end(null); }
+    });
+  }
+  // hỏi AI và đọc to từng câu ngay khi câu đó viết xong, không đợi cả đoạn
+  async function liveReply(my, q) {
+    let used = 0, full = '', fin = false, cut = false, wake = () => {};
+    const next = () => {   // câu trọn tiếp theo trong phần chữ đã về
+      const rest = full.slice(used);
+      if (fin) { used = full.length; return rest; }
+      const re = /[.!?…:;]+["”’)\]]*\s|\n+/g; let m;
+      while ((m = re.exec(rest))) if (m.index + m[0].length >= 24) { used += m.index + m[0].length; return rest.slice(0, m.index + m[0].length); }
+      return '';
+    };
+    liveCut = () => { cut = true; Speak.stop(); if (stream) stream.abort(); wake(); };
+    liveUI('think', q);
+    liveText = t => { full = t; wake(); };
+    const job = send(q).then(m => { fin = true; if (m && !m.failed) full = m.text; wake(); return m; });
+    while (!cut && my === lid) {
+      const t = next();
+      if (t.trim()) { liveUI('speak', Speak.plain(t)); await Speak.say(t); continue; }
+      if (fin) break;
+      if (used) liveUI('think');
+      await new Promise(a => { wake = a; setTimeout(a, 400); });
+    }
+    if (my === lid) liveText = null;
+    const m = await job;
+    if (my !== lid || cut) return;
+    if (!m) throw new Error('Chưa gửi được câu hỏi. Bạn thử lại nhé.');
+    if (m.failed) throw new Error(m.failed);
+  }
+  async function liveStart() {
+    if (liveOn) return liveStop();
+    if (stream || !cur || !apiKey()) return;
+    dropVoice(); input.blur(); Speak.unlock();
+    const my = ++lid; liveOn = true; root.classList.add('live'); updateIn();
+    if (!Speak.ok()) toast('Máy này không đọc to được, câu trả lời sẽ hiện bằng chữ.', 4000);
+    let empty = 0;
+    try {
+      while (my === lid) {
+        liveUI('listen', empty ? 'Mình chưa nghe rõ, bạn nói lại nhé.' : 'Hỏi về ' + (scope === 'doc' ? 'cả tài liệu' : scope === 'view' ? 'phần đang hiện trên màn hình' : 'trang ' + curPage) + '. Ngừng nói là mình trả lời.');
+        const q = String(await liveHear(my) || '').trim();
+        if (my !== lid) return;
+        if (!/[\p{L}\p{N}]/u.test(q)) { if (++empty >= 3) return liveStop('Đã tắt live chat vì không nghe thấy gì.'); continue; }
+        empty = 0;
+        if (/^(dừng|dừng lại|tắt|tắt đi|kết thúc|thoát|tạm biệt|stop|goodbye)( (live chat|live|trò chuyện|cuộc trò chuyện|nhé|đi))*[.!]*$/i.test(q)) return liveStop('Đã tắt live chat.');
+        await liveReply(my, q);
+        if (my !== lid) return;
+        await pause(250);   // đợi loa dứt tiếng rồi mới mở micro
+      }
+    } catch (e) { if (my === lid) liveStop('⚠️ ' + e.message); }
+  }
+  $('#clive').onclick = liveStart;
+  lvBox.onclick = () => { if (liveCut) liveCut(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) liveStop(); });
   $('#cup').onclick = expand;
   /* Kéo thanh lên thành cửa sổ, kéo tiếp để cao thấp tuỳ ý; kéo xuống thấp quá thì về lại thanh. Độ cao được nhớ cho lần sau. */
   {
