@@ -188,7 +188,7 @@ body.selecting main.lib{padding-bottom:110px}
 body.drawing #viewer{touch-action:none}
 #pages{display:flex;flex-direction:column;align-items:center;gap:12px;transform-origin:0 0;padding:0 8px;width:max-content;min-width:100%}
 .page{position:relative;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.25);flex:none}
-.page canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.page canvas{pointer-events:none;position:absolute;inset:0;display:block;width:100%;height:100%}
 .page canvas.hi,.page canvas.ann.part{right:auto;bottom:auto}
 .page canvas.ann{mix-blend-mode:multiply}
 .page .num{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#b5b0a8;font-size:14px}
@@ -2379,8 +2379,10 @@ function buildPages() {
   layout();
 }
 
+let laidW = 0;
 function layout() {
   const sc = baseW * zoom;
+  laidW = viewer.clientWidth;
   for (const d of els) {
     d._rot = pageRot(d._idx);
     d._vp = pageProxies[d._idx].getViewport({ scale: sc, rotation: d._rot });
@@ -2615,10 +2617,17 @@ function anchorAt(cx, cy) {
   if (!el) return null;
   return { el, fx: (x - el.offsetLeft) / el.offsetWidth, fy: (y - el.offsetTop) / el.offsetHeight };
 }
-function restoreAnchor(a, cx, cy) {
+function restoreAnchor(a, cx, cy, grow = false) {
   if (!a) return;
+  const top = a.el.offsetTop + a.fy * a.el.offsetHeight - cy, last = els[els.length - 1];
+  pagesEl.style.paddingBottom = '';
+  if (grow) { // trang nằm ngang thấp hơn màn hình thì không cuộn tới điểm đang phóng được: thêm khoảng trống bên dưới cho đủ
+    const need = Math.min(top, last.offsetTop + last.offsetHeight - viewer.clientHeight * 0.3)
+      + viewer.clientHeight - pagesEl.offsetTop - pagesEl.offsetHeight - parseFloat(getComputedStyle(viewer).paddingBottom);
+    if (need > 0) pagesEl.style.paddingBottom = Math.ceil(need) + 'px';
+  }
   viewer.scrollLeft = a.el.offsetLeft + a.fx * a.el.offsetWidth - cx;
-  viewer.scrollTop = a.el.offsetTop + a.fy * a.el.offsetHeight - cy;
+  viewer.scrollTop = top;
 }
 function setZoom(z, cx, cy, animate = true) {
   z = Math.min(pdf ? maxZoom() : MAX_Z, Math.max(MIN_Z, z));
@@ -2631,7 +2640,7 @@ function setZoom(z, cx, cy, animate = true) {
   holdRender(anim ? 470 : 120); // không vẽ lại trang khi đang phóng, tránh giật
   zoom = z;
   layout();
-  restoreAnchor(a, cx, cy);
+  restoreAnchor(a, cx, cy, z > old);
   if (anim) {
     // phóng mượt từ cỡ cũ sang cỡ mới (chỉ dùng transform, chạy trên GPU), giữ nguyên điểm đang nhìn
     if (zoomAnim) zoomAnim.cancel();
@@ -2658,43 +2667,97 @@ $('#zoomIn').onclick = () => setZoom(STEPS.find(s => s > zoom + 0.01) || MAX_Z);
 $('#zoomOut').onclick = () => setZoom([...STEPS].reverse().find(s => s < zoom - 0.01) || MIN_Z);
 $('#zoomLbl').onclick = () => setZoom(1);
 
-/* Chụm hai ngón: phóng to và kéo */
-let pinch = null;
-const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+/* Chụm hai ngón: phóng to và kéo.
+   Ghim một điểm của trang (pinch.a) vào giữa hai ngón. Mỗi khung hình tính lại vị trí từ đầu theo đúng chỗ đang cuộn,
+   nên không cộng dồn sai số. Cuộn của trình duyệt bị khoá từ lúc chụm tới khi nhấc hết tay: trên iPhone, nếu ngón đầu
+   đã kéo trang trước khi ngón thứ hai chạm, trình duyệt vẫn cuộn tiếp song song và kéo trang đi chỗ khác. */
+let pinch = null, lone = null, pinchRaf = 0;
+const dist = t => Math.max(24, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY));
 const midOf = (t, r) => [(t[0].clientX + t[1].clientX) / 2 - r.left, (t[0].clientY + t[1].clientY) / 2 - r.top];
+const fingers = e => [...e.touches].filter(t => viewer.contains(t.target));
+// điểm của trang đang hiện ở (cx, cy), đo theo hình đang thấy nên đúng cả khi đang có hiệu ứng phóng
+function seenAt(cx, cy, r) {
+  let lo = 0, hi = els.length - 1, i = 0;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (els[m].getBoundingClientRect().top - r.top <= cy) { i = m; lo = m + 1; } else hi = m - 1; }
+  const el = els[i]; if (!el) return null;
+  const b = el.getBoundingClientRect();
+  return { el, fx: (cx + r.left - b.left) / b.width, fy: (cy + r.top - b.top) / b.height, s: b.width / el.offsetWidth };
+}
+function stopZoomAnim() { if (zoomAnim) { zoomAnim.onfinish = null; zoomAnim.cancel(); zoomAnim = null; } }
+function startPinch(t) {
+  const r = viewer.getBoundingClientRect(), [mx, my] = midOf(t, r), a = seenAt(mx, my, r);
+  if (!a) return;
+  stopZoomAnim();
+  const px = a.el.offsetLeft + a.fx * a.el.offsetWidth, py = a.el.offsetTop + a.fy * a.el.offsetHeight;
+  pinch = { ids: [t[0].identifier, t[1].identifier], a, px, py, mx, my, r, s: a.s, s0: a.s, d0: dist(t), max: pinch ? pinch.max : maxZoom() };
+  pagesEl.style.transformOrigin = `${px - pagesEl.offsetLeft}px ${py - pagesEl.offsetTop}px`;
+  pagesEl.classList.add('zooming');
+  viewer.style.overflow = 'hidden';
+  showPinch();
+}
+function showPinch() {
+  cancelAnimationFrame(pinchRaf); pinchRaf = 0;
+  const p = pinch; if (!p) return;
+  pagesEl.style.transform = `translate(${p.mx - (p.px - viewer.scrollLeft)}px,${p.my - (p.py - viewer.scrollTop)}px) scale(${p.s})`;
+}
+// bắt đầu chụm: bỏ các lần vẽ dở ở cỡ cũ (trang đã có ảnh nền thì vẫn hiện), nhường máy cho việc phóng
+function dropStaleWork() {
+  for (const m of [renderTasks, hiTasks]) for (const [d, t] of [...m]) if (d.querySelector('canvas.pdf')) { m.delete(d); try { t.cancel(); } catch {} }
+}
+const samePair = (p, t) => p.ids.every(id => t.some(q => q.identifier === id));
 viewer.addEventListener('touchstart', e => {
-  if (e.touches.length === 2) {
-    cancelStroke();
-    const r = viewer.getBoundingClientRect();
-    const [cx, cy] = midOf(e.touches, r);
-    pinch = { d0: dist(e.touches), cx, cy, ratio: 1, dx: 0, dy: 0, r, max: pdf ? maxZoom() : MAX_Z };
-    pagesEl.style.transformOrigin = `${viewer.scrollLeft + cx}px ${viewer.scrollTop + cy - padTop()}px`;
-    pagesEl.classList.add('zooming');
-    holdRender(100000);
-  }
+  const t = fingers(e);
+  if (!pdf || t.length < 2 || (pinch && samePair(pinch, t))) return;
+  if (!pinch) { cancelStroke(); dropStaleWork(); holdRender(100000); }
+  lone = null;
+  startPinch(t.slice(0, 2));
 }, { passive: true });
-let pinchRaf = 0;
 viewer.addEventListener('touchmove', e => {
-  if (pinch && e.touches.length === 2) {
+  if (pinch) {
     e.preventDefault();
-    const [mx, my] = midOf(e.touches, pinch.r);
-    pinch.ratio = Math.min(pinch.max / zoom, Math.max(MIN_Z / zoom, dist(e.touches) / pinch.d0));
-    pinch.dx = mx - pinch.cx; pinch.dy = my - pinch.cy;
-    if (!pinchRaf) pinchRaf = requestAnimationFrame(() => { pinchRaf = 0; if (pinch) pagesEl.style.transform = `translate(${pinch.dx}px,${pinch.dy}px) scale(${pinch.ratio})`; });
+    const p = pinch, t = p.ids.map(id => [...e.touches].find(q => q.identifier === id));
+    if (!t[0] || !t[1]) return;
+    const d = dist(t), want = p.s0 * d / p.d0;
+    p.s = Math.min(p.max / zoom, Math.max(MIN_Z / zoom, want));
+    if (p.s !== want) p.d0 = p.s0 * d / p.s; // chạm giới hạn: đổi chiều là phóng lại ngay
+    [p.mx, p.my] = midOf(t, p.r);
+    if (!pinchRaf) pinchRaf = requestAnimationFrame(showPinch);
+  } else if (lone) { // còn một ngón sau khi chụm: tự kéo trang; bỏ qua chút xê dịch lúc đang nhấc tay
+    e.preventDefault();
+    const t = [...e.touches].find(q => q.identifier === lone.id); if (!t) return;
+    if (performance.now() - lone.t > 120) { viewer.scrollLeft -= t.clientX - lone.x; viewer.scrollTop -= t.clientY - lone.y; }
+    lone.x = t.clientX; lone.y = t.clientY;
   }
 }, { passive: false });
-const endPinch = () => {
-  if (!pinch) return;
-  const p = pinch; pinch = null;
-  cancelAnimationFrame(pinchRaf); pinchRaf = 0;
+function endPinch() {
+  const p = pinch; if (!p) return;
+  pinch = null; cancelAnimationFrame(pinchRaf); pinchRaf = 0;
   pagesEl.style.transform = ''; pagesEl.classList.remove('zooming');
   rHold = 0; clearTimeout(rT); rT = 0;
-  setZoom(zoom * p.ratio, p.cx, p.cy, false); showZoom();
-  viewer.scrollLeft -= p.dx; viewer.scrollTop -= p.dy;
   lastTap = 0; suppressTap = Date.now();
-};
-viewer.addEventListener('touchend', e => { if (pinch && e.touches.length < 2) endPinch(); });
-viewer.addEventListener('touchcancel', endPinch);
+  if (!pdf) return;
+  holdRender(120);
+  if (Math.abs(p.s - 1) > 0.0005) { zoom = Math.min(p.max, Math.max(MIN_Z, zoom * p.s)); layout(); }
+  restoreAnchor(p.a, p.mx, p.my, p.s > 0.999);
+  // ra ngoài mép tài liệu thì trang không cuộn tới đó được: trượt nhẹ về mép thay vì nhảy
+  const b = p.a.el.getBoundingClientRect(), dx = p.mx + p.r.left - b.left - p.a.fx * b.width, dy = p.my + p.r.top - b.top - p.a.fy * b.height;
+  if (Math.hypot(dx, dy) > 2 && pagesEl.animate) {
+    zoomAnim = pagesEl.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.9,.3,1)' });
+    zoomAnim.onfinish = () => { zoomAnim = null; };
+  }
+  showZoom(); save();
+}
+function liftFinger(e) {
+  const t = fingers(e);
+  if (pinch && !samePair(pinch, t)) {
+    if (t.length >= 2) return startPinch(t.slice(0, 2)); // đổi sang cặp ngón khác: ghim lại từ hình đang thấy
+    showPinch(); endPinch();
+    lone = t[0] ? { id: t[0].identifier, x: t[0].clientX, y: t[0].clientY, t: performance.now() } : null;
+  }
+  if (!t.length) { lone = null; if (viewer.style.overflow) viewer.style.overflow = ''; }
+}
+viewer.addEventListener('touchend', liftFinger);
+viewer.addEventListener('touchcancel', liftFinger);
 document.addEventListener('gesturestart', e => e.preventDefault());
 
 /* Chạm 1 lần: ẩn/hiện thanh. Chạm 2 lần: phóng to / vừa khung */
@@ -3399,7 +3462,13 @@ let rzT;
 window.addEventListener('resize', () => {
   if (!pdf) return;
   clearTimeout(rzT);
-  rzT = setTimeout(() => { const n = curPage; baseW = fitWidth(); layout(); goTo(n, false); }, 200);
+  rzT = setTimeout(() => {
+    if (!pdf || pinch) return;
+    const w = fitWidth();
+    if (Math.abs(w - baseW) < 1e-6) return scheduleRender(); // chỉ đổi chiều cao (thanh địa chỉ, bàn phím): giữ nguyên chỗ đang xem
+    const a = anchorAt(laidW / 2, padTop()); // điểm đang ở giữa mép trên trước khi xoay máy
+    baseW = w; zoom = Math.min(zoom, maxZoom()); layout(); restoreAnchor(a, viewer.clientWidth / 2, padTop());
+  }, 200);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && cur) { saveMeta(); touch(cur); persist(cur).catch(() => {}); } });
 if (document.fonts) document.fonts.ready.then(() => cur && redrawAnns());
