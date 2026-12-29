@@ -15,3 +15,5 @@
 .android #viewer{overscroll-behavior:contain}
 .android body.in-reader .panel,.android body.in-reader #modal.top .panel{background:#14172f!important}
 .android body.sky #searchBox{background:rgba(30,33,62,.94)}
+/* hoà màu "multiply" bắt GPU chép cả trang ra vùng tạm mỗi khung hình: chỉ dùng khi có nét tô sáng */
+.android .page canvas.ann.plain{mix-blend-mode:normal}

@@ -65,6 +65,7 @@ jobs:
           script: node android/thu/thu.mjs apk/debug/app-debug.apk cau-thu.wav && node android/thu/so-sanh.mjs apk/cu/cu.apk apk/debug/app-debug.apk
   nhap:   # để bản chưa ký vào Release nháp, lấy về ký ngoài GitHub
     needs: build
+    permissions: { contents: write }
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

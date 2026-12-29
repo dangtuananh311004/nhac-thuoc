@@ -12,8 +12,10 @@ for (const [k, apk] of [['cu', process.argv[2]], ['moi', process.argv[3]]]) {
     const pid = adb('shell', 'pidof ' + PK).trim(); adb('forward', 'tcp:9444', 'localabstract:webview_devtools_remote_' + pid); p = await connect('http://127.0.0.1:9444');
   } catch { await sleep(1500); }
   console.log('DO: ===== bản', k, await p.js('return library.length + " file có sẵn, " + devicePixelRatio + " dpr"'));
-  all.push(await measure(p)); p.close();
+  all.push(await measure(p));
+  if (k === 'moi') { console.log('DO: ===== bản moi, luồng riêng vẽ bằng GPU'); await p.js('paintHWA=true'); all.push(await measure(p)); }
+  p.close();
 }
-console.log('SO: hình/giây, cũ -> mới');
-for (const n of Object.keys(all[0])) if (all[0][n]?.fps) console.log(`SO: ${n.padEnd(20)} ${all[0][n].fps} -> ${all[1][n].fps}   khựng lâu nhất ${all[0][n].max} -> ${all[1][n].max} ms`);
-else console.log('SO:', n, all[0][n], '->', all[1][n]);
+console.log('SO: hình/giây, cũ -> mới -> mới có GPU');
+for (const n of Object.keys(all[0])) if (all[0][n]?.fps) console.log(`SO: ${n.padEnd(20)} ${all[0][n].fps} -> ${all[1][n].fps} -> ${all[2][n].fps}   khựng lâu nhất ${all[0][n].max} -> ${all[1][n].max} -> ${all[2][n].max} ms`);
+else console.log('SO:', n, all[0][n], '->', all[1][n], '->', all[2][n]);
