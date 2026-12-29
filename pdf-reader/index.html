@@ -189,10 +189,11 @@ body.drawing #viewer{touch-action:none}
 #pages{display:flex;flex-direction:column;align-items:center;gap:12px;transform-origin:0 0;padding:0 8px;width:max-content;min-width:100%}
 .page{position:relative;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.25);flex:none}
 .page canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.page canvas.hi,.page canvas.ann.part{right:auto;bottom:auto}
 .page canvas.ann{mix-blend-mode:multiply}
 .page .num{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#b5b0a8;font-size:14px}
 body.night .page{background:#161616}
-body.night .page canvas.pdf{filter:invert(.92) hue-rotate(180deg)}
+body.night .page canvas.pdf,body.night .page canvas.hi{filter:invert(.92) hue-rotate(180deg)}
 body.night .page canvas.ann{mix-blend-mode:normal}
 
 .bar{position:absolute;left:0;right:0;z-index:3;background:var(--bar);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);display:flex;align-items:center;gap:4px;padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));transition:transform .25s}
@@ -2241,7 +2242,7 @@ async function flattenToNew(rec) {
 }
 
 /* ================= Trình đọc ================= */
-let cur = null, pdf = null, pageProxies = [], els = [], zoom = 1, baseW = 0, curPage = 1, renderTasks = new Map(), saveT, openToken = 0;
+let cur = null, pdf = null, pageProxies = [], els = [], zoom = 1, baseW = 0, curPage = 1, renderTasks = new Map(), hiTasks = new Map(), saveT, openToken = 0;
 let editMode = false, tool = 'hand', undoStack = [];
 const viewer = $('#viewer'), pagesEl = $('#pages');
 const MIN_Z = 0.5, MAX_Z = 10;
@@ -2309,9 +2310,11 @@ async function openReader(rec, src) {
   if (!rec.thumb) makeThumb(pdf, rec).then(t => { rec.thumb = t; persist(rec); }).catch(() => {});
 }
 
+function cancelRenders() {
+  for (const m of [renderTasks, hiTasks]) { for (const t of m.values()) try { t.cancel(); } catch {} m.clear(); }
+}
 function closeDoc() {
-  for (const t of renderTasks.values()) try { t.cancel(); } catch {}
-  renderTasks.clear();
+  cancelRenders();
   if (pdf) { pdf.loadingTask.destroy().catch(console.warn); pdf = null; }
   pageProxies = []; els = [];
 }
@@ -2324,8 +2327,7 @@ function fitWidth() {
 }
 
 function buildPages() {
-  for (const t of renderTasks.values()) try { t.cancel(); } catch {}
-  renderTasks.clear();
+  cancelRenders();
   pagesEl.innerHTML = '';
   els = orderOf(cur).map((idx, i) => {
     const d = document.createElement('div');
@@ -2372,33 +2374,108 @@ function renderVisible() {
   els.forEach((d, i) => {
     if (vis.has(i)) return;
     for (const c of d.querySelectorAll('canvas')) { c.width = c.height = 0; c.remove(); }
-    d._scale = 0; d._ann = null;
-    const t = renderTasks.get(d); if (t) { try { t.cancel(); } catch {} renderTasks.delete(d); }
+    d._scale = 0; d._ann = null; d._hi = null;
+    for (const m of [renderTasks, hiTasks]) { const t = m.get(d); if (t) { try { t.cancel(); } catch {} m.delete(d); } }
   });
-  for (const i of vis) { drawPage(els[i]); if (!stroke || stroke.d !== els[i]) drawAnnLayer(els[i]); }
+  for (const i of vis) { drawDetail(els[i]); drawPage(els[i]); if (!stroke || stroke.d !== els[i]) drawAnnLayer(els[i]); }
+}
+
+/* Phóng to thì cả trang quá lớn để vẽ một lần (iPhone giới hạn bộ nhớ canvas), nên ảnh nền cả trang có trần điểm ảnh,
+   còn phần đang nhìn được vẽ riêng đúng độ nét màn hình rồi đặt đè lên. Nhờ vậy chữ luôn nét ở mọi mức phóng. */
+const MAXPX = 3.2e6, HIPX = 8.4e6, HIMAX = 16e6, ANNPX = 4e6;
+const isCapped = d => d._vp.width * d._vp.height * DPR() ** 2 > MAXPX;
+// phần của trang đang nằm trên màn hình, nới thêm m lần khung nhìn mỗi phía (toạ độ trong trang, đơn vị px màn hình)
+function seenRect(d, m) {
+  const w = viewer.clientWidth, h = viewer.clientHeight, x = viewer.scrollLeft - d.offsetLeft, y = viewer.scrollTop - d.offsetTop;
+  const x0 = Math.max(0, x - w * m), y0 = Math.max(0, y - h * m);
+  const x1 = Math.min(d._vp.width, x + w * (1 + m)), y1 = Math.min(d._vp.height, y + h * (1 + m));
+  return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
+}
+function pickRect(d, k, max) {
+  let r = null;
+  for (const m of [0.25, 0.12, 0]) { r = seenRect(d, m); if (!r || (r.x1 - r.x0) * (r.y1 - r.y0) * k * k <= max) break; }
+  return r;
+}
+// đặt canvas theo phần trăm của trang, để khi đang phóng nó co giãn cùng trang
+function placePart(c, d, x, y, w, h) {
+  const W = parseFloat(d.style.width), H = parseFloat(d.style.height), s = c.style;
+  s.left = x / W * 100 + '%'; s.top = y / H * 100 + '%'; s.width = w / W * 100 + '%'; s.height = h / H * 100 + '%';
+}
+function dropDetail(d) {
+  const t = hiTasks.get(d); if (t) { try { t.cancel(); } catch {} hiTasks.delete(d); }
+  if (d._hi) { d._hi.c.width = d._hi.c.height = 0; d._hi.c.remove(); d._hi = null; }
+}
+async function drawDetail(d) {
+  const sc = d._vp.scale, rot = d._rot;
+  if (!isCapped(d)) { if (d._scale === sc && d._drawnRot === rot) dropDetail(d); return; }
+  const see = seenRect(d, 0);
+  if (!see) { if (!seenRect(d, 0.5)) dropDetail(d); return; }
+  const ok = o => o.sc === sc && o.rot === rot && o.x0 <= see.x0 + 1 && o.y0 <= see.y0 + 1 && o.x1 >= see.x1 - 1 && o.y1 >= see.y1 - 1;
+  if (d._hi && ok(d._hi)) return;
+  const run = hiTasks.get(d);
+  if (run) {
+    if (run.at.sc === sc && run.at.rot === rot) return; // vẽ xong sẽ tự kiểm tra lại chỗ đang nhìn
+    try { run.cancel(); } catch {} hiTasks.delete(d);
+  }
+  if (d._hiBad === sc) return;
+  let k = DPR();
+  const q = pickRect(d, k, HIPX), area = (q.x1 - q.x0) * (q.y1 - q.y0);
+  if (area * k * k > HIMAX) k = Math.sqrt(HIMAX / area);
+  const px = Math.floor(q.x0 * k), py = Math.floor(q.y0 * k);
+  const c = document.createElement('canvas');
+  c.className = 'hi';
+  c.width = Math.ceil(q.x1 * k) - px; c.height = Math.ceil(q.y1 * k) - py;
+  const task = pageProxies[d._idx].render({ canvasContext: c.getContext('2d', { alpha: false }),
+    viewport: pageProxies[d._idx].getViewport({ scale: sc * k, rotation: rot, offsetX: -px, offsetY: -py }) });
+  task.onContinue = cont => requestAnimationFrame(() => setTimeout(cont, 0));
+  task.at = { sc, rot, ...q };
+  hiTasks.set(d, task);
+  let done = false;
+  try {
+    await task.promise;
+    if (hiTasks.get(d) !== task || !d.isConnected || d._vp.scale !== sc || d._rot !== rot) return;
+    if (d._hi) { d._hi.c.width = d._hi.c.height = 0; d._hi.c.remove(); }
+    placePart(c, d, px / k, py / k, c.width / k, c.height / k);
+    d.insertBefore(c, d._ann || null);
+    d._hi = { c, ...task.at };
+    done = true;
+  } catch (e) { if (hiTasks.get(d) === task) { d._hiBad = sc; console.warn(e); } }
+  finally {
+    if (!done) c.width = c.height = 0;
+    if (hiTasks.get(d) === task) { hiTasks.delete(d); scheduleRender(); }
+  }
 }
 
 async function drawPage(d) {
   const sc = d._vp.scale, rot = d._rot;
-  if ((d._scale === sc && d._drawnRot === rot) || renderTasks.has(d)) return;
+  if (d._scale === sc && d._drawnRot === rot) return;
+  const cap = isCapped(d), have = d._drawnRot === rot && d.querySelector('canvas.pdf');
+  if (cap && have && d._baseCap) { d._scale = sc; return; } // ảnh nền đã ở mức trần, vẽ lại cũng không nét hơn
+  if (cap && have && hiTasks.has(d)) return; // ưu tiên phần đang nhìn, xong mới vẽ lại ảnh nền
+  const run = renderTasks.get(d);
+  if (run) {
+    if (run.at.sc === sc && run.at.rot === rot) return;
+    try { run.cancel(); } catch {} renderTasks.delete(d);
+  }
   const pg = pageProxies[d._idx];
   let k = DPR();
-  let vp = pg.getViewport({ scale: sc * k, rotation: rot });
-  const MAXPX = 3.2e6; // iPhone giới hạn bộ nhớ canvas, ảnh nhỏ hơn thì cuộn mượt hơn
-  if (vp.width * vp.height > MAXPX) { k *= Math.sqrt(MAXPX / (vp.width * vp.height)); vp = pg.getViewport({ scale: sc * k, rotation: rot }); }
+  if (cap) k = Math.sqrt(MAXPX / (d._vp.width * d._vp.height));
+  const vp = pg.getViewport({ scale: sc * k, rotation: rot });
   const c = document.createElement('canvas');
   c.className = 'pdf';
   c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
   const task = pg.render({ canvasContext: c.getContext('2d', { alpha: false }), viewport: vp });
   // nhường cho khung hình kế tiếp giữa các phần vẽ, để cuộn/hiệu ứng không khựng
   task.onContinue = cont => requestAnimationFrame(() => setTimeout(cont, 0));
+  task.at = { sc, rot };
   renderTasks.set(d, task);
   try {
     await task.promise;
     if (!d.isConnected || d._vp.scale !== sc || d._rot !== rot) { c.width = c.height = 0; return; }
     const old = d.querySelector('canvas.pdf'); if (old) { old.width = old.height = 0; old.remove(); }
-    d.insertBefore(c, d._ann || null);
-    d._scale = sc; d._drawnRot = rot;
+    d.insertBefore(c, d._hi ? d._hi.c : d._ann || null);
+    d._scale = sc; d._drawnRot = rot; d._baseCap = cap;
+    if (!cap) dropDetail(d);
   } catch { c.width = c.height = 0; }
   finally { if (renderTasks.get(d) === task) renderTasks.delete(d); }
 }
@@ -2407,10 +2484,21 @@ function drawAnnLayer(d, live) {
   const list = cur.edits.ann[d._idx];
   if (!d._ann && !(list && list.length) && !live) return;
   if (!d._ann) { d._ann = document.createElement('canvas'); d._ann.className = 'ann'; d.appendChild(d._ann); }
-  const c = d._ann, vp = d._vp;
-  let k = Math.min(DPR(), 2);
-  if (vp.width * vp.height * k * k > 4e6) k = Math.sqrt(4e6 / (vp.width * vp.height));
-  const W = Math.floor(vp.width * k), H = Math.floor(vp.height * k);
+  const c = d._ann;
+  let vp = d._vp, k = Math.min(DPR(), 2), W = Math.floor(vp.width * k), H = Math.floor(vp.height * k);
+  const part = vp.width * vp.height * k * k > ANNPX;
+  c.classList.toggle('part', part);
+  if (part) { // phóng to: chỉ vẽ phần đang nhìn, để nét bút và chữ thêm vào cũng nét
+    k = DPR();
+    const q = pickRect(d, k, HIPX);
+    if (!q) { c.width = c.height = 0; return; }
+    const area = (q.x1 - q.x0) * (q.y1 - q.y0);
+    if (area * k * k > HIMAX) k = Math.sqrt(HIMAX / area);
+    const px = Math.floor(q.x0 * k), py = Math.floor(q.y0 * k);
+    W = Math.ceil(q.x1 * k) - px; H = Math.ceil(q.y1 * k) - py;
+    placePart(c, d, px / k, py / k, W / k, H / k);
+    vp = pageProxies[d._idx].getViewport({ scale: vp.scale, rotation: d._rot, offsetX: -px / k, offsetY: -py / k });
+  } else c.style.cssText = '';
   if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
   const ctx = c.getContext('2d');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
