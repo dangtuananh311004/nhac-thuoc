@@ -4,7 +4,7 @@ on:
     branches: [android-app]
     paths: ['android/**', '.github/workflows/android.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:   # ra hai file: bản release chưa ký (ký ngoài GitHub để không lộ chìa khoá) và bản debug để chạy thử
     runs-on: ubuntu-latest
@@ -27,6 +27,12 @@ jobs:
         with: { name: apk, path: 'android/app/build/outputs/apk/**/*.apk', compression-level: 0, retention-days: 3 }
       - uses: actions/upload-artifact@v4   # để kèm vào file zip mã nguồn
         with: { name: tinyasr, path: "android/app/src/main/jniLibs/**\nandroid/app/src/main/assets/tinyasr*", retention-days: 3 }
+      - name: Để bản chưa ký vào Release nháp
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk chua-ky-1.2.2.apk
+          (cd android/app/src/main && zip -qr "$GITHUB_WORKSPACE/tinyasr-android.zip" jniLibs assets/tinyasr*)
+          gh release upload android-nhap chua-ky-1.2.2.apk tinyasr-android.zip --clobber
   thu:
     needs: build
     if: ${{ !contains(github.event.head_commit.message, '[chỉ đóng gói]') }}
