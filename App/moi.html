@@ -607,6 +607,24 @@ body.sky #home{overflow:hidden!important}
 #chat.drag .csheet{transition:none}
 #chat .cgrab{height:22px;width:100%;cursor:pointer;touch-action:none}
 #chat .chead,#chat .cbar,#cup{touch-action:none}
+#csend.off{display:none}
+#clive{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.14)}
+#clive svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2.1}
+/* live chat: ô chữ nhường chỗ cho trạng thái đang nghe, đang nghĩ, đang nói */
+#lvbox{display:none;width:100%;align-items:center;gap:12px;padding:8px 8px 8px 6px;color:#fff;text-align:left}
+#chat.live #lvbox{display:flex}
+#chat.live #cinput,#chat.live #cwave,#chat.live #cmic,#chat.live #csend{display:none!important}
+#chat.live #cmchip{pointer-events:none;opacity:.6}
+#chat.live #clive{background:#ff5a6a;border-color:#ff5a6a}
+.lvorb{flex:none;width:46px;height:46px;display:grid;place-items:center}
+.lvorb i{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#ffd166 55%,#e8a93c);box-shadow:0 0 22px -4px rgba(255,209,102,.8);transform:scale(calc(1 + var(--lv,0)*.5));transition:transform .09s linear}
+#chat[data-live=think] .lvorb i{animation:lvth 1s ease-in-out infinite alternate}
+#chat[data-live=speak] .lvorb i{background:radial-gradient(circle at 35% 30%,#d8f3ff,#62c6ff 55%,#2f8fe0);box-shadow:0 0 22px -4px rgba(98,198,255,.8);animation:lvsp .42s ease-in-out infinite alternate}
+@keyframes lvth{from{opacity:.45;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+@keyframes lvsp{from{transform:scale(.95)}to{transform:scale(1.3)}}
+.lvt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lvt b{font-size:15px}
+.lvt small{font-size:13px;line-height:1.4;color:rgba(233,236,255,.72);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 /* dạng thanh: chỉ có ô lệnh ở cuối trang */
 .cbar{display:none}
 #chat.mini .cgrab,#chat.mini .chead,#chat.mini .cseg,#chat.mini #clist{display:none}
@@ -673,6 +691,12 @@ body:has(#chat.show) #bottom{opacity:0;pointer-events:none}
 .pform .ptest.ok{color:#11824a;font-weight:600}.pform .ptest.bad{color:#c0322a;font-weight:600}
 @media (prefers-color-scheme: dark){.pform input{background:rgba(255,255,255,.09)!important;border-color:rgba(255,255,255,.18)!important;color:#fff}.pform input::placeholder{color:rgba(255,255,255,.45)}.pform label{color:rgba(255,255,255,.8)}.pform .pseg{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.1)}.pform .pseg button{color:rgba(255,255,255,.7)}.pform .ptest.ok{color:#7dffb0}.pform .ptest.bad{color:#ff8a80}}
 .pform .pseg{margin:0}
+/* bảng luôn nền tối theo bầu trời sao, kể cả khi máy để giao diện sáng */
+body.sky .pform label{color:rgba(255,255,255,.82)}
+body.sky .pform input{background:rgba(255,255,255,.09)!important;border-color:rgba(255,255,255,.18)!important;color:#fff}
+body.sky .pform input::placeholder{color:rgba(255,255,255,.45)}
+body.sky .pform .pseg{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.1)}
+body.sky .pform .pseg button:not(.on){color:rgba(255,255,255,.62)}
 #modal.top:has(.pform){padding-top:calc(env(safe-area-inset-top) + 10px)}
 #modal.top .panel:has(.pform){max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .prow{display:flex;gap:8px}.prow input{flex:1;min-width:0}
@@ -748,6 +772,19 @@ body.finding #zhud{top:calc(env(safe-area-inset-top) + 176px)}
 .fhl i.cur{background:rgba(255,120,40,.55);outline:2px solid #ff7a28;outline-offset:1px}
 body.night .fhl i{mix-blend-mode:screen}
 /* ===== Giọng nói ===== */
+/* bôi chọn chữ trên trang */
+.tsel{position:absolute;inset:0;z-index:4;pointer-events:none}
+.tsel i{position:absolute;background:rgba(56,132,255,.34);border-radius:1px}
+.tsel u{position:absolute;background:#2f7bff;min-width:2px;min-height:2px;transform:translate(-1px,0)}
+.tsel b{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#2f7bff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+#pages.zooming .tsel b,#pages.zooming .tsel u{visibility:hidden}
+#tmenu{pointer-events:none;position:absolute;left:0;top:0;z-index:6;display:flex;align-items:center;padding:4px;border-radius:16px;background:rgba(18,21,48,.94);border:1px solid rgba(255,255,255,.16);box-shadow:0 12px 30px -10px rgba(0,0,0,.7);opacity:0;visibility:hidden;transition:opacity .16s,visibility .16s;white-space:nowrap}
+#tmenu.show{pointer-events:auto;opacity:1;visibility:visible}
+#tmenu button{color:#fff;font-size:14.5px;font-weight:600;padding:0 12px;height:40px;border-radius:12px}
+#tmenu button:active{background:rgba(255,255,255,.16)}
+#tmenu button+button{box-shadow:-1px 0 0 rgba(255,255,255,.14)}
+#tloupe{position:absolute;left:0;top:0;z-index:7;width:140px;height:56px;border-radius:28px;border:2px solid #fff;background:#fff;box-shadow:0 8px 22px -6px rgba(0,0,0,.6);pointer-events:none;display:none}
+body.night #tloupe{filter:invert(.92) hue-rotate(180deg)}
 #voice{position:fixed;inset:0;z-index:19}
 #voice .vlogl{display:block;margin:2px auto 8px;font-size:13px;color:#cdd5ff;text-decoration:underline;background:none;border:0}
 #voice .voptions{display:flex;gap:18px;align-items:center;justify-content:center;flex-wrap:wrap}
@@ -818,6 +855,7 @@ body.sky #cont{right:86px}
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></symbol>
+  <symbol id="i-live" viewBox="0 0 24 24"><path d="M3 11v2M7.5 8.5v7M12 4.5v15M16.5 8.5v7M21 11v2"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
@@ -968,7 +1006,7 @@ body.sky #cont{right:86px}
     </header>
     <div class="cseg"><button data-s="view">Màn hình</button><button data-s="page" class="on">Trang này</button><button data-s="doc">Cả tài liệu</button></div>
     <div id="clist"></div>
-    <div class="cin ccomp"><div class="cbox"><div class="cbar"><button id="cup" aria-label="Mở đoạn chat"><svg class="i"><use href="#i-up"/></svg><span></span></button><button id="cbarx" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
+    <div class="cin ccomp"><div class="cbox"><div class="cbar"><button id="cup" aria-label="Mở đoạn chat"><svg class="i"><use href="#i-up"/></svg><span></span></button><button id="cbarx" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div><button id="lvbox" type="button"><span class="lvorb"><i></i></span><span class="lvt"><b></b><small></small></span></button><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="clive" aria-label="Trò chuyện bằng giọng nói"><svg class="i"><use href="#i-live"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
   </section>
 </div>
 <script>
@@ -2291,6 +2329,7 @@ const saveCfg = () => localStorage.setItem('pdfr:cfg', JSON.stringify(cfg));
 
 async function openReader(rec, src) {
   if (typeof Find !== 'undefined') Find.close();
+  if (typeof Sel !== 'undefined') Sel.clear();
   try { await loadPdfEngine(); } catch { return alertLib(); }
   const token = ++openToken;
   const landed = Trans.open(src, rec.thumb);
@@ -2641,6 +2680,7 @@ function setZoom(z, cx, cy, animate = true) {
   const pt = padTop(), old = zoom;
   // neo theo trang nằm dưới điểm chạm, để file có trang khác khổ vẫn giữ đúng chỗ
   const a = anchorAt(cx, cy);
+  if (a) { const fy = Math.min(1, Math.max(0, a.fy)); cy += (fy - a.fy) * a.el.offsetHeight; a.fy = fy; }
   const anim = animate && pagesEl.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   holdRender(anim ? 470 : 120); // không vẽ lại trang khi đang phóng, tránh giật
   zoom = z;
@@ -2693,9 +2733,11 @@ function startPinch(t) {
   const r = viewer.getBoundingClientRect(), [mx, my] = midOf(t, r), a = seenAt(mx, my, r);
   if (!a) return;
   stopZoomAnim();
+  // chụm vào khoảng trống ngoài trang: ghim mép trang gần nhất, để trang không bị đẩy ra khỏi màn hình
+  const fy = Math.min(1, Math.max(0, a.fy)), oy = (fy - a.fy) * a.el.offsetHeight * a.s; a.fy = fy;
   const px = a.el.offsetLeft + a.fx * a.el.offsetWidth, py = a.el.offsetTop + a.fy * a.el.offsetHeight;
   let wide = 1; for (const d of els) wide = Math.max(wide, d.offsetWidth);
-  pinch = { wide, ids: [t[0].identifier, t[1].identifier], a, px, py, mx, my, r, s: a.s, s0: a.s, d0: dist(t), max: pinch ? pinch.max : maxZoom() };
+  pinch = { wide, ids: [t[0].identifier, t[1].identifier], a, px, py, mx, my: my + oy, oy, r, s: a.s, s0: a.s, d0: dist(t), max: pinch ? pinch.max : maxZoom() };
   pagesEl.style.transformOrigin = `${px - pagesEl.offsetLeft}px ${py - pagesEl.offsetTop}px`;
   pagesEl.classList.add('zooming');
   viewer.style.overflow = 'hidden';
@@ -2730,12 +2772,16 @@ viewer.addEventListener('touchmove', e => {
     const d = dist(t), want = p.s0 * d / p.d0;
     p.s = Math.min(p.max / zoom, Math.max(MIN_Z / zoom, want));
     if (p.s !== want) p.d0 = p.s0 * d / p.s; // chạm giới hạn: đổi chiều là phóng lại ngay
-    [p.mx, p.my] = midOf(t, p.r);
+    [p.mx, p.my] = midOf(t, p.r); p.my += p.oy;
     if (!pinchRaf) pinchRaf = requestAnimationFrame(showPinch);
   } else if (lone) { // còn một ngón sau khi chụm: tự kéo trang; bỏ qua chút xê dịch lúc đang nhấc tay
     e.preventDefault();
     const t = [...e.touches].find(q => q.identifier === lone.id); if (!t) return;
-    if (performance.now() - lone.t > 120) { viewer.scrollLeft -= t.clientX - lone.x; viewer.scrollTop -= t.clientY - lone.y; }
+    const dx = t.clientX - lone.x, dy = t.clientY - lone.y;
+    if (lone.on) { viewer.scrollLeft -= dx; viewer.scrollTop -= dy; }
+    else if (performance.now() - lone.t < 120) { /* đang nhấc tay */ }
+    else if (Math.hypot(dx, dy) > 10) lone.on = true;
+    else return;
     lone.x = t.clientX; lone.y = t.clientY;
   }
 }, { passive: false });
@@ -3308,7 +3354,7 @@ const Gap = (() => {
   }, { passive: true, capture: true });
   reader.addEventListener('touchmove', e => {
     if (!s) return;
-    if (e.touches.length !== 1) { reset(); return; }
+    if (e.touches.length !== 1 || Sel.busy) { reset(); return; } // đang bôi chọn chữ thì không quay về thư viện
     const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (!s.on) {
       if (Math.abs(dy) > 14 && Math.abs(dy) > dx) { s = null; return; }
@@ -3442,6 +3488,370 @@ const Find = (() => {
   // cuộn hay phóng to thì vẽ lại vùng đánh dấu quanh trang đang xem
   let pt = 0; viewer.addEventListener('scroll', () => { if (!hits.length) return; clearTimeout(pt); pt = setTimeout(paint, 200); }, { passive: true });
   return { close, open: openBar, get on() { return open; } };
+})();
+/* ===== Bôi chọn chữ ngay trên trang =====
+   Giữ ngón trên một chữ rồi kéo để chọn (chuột thì kéo thẳng). Trang được vẽ thành ảnh, nên vùng chọn tính từ
+   vị trí từng chữ mà pdf.js đọc được, đo trong hệ toạ độ của PDF: trang xoay và mọi mức phóng đều dùng chung.
+   Một chỗ trong tài liệu là số: thứ tự trang * PG + thứ tự ký tự trong trang. */
+const Sel = (() => {
+  const PG = 1e7, reader = $('#reader');
+  const menu = document.createElement('div'); menu.id = 'tmenu'; menu.setAttribute('role', 'toolbar');
+  menu.innerHTML = '<button data-k="copy">Sao chép</button><button data-k="hl">Tô sáng</button><button data-k="ask">Hỏi AI</button><button data-k="all">Cả trang</button>';
+  const loupe = document.createElement('canvas'); loupe.id = 'tloupe';
+  reader.append(menu, loupe);
+  const cache = new WeakMap();   // trang -> chữ và vị trí
+  let pdfOps = null; const ops = () => pdfOps ? Promise.resolve() : loadPdfEngine().then(l => { pdfOps = l.OPS; }, () => {});
+  let from = 0, to = 0, drag = null, press = null, raf = 0, menuT = 0, run = 0;
+
+  /* ----- chữ của một trang ----- */
+  function load(d) {
+    const pg = d && pageProxies[d._idx]; if (!pg) return Promise.resolve(null);
+    let c = cache.get(pg);
+    if (!c) {
+      c = { T: null }; cache.set(pg, c);
+      c.p = ops().then(() => pg.getTextContent()).then(tc => (c.T = parse(tc, glyphWidths(pg))), () => { cache.delete(pg); return null; });
+    }
+    return c.p;
+  }
+  const textOf = d => { const c = d && cache.get(pageProxies[d._idx]); return c ? c.T : null; };
+  // Bề rộng thật của từng ký tự theo phông trong file, lấy từ lệnh vẽ mà pdf.js đang giữ sẵn (không phải tính lại).
+  // Đây là phần nội bộ của pdf.js; nếu không có thì parse() đo bằng phông gần giống.
+  function glyphWidths(pg) {
+    const out = {};
+    try {
+      const { setFont, showText } = pdfOps;
+      for (const st of pg._intentStates.values()) {
+        const o = st.operatorList; if (!o) continue;
+        let m = null;
+        for (let i = 0; i < o.fnArray.length; i++) {
+          const fn = o.fnArray[i];
+          if (fn === setFont) { const f = o.argsArray[i][0]; m = out[f] || (out[f] = new Map()); }
+          else if (fn === showText && m) for (const g of o.argsArray[i][0]) if (g && g.unicode && g.width) m.set(g.unicode, g.width);
+        }
+      }
+    } catch {}
+    return out;
+  }
+  function parse(tc, widths) {
+    const items = []; let text = '';
+    for (const it of tc.items) {
+      if (!it.transform) continue;
+      const s = it.str, n = s.length;
+      if (n) {
+        const [a, b, c, d, e, f] = it.transform, L = Math.hypot(a, b) || 1, H = Math.hypot(c, d) || it.height || 10;
+        const w = it.width || L * n * 0.5, st = tc.styles[it.fontName];
+        measureCtx.font = '1000px ' + (st && st.fontFamily || 'sans-serif');
+        const real = widths[it.fontName];
+        // co giãn cho khớp bề rộng thật của cả đoạn
+        const xs = new Float32Array(n + 1);
+        for (let i = 0; i < n; i++) xs[i + 1] = xs[i] + (real && real.get(s[i]) || measureCtx.measureText(s[i]).width);
+        const k = xs[n] ? w / xs[n] : 0;
+        for (let i = 1; i <= n; i++) xs[i] = k ? xs[i] * k : w * i / n;
+        items.push({ at: text.length, n, xs, w, H, e, f, ux: a / L, uy: b / L, blank: !s.trim() });
+        text += s;
+      }
+      if (it.hasEOL) text += '\n';
+    }
+    return { items, text, solid: text.replace(/\s/g, '').length };
+  }
+
+  /* ----- từ điểm chạm ra ký tự ----- */
+  function pageAt(cy) {
+    const y = viewer.scrollTop + cy - viewer.getBoundingClientRect().top;
+    let lo = 0, hi = els.length - 1, i = 0;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (els[m].offsetTop <= y) { i = m; lo = m + 1; } else hi = m - 1; }
+    return els[i];
+  }
+  function hit(d, T, x, y) {
+    const r = d.getBoundingClientRect(), [px, py] = d._vp.convertToPdfPoint(x - r.left, y - r.top);
+    let best = null, bs = Infinity;
+    for (const it of T.items) {
+      if (it.blank) continue;
+      const dx = px - it.e, dy = py - it.f, u = dx * it.ux + dy * it.uy, v = dy * it.ux - dx * it.uy;
+      const du = Math.max(0, -u, u - it.w), dv = Math.max(0, -0.22 * it.H - v, v - 0.95 * it.H), sc = du + dv * 3;
+      if (sc < bs) { bs = sc; best = { it, u, du: du * d._vp.scale, dv: dv * d._vp.scale }; }
+    }
+    if (!best) return null;
+    const { xs, n, at } = best.it;
+    let i = 0; while (i < n - 1 && xs[i + 1] <= best.u) i++;
+    best.ch = at + i;                                                  // ký tự nằm dưới ngón tay
+    best.gap = at + (best.u > (xs[i] + xs[i + 1]) / 2 ? i + 1 : i);    // khe giữa hai ký tự gần nhất
+    return best;
+  }
+  const near = h => h && h.du < 14 && h.dv < 10;
+  function wordAt(T, ch) {
+    // hai đoạn liền nhau chỉ thuộc cùng một từ khi nằm sát nhau trên cùng một dòng
+    const owner = i => T.items.find(q => i >= q.at && i < q.at + q.n);
+    const glued = (i, j) => {
+      const a = owner(i), b = owner(j); if (!a || !b) return false; if (a === b) return true;
+      const dx = b.e - a.e, dy = b.f - a.f;
+      return Math.abs(dx * a.ux + dy * a.uy - a.w) < a.H * 0.15 && Math.abs(dy * a.ux - dx * a.uy) < a.H * 0.3;
+    };
+    const solid = i => i >= 0 && i < T.text.length && !/\s/.test(T.text[i]);
+    let s = ch, e = ch + 1;
+    if (!solid(ch)) return [s, e];
+    while (solid(s - 1) && glued(s - 1, s)) s--;
+    while (solid(e) && glued(e - 1, e)) e++;
+    // bỏ dấu câu bao quanh từ
+    const edge = /[.,;:!?()[\]{}"'“”‘’«»…]/;
+    while (e - s > 1 && s < ch && edge.test(T.text[s])) s++;
+    while (e - s > 1 && e - 1 > ch && edge.test(T.text[e - 1])) e--;
+    return [s, e];
+  }
+
+  /* ----- vùng chọn ----- */
+  const has = () => to > from;
+  function parts() {   // [trang, chữ, từ, đến] của từng trang có trong vùng chọn
+    const out = [];
+    for (let p = Math.floor(from / PG); has() && p <= Math.floor(to / PG) && p < els.length; p++) {
+      const T = textOf(els[p]); if (!T) continue;
+      const s = Math.max(0, from - p * PG), e = Math.min(T.text.length, to - p * PG);
+      if (e > s) out.push([els[p], T, s, e]);
+    }
+    return out;
+  }
+  function linesOf(T, s, e) {   // gộp các đoạn chữ sát nhau trên cùng một dòng
+    const out = [];
+    for (const it of T.items) {
+      const a = Math.max(s, it.at), b = Math.min(e, it.at + it.n); if (b <= a) continue;
+      const x0 = it.xs[a - it.at], x1 = it.xs[b - it.at], l = out[out.length - 1];
+      if (l && l.ux * it.ux + l.uy * it.uy > 0.999) {
+        const dx = it.e - l.e, dy = it.f - l.f, u = dx * l.ux + dy * l.uy, v = dy * l.ux - dx * l.uy;
+        if (Math.abs(v) < l.H * 0.3 && u + x0 > l.x1 - l.H * 0.5 && u + x0 < l.x1 + l.H * 1.2) { l.x1 = Math.max(l.x1, u + x1); if (!it.blank) l.H = Math.max(l.H, it.H); continue; }
+      }
+      if (it.blank) continue;
+      out.push({ e: it.e, f: it.f, ux: it.ux, uy: it.uy, H: it.H, x0, x1 });
+    }
+    return out;
+  }
+  const spot = (l, x, v) => [l.e + l.ux * x - l.uy * v * l.H, l.f + l.uy * x + l.ux * v * l.H];
+  function box(d, pts) {   // khung bao, tính theo % của trang nên tự co giãn khi phóng
+    const vp = d._vp, q = pts.map(p => vp.convertToViewportPoint(p[0], p[1])), X = q.map(p => p[0]), Y = q.map(p => p[1]);
+    const l = Math.min(...X), t = Math.min(...Y), f = n => n.toFixed(4) + '%';
+    return `left:${f(l / vp.width * 100)};top:${f(t / vp.height * 100)};width:${f((Math.max(...X) - l) / vp.width * 100)};height:${f((Math.max(...Y) - t) / vp.height * 100)}`;
+  }
+  let ends = null, layers = [];
+  function paint() {
+    layers.forEach(x => x.remove()); layers = []; ends = null;
+    const ps = parts(); if (!ps.length) return;
+    let first = null, last = null;
+    for (const [d, T, s, e] of ps) {
+      const ls = linesOf(T, s, e); if (!ls.length) continue;
+      const g = document.createElement('div'); g.className = 'tsel';
+      g.innerHTML = ls.map(l => `<i style="${box(d, [spot(l, l.x0, -0.22), spot(l, l.x1, -0.22), spot(l, l.x0, 0.95), spot(l, l.x1, 0.95)])}"></i>`).join('');
+      d.appendChild(g); layers.push(g);
+      first = first || { d, l: ls[0], x: ls[0].x0, g, v: 0.95 };
+      last = { d, l: ls[ls.length - 1], x: ls[ls.length - 1].x1, g, v: -0.22 };
+    }
+    if (!first) return;
+    ends = [first, last];
+    for (const h of ends) h.g.insertAdjacentHTML('beforeend', `<u style="${box(h.d, [spot(h.l, h.x, -0.22), spot(h.l, h.x, 0.95)])}"></u><b style="${box(h.d, [spot(h.l, h.x, h.v)]).replace(/;width.*/, '')}"></b>`);
+  }
+  function onScreen(h, v) {
+    const r = h.d.getBoundingClientRect(), [x, y] = h.d._vp.convertToViewportPoint(...spot(h.l, h.x, v));
+    return { x: r.left + x, y: r.top + y };
+  }
+  function clear() {
+    from = to = 0; run++; stopDrag(); paint(); menu.classList.remove('show'); clearTimeout(menuT);
+  }
+  function quote() {
+    return parts().map(([, T, s, e]) => T.text.slice(s, e)).join('\n').replace(/\0/g, '')
+      .replace(/[ﬀ-ﬆ]/g, c => c.normalize('NFKC')).normalize('NFC').replace(/[ \t]+\n/g, '\n').trim();
+  }
+
+  /* ----- bảng lệnh ----- */
+  function place() {
+    if (!has() || drag || !ends) return;
+    if (!layers[0].isConnected) return clear();   // các trang vừa được dựng lại
+    const R = reader.getBoundingClientRect(), V = viewer.getBoundingClientRect();
+    let t = Infinity, b = -Infinity, l = Infinity, r = -Infinity;
+    for (const g of layers) for (const i of g.querySelectorAll('i')) {
+      const q = i.getBoundingClientRect(); if (q.bottom < V.top || q.top > V.bottom || q.right < V.left || q.left > V.right) continue;
+      t = Math.min(t, q.top); b = Math.max(b, q.bottom); l = Math.min(l, q.left); r = Math.max(r, q.right);
+    }
+    if (t === Infinity) return menu.classList.remove('show');
+    const w = menu.offsetWidth, h = menu.offsetHeight, hi = R.top + padTop() + 4, lo = R.bottom - 150;
+    let y = t - h - 20; if (y < hi) y = b + 20; if (y + h > lo) y = Math.max(hi, Math.min(lo - h, (t + b) / 2));
+    const x = Math.min(R.right - w - 8, Math.max(R.left + 8, (Math.max(l, V.left) + Math.min(r, V.right)) / 2 - w / 2));
+    menu.style.transform = `translate(${Math.round(x - R.left)}px,${Math.round(y - R.top)}px)`;
+    menu.classList.add('show');
+  }
+  function later() { if (!has()) return; menu.classList.remove('show'); clearTimeout(menuT); menuT = setTimeout(place, 180); }
+  viewer.addEventListener('scroll', later, { passive: true });
+  new ResizeObserver(later).observe(pagesEl);
+
+  async function copy() {
+    const t = quote(); if (!t) return;
+    let ok = false;
+    try { await navigator.clipboard.writeText(t); ok = true; } catch {
+      const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;left:0;opacity:0;-webkit-user-select:text;user-select:text';
+      document.body.appendChild(a); a.focus(); a.setSelectionRange(0, t.length);
+      try { ok = document.execCommand('copy'); } catch {}
+      a.remove();
+    }
+    toast(ok ? 'Đã sao chép' : 'Máy không cho sao chép. Bạn thử lại nhé.');
+    if (ok) clear();
+  }
+  function highlight() {
+    const ps = parts(); if (!ps.length) return;
+    pushUndo();
+    for (const [d, T, s, e] of ps) for (const l of linesOf(T, s, e)) {
+      const w = l.H * 1.1, pad = Math.min(w / 2, (l.x1 - l.x0) / 2), a = spot(l, l.x0 + pad, 0.36), b = spot(l, l.x1 - pad, 0.36);
+      (cur.edits.ann[d._idx] = cur.edits.ann[d._idx] || []).push({ t: 'hl', c: COLORS.hl[cfg.hl.c], w: round(w), p: [...a, ...b].map(round) });
+    }
+    clear(); commit();
+    toast('Đã tô sáng. Muốn bỏ thì vào Sửa, bấm Hoàn tác hoặc dùng Tẩy.', 3000);
+  }
+  function ask() {
+    const t = quote(), ps = parts(); if (!t) return;
+    const a = ps[0][0]._pos, b = ps[ps.length - 1][0]._pos;
+    clear();
+    Ask.open();
+    if (!Ask.hasKey()) return;
+    const q = $('#cinput');
+    q.value = `Đoạn ở trang ${a === b ? a : a + '–' + b}: "${t.length > 6000 ? t.slice(0, 6000) + '…' : t}"\n`;
+    q.dispatchEvent(new Event('input'));
+    q.focus(); q.setSelectionRange(q.value.length, q.value.length); q.scrollTop = q.scrollHeight;
+  }
+  function all() {
+    const d = ends ? ends[0].d : els[curPage - 1], T = textOf(d); if (!T) return;
+    const p = els.indexOf(d); from = p * PG; to = p * PG + T.text.length; paint(); place();
+  }
+  menu.addEventListener('click', e => { const b = e.target.closest('button'); if (b) ({ copy, hl: highlight, ask, all })[b.dataset.k](); });
+
+  /* ----- kéo để chọn ----- */
+  // lo, hi: phần luôn được giữ (từ đầu tiên, hoặc đầu còn lại khi kéo một tay cầm)
+  function startDrag(lo, hi, x, y, ox = 0, oy = 0) {
+    drag = { lo, hi, x, y, ox, oy }; menu.classList.remove('show'); clearTimeout(menuT);
+    raf = raf || requestAnimationFrame(tick);
+  }
+  function stopDrag() { drag = null; cancelAnimationFrame(raf); raf = 0; loupe.style.display = 'none'; }
+  function tick() {
+    raf = 0; if (!drag) return;
+    const V = viewer.getBoundingClientRect(), top = V.top + padTop() + 20, bot = V.bottom - 110, side = 26;
+    let v = 0, h = 0;
+    if (drag.moved) {   // kéo tới mép màn hình thì trang tự cuộn
+      if (drag.y < top) v = Math.max(-14, (drag.y - top) / 5); else if (drag.y > bot) v = Math.min(14, (drag.y - bot) / 5);
+      if (drag.x < V.left + side) h = -6; else if (drag.x > V.right - side) h = 6;
+      if (v || h) viewer.scrollBy({ left: h, top: v, behavior: 'instant' });
+    }
+    if (drag.dirty || v || h) { drag.dirty = false; extend(); }
+    raf = requestAnimationFrame(tick);
+  }
+  function extend() {
+    const x = drag.x - drag.ox, y = drag.y - drag.oy, d = pageAt(y), T = textOf(d);
+    if (!T) { const g = drag; load(d).then(() => { if (drag === g) g.dirty = true; }); return; }
+    const q = hit(d, T, x, y);
+    if (q) {
+      const at = els.indexOf(d) * PG + q.gap;
+      let a = Math.min(drag.lo, at), b = Math.max(drag.hi, at);
+      if (a === b) { if (from < to) { a = from; b = to; } else b = a + 1; }
+      if (a !== from || b !== to) { from = a; to = b; paint(); }
+    }
+    if (drag.touch) magnify(d, x, y);
+  }
+  function magnify(d, x, y) {   // kính lúp phía trên ngón tay, vì ngón tay che mất chữ
+    const W = 140, H = 56, Z = 1.5, k = DPR(), R = reader.getBoundingClientRect();
+    if (loupe.width !== W * k) { loupe.width = W * k; loupe.height = H * k; }
+    const c = loupe.getContext('2d', { alpha: false });
+    c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, W * k, H * k);
+    c.setTransform(k * Z, 0, 0, k * Z, k * (W / 2 - x * Z), k * (H / 2 - y * Z));
+    for (const q of d.querySelectorAll('canvas.pdf,canvas.hi')) { const r = q.getBoundingClientRect(); if (q.width) c.drawImage(q, r.left, r.top, r.width, r.height); }
+    c.fillStyle = 'rgba(56,132,255,.3)';
+    for (const g of layers) if (g.parentNode === d) for (const i of g.querySelectorAll('i')) { const r = i.getBoundingClientRect(); c.fillRect(r.left, r.top, r.width, r.height); }
+    let ly = drag.y - R.top - H - 46; if (ly < 6) ly = drag.y - R.top + 50;
+    loupe.style.transform = `translate(${Math.min(R.width - W - 4, Math.max(4, drag.x - R.left - W / 2))}px,${ly}px)`;
+    loupe.style.display = 'block';
+  }
+  function finish() {
+    const moved = drag && drag.moved;
+    if (drag && drag.dirty) extend();
+    stopDrag(); suppressTap = Date.now(); lastTap = 0;
+    if (has()) place();
+    return moved;
+  }
+
+  /* ----- ngón tay ----- */
+  const free = () => pdf && !(editMode && tool !== 'hand');
+  const endPress = () => { if (press) { clearTimeout(press.t1); clearTimeout(press.t2); press = null; } };
+  const inPages = t => t.closest && t.closest('#viewer');
+  function grabbed(x, y) {   // có chạm trúng tay cầm nào không
+    if (!has() || !ends || !layers[0].isConnected) return -1;
+    let best = -1, bd = 30;
+    ends.forEach((h, i) => { const p = onScreen(h, h.v), q = Math.hypot(x - p.x, y - p.y); if (q < bd) { bd = q; best = i; } });
+    return best;
+  }
+  function grab(i, x, y) {
+    const mid = onScreen(ends[i], 0.36), fix = i ? from : to;
+    startDrag(fix, fix, x, y, x - mid.x, y - mid.y);
+  }
+  async function hold(x, y) {
+    const d = pageAt(y), my = ++run, T = await load(d);
+    if (my !== run || !press) return;
+    if (!T || T.solid < 3) {
+      endPress(); suppressTap = Date.now();
+      toast('Trang này là ảnh, không có lớp chữ nên chưa bôi được. Bạn có thể chạm ✦ để hỏi AI về trang.', 4500);
+      return;
+    }
+    const q = hit(d, T, x, y); if (!near(q)) return;
+    endPress();
+    // chạm đúng khoảng trắng thì lấy từ gần nhất
+    let ch = q.ch; const { at, n } = q.it, sp = i => /\s/.test(T.text[i]);
+    for (let k = 1; sp(ch) && k < n; k++) ch = q.ch + k < at + n && !sp(q.ch + k) ? q.ch + k : q.ch - k >= at && !sp(q.ch - k) ? q.ch - k : ch;
+    const p = els.indexOf(d) * PG, [s, e] = wordAt(T, ch);
+    from = p + s; to = p + e; paint();
+    startDrag(from, to, x, y); drag.touch = true; magnify(d, x, y);
+    navigator.vibrate?.(8);
+  }
+  reader.addEventListener('touchstart', e => {
+    endPress();
+    if (e.touches.length > 1) { if (drag) finish(); return; }
+    if (!free() || !inPages(e.target)) return;
+    const { clientX: x, clientY: y } = e.touches[0], i = grabbed(x, y);
+    if (i >= 0) { grab(i, x, y); drag.touch = true; return; }
+    press = { x, y, t1: setTimeout(() => load(pageAt(y)), 150), t2: setTimeout(() => hold(x, y), 400) };
+  }, { passive: true, capture: true });
+  reader.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (press && Math.hypot(t.clientX - press.x, t.clientY - press.y) > 9) endPress();
+    if (!drag) return;
+    e.preventDefault(); e.stopPropagation();
+    if (Math.hypot(t.clientX - drag.x, t.clientY - drag.y) > (drag.moved ? 0 : 4)) { drag.x = t.clientX; drag.y = t.clientY; drag.moved = drag.dirty = true; }
+  }, { passive: false, capture: true });
+  const lift = e => { endPress(); if (drag && drag.touch) { if (e.cancelable) e.preventDefault(); finish(); } };
+  reader.addEventListener('touchend', lift, { passive: false, capture: true });
+  reader.addEventListener('touchcancel', lift, { capture: true });
+  viewer.addEventListener('contextmenu', e => { if (press || drag || Date.now() - suppressTap < 800) e.preventDefault(); });
+
+  /* ----- chuột ----- */
+  let mouse = null, dragged = 0;
+  viewer.addEventListener('pointerdown', async e => {
+    if (e.pointerType !== 'mouse' || e.button || !free()) return;
+    const x = e.clientX, y = e.clientY, i = grabbed(x, y), m = mouse = { x, y };
+    if (i >= 0) { grab(i, x, y); return; }
+    const d = pageAt(y), T = await load(d); if (mouse !== m || !T) return;
+    const q = hit(d, T, x, y); if (near(q)) m.at = els.indexOf(d) * PG + q.gap;
+  });
+  addEventListener('pointermove', e => {
+    if (!mouse || e.pointerType !== 'mouse') return;
+    if (!drag && mouse.at != null && Math.hypot(e.clientX - mouse.x, e.clientY - mouse.y) > 4) { from = to = 0; startDrag(mouse.at, mouse.at, e.clientX, e.clientY); }
+    if (drag) { drag.x = e.clientX; drag.y = e.clientY; drag.moved = drag.dirty = true; }
+  });
+  addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') return; mouse = null; if (drag) { finish(); dragged = Date.now(); } });
+
+  // chạm ra ngoài thì bỏ chọn, và lần chạm đó không làm ẩn thanh nút
+  viewer.addEventListener('click', e => {
+    if (!has()) return;
+    e.stopImmediatePropagation();
+    if (Date.now() - dragged > 60 && Date.now() - suppressTap > 400) clear();
+  }, { capture: true });
+  document.addEventListener('keydown', e => {
+    if (!has() || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if ((e.metaKey || e.ctrlKey) && e.key === 'c') { e.preventDefault(); copy(); }
+    if (e.key === 'Escape') clear();
+  });
+  for (const id of ['#backBtn', '#editBtn']) $(id).addEventListener('click', clear);
+  return { clear, get busy() { return !!drag; }, get text() { return quote(); } };
 })();
 $('#backBtn').addEventListener('click', () => Find.close());
 $('#backBtn').onclick = async () => {
@@ -4426,7 +4836,9 @@ const Ask = (() => {
   const oai = () => custom() && prov().fmt !== 'anthropic';
   const apiKey = () => localStorage.getItem(custom() ? CKEY : KEY) || '';
   const model = () => { if (custom()) return prov().model || ''; const m = localStorage.getItem(MKEY); return MODELS.some(x => x[0] === m) ? m : MODELS[0][0]; };
-  const effort = () => { const e = localStorage.getItem(EKEY); return EFFORTS.some(x => x[0] === e) ? e : custom() ? 'high' : 'medium'; };
+  let liveOn = false, liveText = null;   // live chat đang chạy; hàm nhận chữ trả lời khi nó đang chảy về
+  const effort = () => { if (liveOn) return 'low';   // nói chuyện thì cần trả lời nhanh
+    const e = localStorage.getItem(EKEY); return EFFORTS.some(x => x[0] === e) ? e : custom() ? 'high' : 'medium'; };
   const modelName = () => custom() ? (prov().model ? prettyName(prov().model) : 'chưa đặt model') : MODELS.find(m => m[0] === model())[1];
   // khi máy chủ người bán chặn CORS: gọi qua trạm trung chuyển của riêng bạn (Cloudflare Worker), trạm chuyển tiếp tới máy chủ
   const baseOf = () => String(prov().relay || prov().base || '').trim().replace(/\/+$/, '');
@@ -4551,6 +4963,7 @@ const Ask = (() => {
     const has = !!apiKey();
     input.disabled = !has;
     sendB.classList.toggle('stop', !!stream);
+    sendB.classList.toggle('off', !stream && !input.value.trim());   // chưa có chữ: chỉ còn live chat và micro
     sendB.innerHTML = `<svg class="i"><use href="#i-${stream ? 'stop' : 'send'}"/></svg>`;
     sendB.disabled = !has || (!stream && !input.value.trim());
     const l = left();
@@ -4908,7 +5321,7 @@ Nét vẽ tay, khoanh tròn, tô sáng là do người dùng thêm vào để ch
     askPage = curPage;
     const rec = cur, c = chatOf(rec), sentScope = scope;
     clearInput(q);
-    if (root.classList.contains('mini')) { setBar(false); render(); }   // có câu hỏi rồi mới mở phần trả lời
+    if (root.classList.contains('mini') && !liveOn) { setBar(false); render(); }   // có câu hỏi rồi mới mở phần trả lời
     if (list.querySelector('.cwel')) list.innerHTML = '';
     const um = { role: 'user', key: c.key, text: q, ctx: scopeName() };
     const am = { role: 'assistant', key: c.key, text: '', live: true };
@@ -4927,7 +5340,7 @@ Nét vẽ tay, khoanh tròn, tô sáng là do người dùng thêm vào để ch
     const system = `Bạn là trợ lý đọc tài liệu bên trong app đọc PDF trên điện thoại. Người dùng đang đọc file "${rec.name}" (${els.length} trang); nhiều file là bản vẽ kỹ thuật (P&ID, sơ đồ điện, bố trí thiết bị).
 Trả lời bằng tiếng Việt, trừ khi người dùng hỏi bằng ngôn ngữ khác hoặc nhờ dịch. Viết ngắn gọn, dễ đọc trên màn hình nhỏ: đoạn ngắn, gạch đầu dòng khi cần, không dùng bảng.
 Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" để người dùng chạm vào là tới trang đó. Nếu tài liệu không có thông tin để trả lời, nói rõ như vậy thay vì đoán.
-Đọc kỹ cả ảnh lẫn phần chữ trích từ trang trước khi trả lời. Với bản vẽ, dùng các ảnh phóng to để đọc chữ nhỏ, ghi đúng mã thiết bị, số tag, kích cỡ đường ống và thông số như trên bản vẽ, lần theo đường nối giữa các thiết bị khi được hỏi về dòng chảy hay liên động. Chỗ nào ảnh mờ, không đọc chắc được thì nói rõ là chưa chắc.${sentScope === 'view' ? VIEW_SYS : ''}`;
+Đọc kỹ cả ảnh lẫn phần chữ trích từ trang trước khi trả lời. Với bản vẽ, dùng các ảnh phóng to để đọc chữ nhỏ, ghi đúng mã thiết bị, số tag, kích cỡ đường ống và thông số như trên bản vẽ, lần theo đường nối giữa các thiết bị khi được hỏi về dòng chảy hay liên động. Chỗ nào ảnh mờ, không đọc chắc được thì nói rõ là chưa chắc.${sentScope === 'view' ? VIEW_SYS : ''}${liveOn ? LIVE_SYS : ''}`;
     const m = model();
     let text = '', raf = 0;
     const paint = () => { raf = 0; ab.innerHTML = md(text) || ab.innerHTML; if (list.scrollHeight - list.scrollTop - list.clientHeight < 120) list.scrollTop = list.scrollHeight; };
@@ -4937,7 +5350,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       if (stream.stopped) return fail(rec, c, um, am, ab, 'Đã dừng.');
       stream = { abort: () => ctl.abort() }; updateIn();
       try {
-        const onT = t => { text += t; if (!raf) raf = requestAnimationFrame(paint); };
+        const onT = t => { text += t; if (liveText) liveText(text); if (!raf) raf = requestAnimationFrame(paint); };
         const r = oai()
           ? await callEffort({ model: m, stream: true, stream_options: { include_usage: true }, max_completion_tokens: 16000, messages: toOpenAI(msgs, system) }, onT, ctl.signal)
           : await anthEffort({ model: m, stream: true, max_tokens: 16000, system, messages: toAnth(msgs) }, onT, ctl.signal);
@@ -4958,7 +5371,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         if (raf) cancelAnimationFrame(raf);
         fail(rec, c, um, am, ab, oaiErr(e), text);
       } finally { stream = null; updateIn(); }
-      return;
+      return am;
     }
     try {
       const cl = await getClient();
@@ -4978,7 +5391,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       const s = custom() ? cl.messages.stream(req) : cl.beta.messages.stream(req);
       if (stream.stopped) s.abort();
       stream = s; updateIn();
-      s.on('text', t => { text += t; if (!raf) raf = requestAnimationFrame(paint); });
+      s.on('text', t => { text += t; if (liveText) liveText(text); if (!raf) raf = requestAnimationFrame(paint); });
       const fin = await s.finalMessage();
       if (raf) cancelAnimationFrame(raf);
       if (fin.stop_reason === 'refusal') return fail(rec, c, um, am, ab, 'Claude từ chối trả lời câu này.');
@@ -4998,6 +5411,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       if (raf) cancelAnimationFrame(raf);
       fail(rec, c, um, am, ab, errText(e), text);
     } finally { stream = null; updateIn(); }
+    return am;
   }
   function errText(e) {
     if (!sdk) return 'Không tải được bộ kết nối Claude. Hãy kiểm tra mạng.';
@@ -5013,11 +5427,13 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   function fail(rec, c, um, am, ab, msg, partial = '') {
     stream = null;
     am.text = (partial ? partial + '\n\n' : '') + '⚠️ ' + msg; am.err = !partial; delete am.live;
+    Object.defineProperty(am, 'failed', { value: msg });
     ab.className = 'cm bot' + (partial ? '' : ' err');
     ab.innerHTML = md(am.text);
     // câu hỏi không có câu trả lời thì không đưa vào lịch sử gửi đi
     if (partial) c.api.push({ role: 'user', content: um.text }, { role: 'assistant', content: partial });
     saveUI(rec, c); updateIn();
+    return am;
   }
 
   /* ----- cài đặt ----- */
@@ -5052,16 +5468,16 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         L.innerHTML = '';
         if (!custom()) { MODELS.forEach(([id, name, sub]) => row(id, name, sub, model() === id, () => choose(id))); }
         else {
-          const curM = model(), ids = mcache.ids;
+          const curM = model(), ids = mcache.ids; let none = false;
           if (!ids) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Đang lấy danh sách model từ máy chủ…'; L.appendChild(d); }
           else {
-            const all = ids.length && curM && !ids.includes(curM) ? [curM, ...ids] : ids;
-            const groups = modelGroups(all, prov().fmt);
+            const groups = modelGroups(ids, prov().fmt, curM); none = noneOf(groups);
             for (const [g, list] of groups) { if (groups.length > 1) head(g); for (const [id, nm, sub] of list) row(id, nm, sub, id === curM, () => choose(id)); }
             if (!ids.length) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Máy chủ không trả danh sách, đây là các model phổ biến. Người bán có thể đặt tên khác.'; L.prepend(d); }
-            else if (!groups.some(g => /^Claude/.test(g[0]))) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Máy chủ không có model Claude nào cho key này. Nếu đã mua gói có Claude, hỏi người bán tên model rồi gõ ở “Gõ tên model khác…”.'; L.prepend(d); }
+            else if (none) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Người bán không có model nào trong danh sách của bạn, hoặc đặt tên khác. Bạn có thể gõ tên model.'; L.prepend(d); }
+            else if (!groups.some(g => g[0] === 'Claude')) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Người bán không có model Claude nào cho key này.'; L.appendChild(d); }
           }
-          row('', 'Gõ tên model khác…', '', false, async () => {
+          if (none) row('', 'Gõ tên model khác…', '', false, async () => {
             const r = await askText({ title: 'Tên model', placeholder: 'ví dụ gpt-6.2-sol', ok: 'Dùng', icon: 'spark', value: curM });
             if (r && r.value && r.value.trim()) choose(r.value.trim()); else pickModel();
           }, ' more');
@@ -5145,8 +5561,8 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
           box.innerHTML = '<div class="pmsg">Đang lấy danh sách từ máy chủ…</div>'; box.classList.add('open');
           const ids = await fetchIds();
           box.innerHTML = '';
-          const groups = modelGroups(ids, fmt);
-          box.innerHTML = (ids.length ? (groups.some(g => /^Claude/.test(g[0])) ? '' : '<div class="pmsg">Máy chủ không có model Claude nào cho key này. Nếu đã mua gói có Claude, hỏi người bán tên model rồi gõ vào ô trên.</div>') : '<div class="pmsg">Máy chủ không trả danh sách, đây là các model chính hiện có. Người bán có thể đặt tên khác, khi đó hãy gõ tay vào ô trên.</div>') +
+          const groups = modelGroups(ids, fmt, q(name).value.trim());
+          box.innerHTML = (ids.length ? (noneOf(groups) ? '<div class="pmsg">Người bán không có model nào trong danh sách của bạn, hoặc đặt tên khác. Hãy hỏi tên model rồi gõ vào ô trên.</div>' : groups.some(g => g[0] === 'Claude') ? '' : '<div class="pmsg">Người bán không có model Claude nào cho key này.</div>') : '<div class="pmsg">Máy chủ không trả danh sách, đây là các model chính hiện có. Người bán có thể đặt tên khác, khi đó hãy gõ tay vào ô trên.</div>') +
             groups.map(([g, list]) => `<div class="pg">${esc(g)}</div>` + list.map(([id, nm, note]) => `<button type="button" data-id="${esc(id)}"${q(name).value === id ? ' class="on"' : ''}><b>${esc(nm)}${q(name).value === id ? ' ✓' : ''}</b>${note ? `<small>${esc(note)}</small>` : ''}</button>`).join('')).join('');
           box.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => { q(name).value = b.dataset.id; box.classList.remove('open'); sync(); });
         });
@@ -5172,7 +5588,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         const prefetch = () => { clearTimeout(pre); pre = setTimeout(async () => {
           const v = read(); if (!/^https?:\/\/\S+\.\S+/.test(v.base) || !v.key) return;
           const ids = await fetchIds();
-          if (ids.length && !q('model').value.trim()) { const g = modelGroups(ids, fmt).find(x => !/^Khác/.test(x[0])); if (g) { q('model').value = g[1][0][0]; sync(); } }
+          if (ids.length && !q('model').value.trim()) { const g = modelGroups(ids, fmt)[0]; if (g) { q('model').value = g[1][0][0]; sync(); } }
         }, 700); };
         q('base').addEventListener('input', prefetch); q('key').addEventListener('input', prefetch); if (p0.base) prefetch();
         const save = v => { const { key, ...rest } = v; localStorage.setItem(PKEY, JSON.stringify(rest)); localStorage.setItem(CKEY, key); localStorage.removeItem(GKEY); client = null; };
@@ -5203,42 +5619,27 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       pending = v => { if (v) { toast('Đã lưu máy chủ khác'); render(); } res(v); };
     });
   }
-  // các model chính (theo tài liệu chính thức của hai hãng, cập nhật 12/2026)
+  // các model người dùng muốn thấy, đúng thứ tự này; model Claude thì theo MODELS. Model khác của người bán không hiện ra.
   const KNOWN = {
-    openai: [['gpt-6.3-astra', 'Mạnh nhất, suy luận phức tạp'], ['gpt-6.2-sol', 'Cân bằng thông minh và giá'], ['gpt-6.1-terra', 'Nhanh, giỏi đọc hình'], ['gpt-6-luna', 'Rẻ nhất']],
-    anthropic: [['claude-opus-5-6', 'Opus 5.6, thông minh nhất'], ['claude-sonnet-5-6', 'Sonnet 5.6, nhanh, rẻ hơn'], ['claude-haiku-5-5', 'Haiku 5.5, rất nhanh, rẻ nhất'], ['claude-fable-5-2', 'Fable 5.2, mạnh nhất, đắt'], ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5']]
+    openai: [['gpt-6.3-astra', 'Mạnh nhất, suy luận phức tạp'], ['gpt-6.2-sol', 'Cân bằng thông minh và giá'], ['gpt-6.1-terra', 'Nhanh, giỏi đọc hình'], ['gpt-6-luna', 'Rẻ nhất'],
+      ...['gpt-6.2-astra', 'gpt-6.2-sol-work', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6', 'gpt-5.6-luna'].map(id => [id, ''])]
   };
-  /* Nhóm danh sách model cho dễ chọn: Claude chỉ 4 bản của màn chính (bản nào máy chủ có), GPT gọn tên, còn lại để "Khác".
-     Hai mã cùng tên gọn (khác ngày, khác tiền tố) thì ghi thêm phần khác nhau ở dòng nhỏ. */
-  function modelGroups(ids, fmt) {
-    const desc = new Map([...MODELS.map(m => [m[0], m[2]]), ...KNOWN.openai]);
-    const rows = (ids.length ? ids : [...KNOWN.openai.map(k => k[0]), ...MODELS.map(m => m[0])]).map(id => ({ id, ...pretty(id) }));
-    const claude = [], claudeX = [], gpt = [], other = [];
-    for (const r of rows) {
-      // mã không dành cho hỏi đáp thường (duyệt code, nhúng, âm thanh, ảnh…): xếp xuống cuối để khó chọn nhầm, không ẩn
-      if (/codex|review|embed|whisper|transcri|tts|speech|dall-e|image|moderation|realtime|audio|search/i.test(r.id)) { other.push(r); continue; }
-      if (r.kind === 'claude') (MODELS.some(m => m[0] === r.base) ? claude : claudeX).push(r);
-      else if (r.kind === 'gpt') gpt.push(r); else other.push(r);
-    }
-    claude.sort((a, b) => MODELS.findIndex(m => m[0] === a.base) - MODELS.findIndex(m => m[0] === b.base) || a.id.length - b.id.length);
-    const ord = new Map(KNOWN.openai.map((k, i) => [k[0], i]));
-    gpt.sort((a, b) => (ord.has(a.base) ? ord.get(a.base) : 99) - (ord.has(b.base) ? ord.get(b.base) : 99) || b.name.localeCompare(a.name, undefined, { numeric: true }) || a.id.length - b.id.length);
-    const fmtRows = list => list.map(r => {
-      const dup = list.filter(x => x.name === r.name).length > 1;
-      const note = [desc.get(r.base) || '', dup ? (r.extra || r.id) : ''].filter(Boolean).join(' · ');
-      return [r.id, r.name, note];
-    });
-    const out = [];
-    // Claude bản khác (cũ hơn, hoặc người bán đặt thêm đuôi như -thinking, -high): vẫn hiện để chọn được, xếp sau 4 bản chính
-    const fam = r => ['fable', 'mythos', 'opus', 'sonnet', 'haiku'].findIndex(f => r.base.includes(f));
-    const ver = r => parseFloat(r.name.split(' ').pop()) || 0;
-    claudeX.sort((a, b) => ver(b) - ver(a) || fam(a) - fam(b) || a.id.length - b.id.length);
-    const cx = claudeX.map(r => [r.id, r.name + (r.extra && !/^\d{6,}$/.test(r.extra) ? ' · ' + r.extra : ''), r.id]);
-    const c = ['Claude', fmtRows(claude)], c2 = ['Claude, bản khác', cx], g = ['GPT (OpenAI)', fmtRows(gpt)];
-    if (fmt === 'anthropic') out.push(c, c2, g); else out.push(g, c, c2);
-    if (other.length) out.push(['Khác, có thể không hợp để hỏi tài liệu', other.map(r => [r.id, r.name, r.name !== r.id ? r.id : ''])]);
-    return out.filter(x => x[1].length);
+  const WANTED = () => [...KNOWN.openai.map(k => k[0]), ...MODELS.map(m => m[0])];
+  /* Danh sách để chọn: chỉ các model trong WANTED mà người bán có, mỗi tên một dòng. Người bán hay có nhiều mã cho cùng
+     một model (thêm ngày, tiền tố, đuôi -thinking): lấy mã đang dùng, không thì mã gọn nhất.
+     Model đang dùng mà nằm ngoài danh sách thì vẫn hiện, để biết app đang hỏi model nào. */
+  function modelGroups(ids, fmt, curM = '') {
+    const rows = (ids.length ? ids : WANTED()).map(id => ({ id, ...pretty(id) }));
+    const take = known => known.map(([base, note]) => {
+      const same = rows.filter(r => r.base === base).sort((a, b) => (b.id === curM) - (a.id === curM) || a.id.length - b.id.length);
+      return same.length && [same[0].id, same[0].name, note];
+    }).filter(Boolean);
+    const g = ['GPT', take(KNOWN.openai)], c = ['Claude', take(MODELS.map(m => [m[0], m[2]]))];
+    const out = (fmt === 'anthropic' ? [c, g] : [g, c]).filter(x => x[1].length);
+    if (curM && !out.some(x => x[1].some(y => y[0] === curM))) out.unshift(['Đang dùng', [[curM, prettyName(curM), 'Không nằm trong danh sách rút gọn']]]);
+    return out;
   }
+  const noneOf = groups => !groups.some(g => g[0] !== 'Đang dùng');
   async function listModels(v) {
     if (!/^https?:\/\/\S+$/.test(v.base) || !v.key) return [];
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
@@ -5272,7 +5673,8 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   // Bộ nghe có sẵn trong app (TinyASR, Cohere, ChunkFormer) thì dùng luôn, tới khi người dùng chọn bộ nghe khác.
   // Chưa chọn gì thì ưu tiên TinyASR: nhẹ hơn và nghe đúng hơn ChunkFormer.
   const EARK = 'pdfr:ear';
-  const EARS = () => [['TinyASR', 'tiny', window.DocPDFTiny], ['Cohere', 'co', window.DocPDFCohere], ['ChunkFormer', 'cf', window.DocPDFChunk]].filter(x => x[2]);
+  // Qwen nặng 1,8 GB nên app tải về máy khi người dùng chọn; chưa tải xong thì chưa tính là có.
+  const EARS = () => [['TinyASR', 'tiny', window.DocPDFTiny], ['Cohere', 'co', window.DocPDFCohere], ['Qwen', 'qw', window.DocPDFQwen], ['ChunkFormer', 'cf', window.DocPDFChunk]].filter(x => x[2] && x[2].ready !== false);
   const localEar = () => {
     const v = localStorage.getItem(EARK), all = EARS();
     if (v === 'other' || !all.length) return '';
@@ -5282,11 +5684,15 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   const voiceSource = () => localEar() ? localEar() : gptVoiceKey ? 'GPT' : soxKey() ? 'Soniox' : sellerOn() ? 'Máy chủ AI' : deviceLanguage() === 'en-US' ? 'Máy · English' : 'Máy · Tiếng Việt';
   const voiceItem = () => ({ label: 'Bộ nghe Việt – Anh · ' + voiceSource(), icon: 'mic', fn: voiceMenu });
   const refreshVoiceMode = () => { $('#voiceMode').textContent = 'Bộ nghe Việt – Anh · ' + voiceSource(); };
+  addEventListener('docpdf-ear', () => { refreshVoiceMode(); toast('Bộ nghe hiện tại · ' + voiceSource(), 3500); });
   function voiceMenu() {
+    const qwen = window.DocPDFQwen;
     actionSheet('Bộ nghe Việt – Anh', [
       ...EARS().map(([name, v, ear]) => ({
-        label: (localEar() === name ? '✓ ' : '') + name + (v === 'co' ? ' · trong máy, hợp câu trộn tiếng Anh' : ' · trong máy, miễn phí'), icon: 'mic',
+        label: (localEar() === name ? '✓ ' : '') + name + ({ co: ' · trong máy, hợp câu trộn tiếng Anh', qw: ' 1.7B · trong máy, nặng và chậm hơn' }[v] || ' · trong máy, miễn phí'), icon: 'mic',
         fn: () => { localStorage.setItem(EARK, v); if (ear.warm) ear.warm(); refreshVoiceMode(); toast('Đã chọn ' + name + ', nghe ngay trong máy, không cần mạng', 3500); } })),
+      ...(!qwen ? [] : [qwen.ready ? { label: 'Xoá Qwen khỏi máy · lấy lại 1,8 GB', icon: 'trash', fn: () => qwen.remove() }
+        : { label: 'Qwen 1.7B · tải về máy (1,8 GB)', icon: 'mic', fn: () => qwen.get() }]),
       ...(localEar() && (gptVoiceKey || soxKey() || sellerOn()) ? [{ label: 'Dùng ' + (gptVoiceKey ? 'GPT' : soxKey() ? 'Soniox' : 'Máy chủ AI') + ' thay cho ' + localEar(), icon: 'sync',
         fn: () => { leaveLocal(); refreshVoiceMode(); toast('Bộ nghe hiện tại · ' + voiceSource()); } }] : []),
       { label: 'GPT · ' + (gptVoiceKey ? 'Đổi API key' : 'Dùng API key OpenAI'), icon: 'key', fn: async () => {
@@ -5567,10 +5973,10 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     ]);
   }
   const soxItem = () => ({ label: 'Bộ nghe Soniox: ' + (soxKey() ? 'Bật (…' + soxKey().slice(-4) + ')' : 'chưa có key'), icon: 'spark', fn: () => setTimeout(soxMenu, 320) });
-  /* ----- TinyASR, Cohere, ChunkFormer: bộ nghe tiếng Việt chạy ngay trong app cài trên máy, không cần mạng, không tốn tiền.
-     App cũ và trình duyệt không có window.DocPDFTiny, DocPDFCohere, DocPDFChunk thì mục này không hiện. ----- */
+  /* ----- TinyASR, Cohere, Qwen, ChunkFormer: bộ nghe tiếng Việt chạy ngay trong app cài trên máy, không cần mạng, không tốn tiền.
+     App cũ và trình duyệt không có window.DocPDFTiny, DocPDFCohere, DocPDFQwen, DocPDFChunk thì mục này không hiện. ----- */
   function localLive(R, hint, show) {
-    const name = localEar(), ear = EARS().find(x => x[0] === name)[2], most = name === 'Cohere' ? 15 : 10;
+    const name = localEar(), ear = EARS().find(x => x[0] === name)[2], most = { Cohere: 15, Qwen: 45 }[name] || 10;
     const words = SOXTERMS.join(', ') + ', ' + voiceNames(hint);   // TinyASR nghiêng về các từ này khi nghe gần giống
     let stopped = false, busy = false, heardLen = 0, text = '', failed = null;
     // nói nhỏ thì khuếch đại lên mức model quen nghe
@@ -5578,7 +5984,9 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     const tick = () => {
       if (stopped || failed) return;
       const sec = R.seconds();
-      if (!busy && sec > 0.5 && sec - heardLen > 0.3) {
+      if (ear.heavy) {   // bộ nghe nặng chỉ chép một lần khi nói xong; lúc đang nói thì hiện chữ nháp của iPhone
+        if (R.draft && R.draft !== text) { text = R.draft; if (!document.querySelector('#ptt.far')) show(text); }
+      } else if (!busy && sec > 0.5 && sec - heardLen > 0.3) {
         heardLen = sec; busy = true;
         chunk(R.snap()).then(t => { text = t; if (!stopped && t && !document.querySelector('#ptt.far')) show(t); }).catch(e => { failed = e; }).finally(() => { busy = false; });
       }
@@ -5656,8 +6064,8 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     if (text == null) text = await transcribeWav(wav16(pcm), hint, onPart);
     text = String(text || '').trim();
     const v = vtime;
-    const src = /^(Soniox|OpenAI|TinyASR|Cohere|ChunkFormer)/.test(v.model || '') ? v.model : 'người bán, ' + (v.model || 'chưa rõ model');
-    return { text, src, rough: ['TinyASR', 'Cohere', 'ChunkFormer'].includes(src), why: cfWhy, kb: v.kb };
+    const src = /^(Soniox|OpenAI|TinyASR|Cohere|Qwen|ChunkFormer)/.test(v.model || '') ? v.model : 'người bán, ' + (v.model || 'chưa rõ model');
+    return { text, src, rough: ['TinyASR', 'Cohere', 'Qwen', 'ChunkFormer'].includes(src), why: cfWhy, kb: v.kb };
   }
   async function toggleSrvVoice() {
     let v = null; try { v = (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' }); } catch {}
@@ -5676,7 +6084,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     const P = prov();
     toast('Đang đo tốc độ, mất khoảng 10–20 giây…', 3000);
     let ids = await listModels({ ...P, base: P.relay || P.base, key: apiKey() }).catch(() => []);
-    if (!ids.length) ids = KNOWN[P.fmt === 'anthropic' ? 'anthropic' : 'openai'].map(x => x[0]);
+    ids = modelGroups(ids, P.fmt).flatMap(g => g[1].map(x => x[0]));
     const fastish = /mini|nano|luna|haiku|flash|lite|fast|small|turbo/i;
     ids = [...ids.filter(x => fastish.test(x)), ...ids.filter(x => !fastish.test(x))].filter(x => !/embed|tts|whisper|audio|image|dall|moderation|realtime|transcribe|search/i.test(x)).slice(0, 8);
     if (P.model && !ids.includes(P.model)) ids.push(P.model);
@@ -5758,7 +6166,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   }
   function close() {
     if (stream) stream.abort();
-    dropVoice();
+    dropVoice(); liveStop();
     root.classList.remove('show');
     input.blur();
     setTimeout(() => { if (!root.classList.contains('show')) root.classList.add('hidden'); }, 420);
@@ -5908,6 +6316,154 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     mic.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   })();
   $('#cclose').onclick = $('#cbarx').onclick = close;
+  /* ----- Live chat: bạn nói, AI trả lời thành tiếng, rồi app tự nghe câu tiếp -----
+     Nghe bằng bộ nghe đang chọn, trả lời bằng model đang chọn, đọc to bằng giọng của máy.
+     Trong lúc AI nói thì micro tắt (để khỏi nghe lại chính nó); chạm vào ô để ngắt lời. */
+  const LIVE_SYS = `
+Người dùng đang TRÒ CHUYỆN BẰNG GIỌNG NÓI, câu trả lời của bạn sẽ được máy đọc to. Trả lời như đang nói chuyện: 1 đến 4 câu ngắn, vào thẳng ý chính, hỏi thêm mới nói kỹ hơn. Không dùng tiêu đề, gạch đầu dòng, in đậm, bảng, công thức hay ký hiệu khó đọc thành tiếng.
+Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ tiếng Anh viết theo âm Việt ("păm lít" là "pump list", "van" có thể là "valve"); hãy tự hiểu theo tài liệu, chỉ hỏi lại khi thật sự không đoán được.`;
+  const Speak = (() => {
+    const synth = window.speechSynthesis, plain = t => t.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/^\s*(#{1,6}|[-*•]|\d+[.)])\s+/gm, '').replace(/[*_`#|~]+/g, '').replace(/\s+/g, ' ').trim();
+    // câu không có dấu tiếng Việt và toàn từ tiếng Anh thì đọc bằng giọng Anh
+    const lang = t => !/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(t) && /\b(the|is|are|this|that|of|and|to|you)\b/i.test(t) ? 'en-US' : 'vi-VN';
+    let cancel = null;
+    return {
+      plain, ok: () => !!(window.DocPDFSpeak || synth),
+      // Safari chỉ cho đọc to nếu lần đầu là do người dùng chạm
+      unlock() { if (window.DocPDFSpeak || !synth) return; try { synth.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch {} },
+      say(t) {
+        t = plain(t); if (!/[\p{L}\p{N}]/u.test(t)) return Promise.resolve();
+        return new Promise(res => {
+          // phòng khi máy không báo đọc xong
+          const to = setTimeout(() => end(), 5000 + t.length * 130), end = () => { clearTimeout(to); if (cancel === end) cancel = null; res(); };
+          cancel = end;
+          if (window.DocPDFSpeak) { window.DocPDFSpeak.say(t, lang(t)).then(end, end); return; }
+          if (!synth) return end();
+          const u = new SpeechSynthesisUtterance(t), L = u.lang = lang(t), v = synth.getVoices().filter(x => x.lang.replace('_', '-').slice(0, 2) === L.slice(0, 2));
+          if (v.length) u.voice = v.find(x => /enhanced|premium|nâng cao/i.test(x.name)) || v.find(x => x.lang.replace('_', '-') === L) || v[0];
+          u.rate = 1.05; u.onend = u.onerror = end; synth.speak(u);
+        });
+      },
+      stop() { try { if (window.DocPDFSpeak) window.DocPDFSpeak.stop(); else if (synth) synth.cancel(); } catch {} if (cancel) cancel(); }
+    };
+  })();
+  let lid = 0, liveCut = null;   // lid đổi là mọi việc của phiên cũ tự dừng; liveCut: việc cần làm khi chạm vào ô
+  const lvBox = $('#lvbox'), lvB = lvBox.querySelector('b'), lvS = lvBox.querySelector('small');
+  const LV = { listen: 'Đang nghe, bạn nói đi', hear: 'Đang chép lời bạn…', think: 'Đang nghĩ…', speak: 'Đang trả lời · chạm để ngắt lời' };
+  const liveUI = (st, sub) => { root.dataset.live = st === 'hear' ? 'think' : st; lvB.textContent = LV[st]; if (sub != null) lvS.textContent = sub; if (st !== 'listen') lvBox.style.setProperty('--lv', 0); };
+  const pause = ms => new Promise(a => setTimeout(a, ms));
+  function liveStop(msg) {
+    if (!liveOn) return;
+    lid++; liveOn = false; liveText = null;
+    const cut = liveCut; liveCut = null; if (cut) cut(true);
+    Speak.stop(); if (stream) stream.abort();
+    root.classList.remove('live'); delete root.dataset.live;
+    updateIn(); if (msg) toast(msg, 4000);
+  }
+  /* Nghe một lượt, trả về câu nói; null là không nghe thấy gì. Tự chốt khi ngừng nói khoảng 1,3 giây. */
+  async function liveHear(my) {
+    if (!(serverVoice() && canRecord())) return liveHearSR(my);
+    const R = pcmRec(); let live = null, over = false;
+    const quit = () => { over = true; if (live) live.stop(); R.close(); };
+    liveCut = quit;
+    try { await R.ready; } catch (e) { R.close(); if (over || my !== lid) return null; throw new Error('Không mở được micro. Kiểm tra quyền Micro trong Cài đặt của thiết bị.'); }
+    if (over || my !== lid) { R.close(); return null; }
+    const hint = cur ? cur.name.replace(/\.pdf$/i, '') : '', buf = new Uint8Array(R.an.fftSize), t0 = performance.now();
+    let from = 0, loud = 0, quiet = 0, floor = 0, done = false;
+    liveCut = kill => { if (kill === true || !live) quit(); else done = true; };   // chạm khi đang nói: chốt câu luôn
+    while (!over && !done && my === lid) {
+      await pause(60);
+      R.an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
+      const lv = Math.sqrt(sum / buf.length), now = performance.now();
+      if (now - t0 < 250) continue;   // bỏ tiếng bật micro
+      lvBox.style.setProperty('--lv', Math.min(1, lv / 24).toFixed(2));
+      if (!live) {
+        // tiếng ồn nền: theo nhanh khi êm đi, theo chậm khi ồn lên
+        floor = !floor ? Math.min(lv, 8) : lv < floor ? lv : floor + (lv - floor) * 0.02;
+        loud = lv > Math.max(5, floor * 2.2) ? loud + 1 : 0;
+        if (loud >= 2) { from = Math.max(0, R.seconds() - 0.9); live = listen(R, hint, t => { if (my === lid && !over) lvS.textContent = t; }); lvS.textContent = ''; }
+        else if (now - t0 > 20000) { quit(); return null; }
+      } else {
+        quiet = lv > Math.max(4, floor * 1.6) ? 0 : quiet || now;
+        if ((quiet && now - quiet > 1300) || R.seconds() - from > 45) done = true;
+      }
+    }
+    if (over || my !== lid) { quit(); return null; }
+    liveUI('hear'); liveCut = quit;
+    const all = await finishAudio(R); live.stop();
+    if (over || my !== lid) return null;
+    const pcm = all.subarray(Math.floor(from * 16000));
+    let h; try { h = await hear(live, R, pcm.length / 16000, pcm, hint); } catch (e) { throw new Error(voiceError(e)); }
+    Voice.log('live chat · nghe bởi:', h.src, '·', JSON.stringify(h.text));
+    return over || my !== lid ? null : h.text;
+  }
+  // máy không thu âm riêng được: dùng nhận giọng nói của trình duyệt
+  function liveHearSR(my) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) throw new Error('Máy này chưa nghe trực tiếp được. Chọn bộ nghe trong nút micro ngoài trang đọc.');
+    return new Promise((res, rej) => {
+      const x = new SR(); let text = '', to = 0;
+      const end = v => { clearTimeout(to); x.onresult = x.onerror = x.onend = null; res(my === lid ? v : null); };
+      liveCut = kill => { try { x.abort(); } catch {} end(kill === true ? null : text || null); };
+      x.lang = deviceLanguage(); x.interimResults = true; x.continuous = false;
+      x.onresult = e => { text = [...e.results].map(q => q[0].transcript).join('').trim(); lvS.textContent = text; };
+      x.onerror = e => { if (/not-allowed/.test(e.error)) { clearTimeout(to); rej(new Error('App chưa được phép dùng micro.')); } else end(text || null); };
+      x.onend = () => end(text || null);
+      to = setTimeout(() => { try { x.abort(); } catch {} end(text || null); }, 25000);
+      try { x.start(); } catch { end(null); }
+    });
+  }
+  // hỏi AI và đọc to từng câu ngay khi câu đó viết xong, không đợi cả đoạn
+  async function liveReply(my, q) {
+    let used = 0, full = '', fin = false, cut = false, wake = () => {};
+    const next = () => {   // câu trọn tiếp theo trong phần chữ đã về
+      const rest = full.slice(used);
+      if (fin) { used = full.length; return rest; }
+      const re = /[.!?…:;]+["”’)\]]*\s|\n+/g; let m;
+      while ((m = re.exec(rest))) if (m.index + m[0].length >= 24) { used += m.index + m[0].length; return rest.slice(0, m.index + m[0].length); }
+      return '';
+    };
+    liveCut = () => { cut = true; Speak.stop(); if (stream) stream.abort(); wake(); };
+    liveUI('think', q);
+    liveText = t => { full = t; wake(); };
+    const job = send(q).then(m => { fin = true; if (m && !m.failed) full = m.text; wake(); return m; });
+    while (!cut && my === lid) {
+      const t = next();
+      if (t.trim()) { liveUI('speak', Speak.plain(t)); await Speak.say(t); continue; }
+      if (fin) break;
+      if (used) liveUI('think');
+      await new Promise(a => { wake = a; setTimeout(a, 400); });
+    }
+    if (my === lid) liveText = null;
+    const m = await job;
+    if (my !== lid || cut) return;
+    if (!m) throw new Error('Chưa gửi được câu hỏi. Bạn thử lại nhé.');
+    if (m.failed) throw new Error(m.failed);
+  }
+  async function liveStart() {
+    if (liveOn) return liveStop();
+    if (stream || !cur || !apiKey()) return;
+    dropVoice(); input.blur(); Speak.unlock();
+    const my = ++lid; liveOn = true; root.classList.add('live'); updateIn();
+    if (!Speak.ok()) toast('Máy này không đọc to được, câu trả lời sẽ hiện bằng chữ.', 4000);
+    let empty = 0;
+    try {
+      while (my === lid) {
+        liveUI('listen', empty ? 'Mình chưa nghe rõ, bạn nói lại nhé.' : 'Hỏi về ' + (scope === 'doc' ? 'cả tài liệu' : scope === 'view' ? 'phần đang hiện trên màn hình' : 'trang ' + curPage) + '. Ngừng nói là mình trả lời.');
+        const q = String(await liveHear(my) || '').trim();
+        if (my !== lid) return;
+        if (!/[\p{L}\p{N}]/u.test(q)) { if (++empty >= 3) return liveStop('Đã tắt live chat vì không nghe thấy gì.'); continue; }
+        empty = 0;
+        if (/^(dừng|dừng lại|tắt|tắt đi|kết thúc|thoát|tạm biệt|stop|goodbye)( (live chat|live|trò chuyện|cuộc trò chuyện|nhé|đi))*[.!]*$/i.test(q)) return liveStop('Đã tắt live chat.');
+        await liveReply(my, q);
+        if (my !== lid) return;
+        await pause(250);   // đợi loa dứt tiếng rồi mới mở micro
+      }
+    } catch (e) { if (my === lid) liveStop('⚠️ ' + e.message); }
+  }
+  $('#clive').onclick = liveStart;
+  lvBox.onclick = () => { if (liveCut) liveCut(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) liveStop(); });
   $('#cup').onclick = expand;
   /* Kéo thanh lên thành cửa sổ, kéo tiếp để cao thấp tuỳ ý; kéo xuống thấp quá thì về lại thanh. Độ cao được nhớ cho lần sau. */
   {

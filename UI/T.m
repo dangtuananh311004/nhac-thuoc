@@ -49,6 +49,6 @@ typedef struct { double t0, t1; } Lan;
     XCUIScreenshot *s = XCUIScreen.mainScreen.screenshot; [s.PNGRepresentation writeToFile:[NSString stringWithFormat:@"/tmp/thu-%@.png", ban] atomically:YES];
 }
 
-- (void)testCu { [self chay:@"cu"]; }
+
 - (void)testMoi { [self chay:@"moi"]; }
 @end
