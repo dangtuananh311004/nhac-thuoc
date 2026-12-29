@@ -12,9 +12,9 @@ export async function connect(base) {
   return { send, js, on: (m, f) => on.set(m, f), close: () => ws.close() };
 }
 // khoảng cách giữa các khung hình của luồng giao diện, và các việc chiếm luồng quá 50 ms
-const REC = `window.__do={t:[],long:[]};__do.po=new PerformanceObserver(l=>l.getEntries().forEach(e=>__do.long.push(Math.round(e.duration))));__do.po.observe({entryTypes:['longtask']});(function f(t){__do.t.push(t);if(window.__do)__do.r=requestAnimationFrame(f)})(performance.now())`;
-const END = `const o=__do;cancelAnimationFrame(o.r);o.po.disconnect();window.__do={t:[],long:[]};const d=o.t.slice(1).map((x,i)=>x-o.t[i]).slice(1).sort((a,b)=>a-b);const s=d.reduce((a,b)=>a+b,0);
-return {giay:+(s/1000).toFixed(1),fps:+(d.length/s*1000).toFixed(1),p95:+d[Math.floor(d.length*.95)].toFixed(1),max:+d[d.length-1].toFixed(1),cham:+(100*d.filter(x=>x>25).reduce((a,b)=>a+b,0)/s).toFixed(1),long:o.long.length,longMs:o.long.reduce((a,b)=>a+b,0)}`;
+const REC = `window.__do={t:[],s:[],long:[]};__do.po=new PerformanceObserver(l=>l.getEntries().forEach(e=>__do.long.push(Math.round(e.duration))));__do.po.observe({entryTypes:['longtask']});(function f(t){__do.t.push(t);__do.s.push(viewer.scrollTop+viewer.scrollLeft);if(window.__do)__do.r=requestAnimationFrame(f)})(performance.now())`;
+const END = `const o=__do;cancelAnimationFrame(o.r);o.po.disconnect();window.__do={t:[],s:[],long:[]};let mt=0,mf=0,di=0;for(let i=2;i<o.t.length;i++){const c=Math.abs(o.s[i]-o.s[i-1]);if(c>.5){mt+=o.t[i]-o.t[i-1];mf++;di+=c}}const d=o.t.slice(1).map((x,i)=>x-o.t[i]).slice(1).sort((a,b)=>a-b);const s=d.reduce((a,b)=>a+b,0);
+return {troi:mf?+(mf/mt*1000).toFixed(1):0,xa:Math.round(di),giay:+(s/1000).toFixed(1),fps:+(d.length/s*1000).toFixed(1),p95:+d[Math.floor(d.length*.95)].toFixed(1),max:+d[d.length-1].toFixed(1),cham:+(100*d.filter(x=>x>25).reduce((a,b)=>a+b,0)/s).toFixed(1),long:o.long.length,longMs:o.long.reduce((a,b)=>a+b,0)}`;
 export async function measure(p, name, act) {
   let tr = null;
   if (process.env.TRACE) try { tr = []; p.on('Tracing.dataCollected', d => tr.push(...d.value)); await p.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['disabled-by-default-devtools.timeline.frame', 'devtools.timeline.frame'], excludedCategories: ['*'] } }); } catch { tr = null; }
@@ -30,6 +30,14 @@ const ve=await mk('Do ban ve.pdf',(d,f)=>{for(let i=1;i<=6;i++){const p=d.addPag
 await importFiles([chu]);await new Promise(r=>setTimeout(r,2500));await importFiles([ve]);await new Promise(r=>setTimeout(r,2500));`;
 const open = (p, n) => p.js(`const t=performance.now();const r=library.find(r=>r.name===${JSON.stringify(n)});await openReader(r,null);const lim=t+30000;while(performance.now()<lim&&!els[0]?.querySelector('canvas.pdf'))await new Promise(r=>setTimeout(r,20));const ms=Math.round(performance.now()-t);await new Promise(r=>setTimeout(r,2500));return ms`);
 const back = p => p.js(`document.querySelector('#backBtn').click();await new Promise(r=>setTimeout(r,1500))`);
+// đo kỹ riêng việc kéo trang và chụm, lặp 3 lượt lấy số giữa. "troi" là hình/giây chỉ tính lúc trang đang trôi
+export async function runPan(p, n = 3) {
+  const all = [];
+  for (let i = 0; i < n; i++) all.push(await run(p, "keo"));
+  const mid = f => all.map(f).sort((a, b) => a - b)[n >> 1], o = {};
+  for (const k of ['chu', 'ban-ve']) { o[k + '-keo-400% (lúc trôi)'] = mid(a => a[k + '-keo-400%'].troi); o[k + '-quãng trôi px'] = mid(a => a[k + '-keo-400%'].xa); o[k + '-keo khựng lâu nhất ms'] = mid(a => a[k + '-keo-400%'].max); o[k + '-chum'] = mid(a => a[k + '-chum'].fps); }
+  return o;
+}
 export async function run(p, only = '') {
   const out = {}, m = async (n, f) => (out[n] = await measure(p, n, f));
   await p.js(`if(!library.some(r=>r.name==='Do chu')){${PDFS}} if(cur)document.querySelector('#backBtn').click();await new Promise(r=>setTimeout(r,2500))`);
@@ -45,14 +53,14 @@ export async function run(p, only = '') {
   const pan = (dx, dy, ms = 260) => fingers(ms, k => [[x + dx * (k - .5), y + dy * (k - .5)]]);
   const scroll = async n => { for (let i = 0; i < n; i++) { await pan(0, -h * .5, 200); await sleep(250); } };
   const pinch = s => fingers(500, k => { const r0 = s > 1 ? 45 : 45 / s, r = r0 * (1 + (s - 1) * k); return [[x - r * .7, y - r * .7], [x + r * .7, y + r * .7]]; });
-  if (only !== 'chu' && only !== 'ban-ve') {
+  if (!['chu', 'ban-ve', 'keo'].includes(only)) {
   await m('thu-vien-dung-yen', () => sleep(2500));
   await m('thu-vien-keo', async () => { for (let i = 0; i < 4; i++) await pan(i % 2 ? -140 : 140, i % 2 ? 100 : -100); });
   }
   for (const [k, n] of [['chu', 'Do chu'], ['ban-ve', 'Do ban ve']]) {
-    if (only && only !== k) continue;
+    if (only && only !== k && only !== 'keo') continue;
     console.log(`DO: mở ${n}: ${out['mo-' + k] = await open(p, n)} ms`);
-    await m(k + '-cuon', () => scroll(8)); console.log('DO: đã cuộn', await p.js('return Math.round(viewer.scrollTop)'), 'px');
+    if (only !== 'keo') { await m(k + '-cuon', () => scroll(8)); console.log('DO: đã cuộn', await p.js('return Math.round(viewer.scrollTop)'), 'px'); }
     await p.js('goTo(2,false);await new Promise(r=>setTimeout(r,1500))');
     await m(k + '-chum', async () => { await pinch(2.6); await sleep(600); await pinch(1.5); await sleep(600); await pinch(.4); await sleep(600); }); console.log('DO: zoom', await p.js('return zoom.toFixed(2)'));
     await p.js('setZoom(4);await new Promise(r=>setTimeout(r,3000))');
@@ -66,7 +74,7 @@ export async function run(p, only = '') {
   await m('but-ve', async () => {
     for (let k = 0; k < 6; k++) { await fingers(560, u => [[60 + u * (w - 120), 200 + k * 40 + Math.sin(u * 14) * 40]]); await sleep(100); }
   });
-  out.net = await p.js(`setEdit(false);const o=[];for(const z of [2,10,60]){setZoom(z,80,200);await new Promise(r=>setTimeout(r,4000));const d=els[curPage-1],c=d.querySelector('canvas.hi')||d.querySelector('canvas.pdf');o.push(+(c.width/c.getBoundingClientRect().width/devicePixelRatio).toFixed(2))}setZoom(1);await new Promise(r=>setTimeout(r,800));return o`);
+  out.net = await p.js(`setEdit(false);const o=[];for(const z of [2,10,60]){setZoom(z,80,200);let d,c;for(let i=0;i<20&&!c;i++){await new Promise(r=>setTimeout(r,i?1000:4000));d=els[curPage-1];c=d.querySelector('canvas.hi')||d.querySelector('canvas.pdf')}o.push(+(c.width/c.getBoundingClientRect().width/devicePixelRatio).toFixed(2))}setZoom(1);await new Promise(r=>setTimeout(r,800));return o`);
   console.log('DO: độ nét ở 200%, 1000%, 6000%:', out.net.join(', ')); await back(p);
   return out;
 }
