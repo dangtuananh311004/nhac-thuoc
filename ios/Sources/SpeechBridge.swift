@@ -13,6 +13,7 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         let id: Int
         var autoStop: Bool
         let record: Bool        // trang cần cả âm thanh để gửi máy chủ AI chép; bộ nghe của Apple chỉ cho chữ nháp
+        let duplex: Bool        // live chat: thu âm ngay trong lúc app đang đọc to, có khử tiếng loa
         let engine = AVAudioEngine()
         let request = SFSpeechAudioBufferRecognitionRequest()
         var task: SFSpeechRecognitionTask?
@@ -26,7 +27,9 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         var silence: Timer?
         var deadline: Timer?
         var text: String { [committed, current].filter { !$0.isEmpty }.joined(separator: " ") }
-        init(id: Int, autoStop: Bool, record: Bool) { self.id = id; self.autoStop = autoStop; self.record = record }
+        init(id: Int, autoStop: Bool, record: Bool, duplex: Bool) {
+            self.id = id; self.autoStop = autoStop; self.record = record; self.duplex = duplex
+        }
     }
     private var session: Session?
     private lazy var speaker = Speaker { [weak self] id, ok in self?.spoken(id, ok) }
@@ -59,13 +62,14 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             speaker.stop()             // đang đọc to mà mở micro: ngừng đọc, để không nghe lại chính mình
             if let old = session { end(old) }
             let s = Session(id: id, autoStop: !(body["continuous"] as? Bool ?? false),
-                            record: body["record"] as? Bool ?? false)
+                            record: body["record"] as? Bool ?? false,
+                            duplex: body["duplex"] as? Bool ?? false)
             session = s
             let lang = body["lang"] as? String ?? "vi-VN"
             let hints = body["hints"] as? [String] ?? []
             Self.requestPermissions { [weak self] mic, speech in
                 guard let self, self.session === s else { return }
-                s.canDraft = speech
+                s.canDraft = speech && !s.duplex
                 // Thu âm cho máy chủ AI chỉ cần micro; chữ nháp thì cần thêm quyền nhận dạng giọng nói.
                 if mic && (speech || s.record) { self.begin(s, lang: lang, hints: hints) } else { self.denied(s) }
             }
@@ -80,8 +84,9 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             return
         }
         if cmd == "speak" {          // live chat: đọc to một câu trả lời
-            if let s = session { end(s) }
-            speaker.say(id, body["text"] as? String ?? "", lang: body["lang"] as? String ?? "vi-VN")
+            let duplex = session?.duplex == true     // micro đang mở kèm khử tiếng loa: để yên, đọc luôn
+            if let s = session, !duplex { end(s) }
+            speaker.say(id, body["text"] as? String ?? "", lang: body["lang"] as? String ?? "vi-VN", keepSession: duplex)
             return
         }
         if cmd == "hush" {           // người dùng ngắt lời hoặc tắt live chat
@@ -135,9 +140,23 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         }
         do {
             let audio = AVAudioSession.sharedInstance()
-            try audio.setCategory(.record, mode: s.record ? .default : .measurement, options: .duckOthers)
+            if s.duplex {
+                try audio.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+            } else {
+                try audio.setCategory(.record, mode: s.record ? .default : .measurement, options: .duckOthers)
+            }
             try audio.setActive(true, options: .notifyOthersOnDeactivation)
             let input = s.engine.inputNode
+            if s.duplex {
+                // Khử tiếng loa bằng bộ xử lý thoại của iPhone. Không bật được thì báo lỗi luôn:
+                // thu mà không khử thì app sẽ nghe lại chính mình.
+                try input.setVoiceProcessingEnabled(true)
+                if #available(iOS 17.0, *) {   // mặc định iPhone hạ nhỏ mọi tiếng khác, làm giọng đọc bé đi
+                    input.voiceProcessingOtherAudioDuckingConfiguration =
+                        AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+                }
+                _ = s.engine.mainMixerNode     // bộ xử lý thoại cần cả đường ra
+            }
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else { return fail(s, "audio-capture") }
             s.request.shouldReportPartialResults = true
@@ -330,16 +349,16 @@ private final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         synth.delegate = self
     }
 
-    func say(_ id: Int, _ text: String, lang: String) {
+    func say(_ id: Int, _ text: String, lang: String, keepSession: Bool = false) {
         stop()
         guard !text.isEmpty else { return done(id, true) }
-        do {
+        if !keepSession { do {
             // Phiên thu âm để loa ở chế độ chỉ ghi: phải đổi sang phát thì mới có tiếng.
             // .playback còn giúp nghe được khi iPhone đang gạt nút im lặng.
             let audio = AVAudioSession.sharedInstance()
             try audio.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
             try audio.setActive(true)
-        } catch { return done(id, false) }
+        } catch { return done(id, false) } }
         let u = AVSpeechUtterance(string: text)
         u.voice = Self.voice(lang)
         u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
@@ -383,6 +402,7 @@ private final class PCMConverter {
     init?(from input: AVAudioFormat) {
         guard let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true),
               let converter = AVAudioConverter(from: input, to: output) else { return nil }
+        if input.channelCount > 1 { converter.channelMap = [0] }   // bộ xử lý thoại có thể trả nhiều kênh, tiếng nói ở kênh đầu
         self.converter = converter
         self.output = output
     }

@@ -60,7 +60,7 @@ jobs:
         id: truoc
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view ios-v1.5.1 --json assets --jq '.assets[].name' 2>/dev/null | grep -q DocPDF.ipa && echo "roi=1" >> "$GITHUB_OUTPUT" || true
+          gh release view ios-v1.5.2 --json assets --jq '.assets[].name' 2>/dev/null | grep -q DocPDF.ipa && echo "roi=1" >> "$GITHUB_OUTPUT" || true
           xcodebuild -version | grep -q 'Xcode 26' || sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - uses: actions/download-artifact@v4
         if: steps.truoc.outputs.roi != '1'
@@ -102,8 +102,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view ios-v1.5.1 >/dev/null 2>&1 || gh release create ios-v1.5.1 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.5.1" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn. Các bộ nghe trong app: (1) TinyASR của Telegram, GPL-3.0-or-later, mã nguồn https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0, không sửa gì; (2) khanhld/chunkformer-ctc-large-vie (Khanh Le), CC BY-NC 4.0, đã chuyển sang ONNX và nén 8 bit; (3) Cohere Transcribe 2.0 Nano của Cohere Labs, Apache-2.0, bản ONNX nén 4 bit của whisperian; (4) Qwen3-ASR 1.7B của Alibaba Qwen, Apache-2.0, bản ONNX nén 4 bit của craigandrews, app tải thêm về máy khi người dùng chọn. Mã nguồn của app: nhánh ios-app của kho này, tại đúng commit của bản phát hành."
-          gh release upload ios-v1.5.1 ios/build/DocPDF.ipa || echo 'máy khác đã đưa lên trước'
+          gh release view ios-v1.5.2 >/dev/null 2>&1 || gh release create ios-v1.5.2 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.5.2" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn. Các bộ nghe trong app: (1) TinyASR của Telegram, GPL-3.0-or-later, mã nguồn https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0, không sửa gì; (2) khanhld/chunkformer-ctc-large-vie (Khanh Le), CC BY-NC 4.0, đã chuyển sang ONNX và nén 8 bit; (3) Cohere Transcribe 2.0 Nano của Cohere Labs, Apache-2.0, bản ONNX nén 4 bit của whisperian; (4) Qwen3-ASR 1.7B của Alibaba Qwen, Apache-2.0, bản ONNX nén 4 bit của craigandrews, app tải thêm về máy khi người dùng chọn. Mã nguồn của app: nhánh ios-app của kho này, tại đúng commit của bản phát hành."
+          co() { gh release view ios-v1.5.2 --json assets --jq '.assets[].name' | grep -qx DocPDF.ipa; }
+          for i in 1 2 3 4 5; do   # GitHub có lúc báo 404 ngay sau khi tạo bản phát hành
+            co && break
+            gh release upload ios-v1.5.2 ios/build/DocPDF.ipa || sleep 20
+          done
+          co
   thu:
     needs: model
     if: ${{ !contains(github.event.head_commit.message, '[chỉ đóng gói]') }}

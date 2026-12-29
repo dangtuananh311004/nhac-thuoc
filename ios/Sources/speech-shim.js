@@ -88,7 +88,8 @@
   const RATE = 16000;
   let serverDeaf = false;   // model của người bán không nhận âm thanh
 
-  function nativeRec() {
+  // duplex: thu âm trong lúc app đang đọc to, đã khử tiếng loa (live chat)
+  function nativeRec(opts) {
     const id = ++seq;
     let chunks = [], n = 0, last = new Float32Array(0), text = '', onText = null, closed = false;
     let ok, bad, over;
@@ -104,7 +105,7 @@
       else if (type === 'error') bad(new Error(d.message || d.error));
       else if (type === 'end') { live.delete(id); bad(new Error('aborted')); over(); }
     } });
-    port.postMessage({ cmd: 'start', id, lang: 'vi-VN', continuous: true, record: true, hints: hints() });
+    port.postMessage({ cmd: 'start', id, lang: 'vi-VN', continuous: true, record: true, duplex: !!(opts && opts.duplex), hints: hints() });
     const an = { fftSize: 1024, getByteTimeDomainData(buf) {
       const o = Math.max(0, last.length - buf.length);
       for (let i = 0; i < buf.length; i++) buf[i] = Math.max(0, Math.min(255, 128 + (last[o + i] || 0) * 384));
@@ -158,6 +159,7 @@
   const talking = new Map(); let said = 0;
   window.__spoken = (id, ok) => { const f = talking.get(id); talking.delete(id); if (f) f(ok); };
   window.DocPDFSpeak = {
+    duplex: true,   // app cho thu âm cùng lúc với đọc to: pcmRec({ duplex: true })
     say(text, lang) { return new Promise(ok => { const id = ++said; talking.set(id, ok); port.postMessage({ cmd: 'speak', id, text: String(text), lang: lang || 'vi-VN' }); }); },
     stop() { port.postMessage({ cmd: 'hush', id: 0 }); }
   };

@@ -265,6 +265,15 @@ extension WebViewController: WKNavigationDelegate {
               const R = pcmRec();
               try { await R.ready; await new Promise(r => setTimeout(r, 1000)); R.close(); await R.ended; report('thu âm lại sau khi đọc: ' + R.seconds().toFixed(2) + 's'); }
               catch (e) { report('thu âm lại sau khi đọc: lỗi ' + e.message); }
+              const D = pcmRec({ duplex: true });   // nói chen: micro mở trong lúc đang đọc
+              try {
+                await D.ready; const t3 = performance.now(), q = await DocPDFSpeak.say('Micro vẫn mở trong lúc đọc câu này.', 'vi-VN');
+                const d3 = Math.round(performance.now() - t3); D.close(); await D.ended;
+                report('vừa đọc vừa thu: đọc ' + q + ' · ' + d3 + ' ms, thu được ' + D.seconds().toFixed(2) + 's');
+              } catch (e) { D.close(); report('vừa đọc vừa thu: lỗi ' + e.message); }
+              const E = pcmRec();
+              try { await E.ready; await new Promise(r => setTimeout(r, 1000)); E.close(); await E.ended; report('thu âm thường sau đó: ' + E.seconds().toFixed(2) + 's'); }
+              catch (e) { report('thu âm thường sau đó: lỗi ' + e.message); }
             }
             report('sau khi tải Qwen · bộ nghe: ' + Ask.voiceSource());
             localStorage.setItem('pdfr:ear', 'co');
