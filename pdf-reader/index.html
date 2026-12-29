@@ -691,6 +691,12 @@ body:has(#chat.show) #bottom{opacity:0;pointer-events:none}
 .pform .ptest.ok{color:#11824a;font-weight:600}.pform .ptest.bad{color:#c0322a;font-weight:600}
 @media (prefers-color-scheme: dark){.pform input{background:rgba(255,255,255,.09)!important;border-color:rgba(255,255,255,.18)!important;color:#fff}.pform input::placeholder{color:rgba(255,255,255,.45)}.pform label{color:rgba(255,255,255,.8)}.pform .pseg{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.1)}.pform .pseg button{color:rgba(255,255,255,.7)}.pform .ptest.ok{color:#7dffb0}.pform .ptest.bad{color:#ff8a80}}
 .pform .pseg{margin:0}
+/* bảng luôn nền tối theo bầu trời sao, kể cả khi máy để giao diện sáng */
+body.sky .pform label{color:rgba(255,255,255,.82)}
+body.sky .pform input{background:rgba(255,255,255,.09)!important;border-color:rgba(255,255,255,.18)!important;color:#fff}
+body.sky .pform input::placeholder{color:rgba(255,255,255,.45)}
+body.sky .pform .pseg{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.1)}
+body.sky .pform .pseg button:not(.on){color:rgba(255,255,255,.62)}
 #modal.top:has(.pform){padding-top:calc(env(safe-area-inset-top) + 10px)}
 #modal.top .panel:has(.pform){max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .prow{display:flex;gap:8px}.prow input{flex:1;min-width:0}
@@ -5455,16 +5461,16 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         L.innerHTML = '';
         if (!custom()) { MODELS.forEach(([id, name, sub]) => row(id, name, sub, model() === id, () => choose(id))); }
         else {
-          const curM = model(), ids = mcache.ids;
+          const curM = model(), ids = mcache.ids; let none = false;
           if (!ids) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Đang lấy danh sách model từ máy chủ…'; L.appendChild(d); }
           else {
-            const all = ids.length && curM && !ids.includes(curM) ? [curM, ...ids] : ids;
-            const groups = modelGroups(all, prov().fmt);
+            const groups = modelGroups(ids, prov().fmt, curM); none = noneOf(groups);
             for (const [g, list] of groups) { if (groups.length > 1) head(g); for (const [id, nm, sub] of list) row(id, nm, sub, id === curM, () => choose(id)); }
             if (!ids.length) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Máy chủ không trả danh sách, đây là các model phổ biến. Người bán có thể đặt tên khác.'; L.prepend(d); }
-            else if (!groups.some(g => /^Claude/.test(g[0]))) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Máy chủ không có model Claude nào cho key này. Nếu đã mua gói có Claude, hỏi người bán tên model rồi gõ ở “Gõ tên model khác…”.'; L.prepend(d); }
+            else if (none) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Người bán không có model nào trong danh sách của bạn, hoặc đặt tên khác. Bạn có thể gõ tên model.'; L.prepend(d); }
+            else if (!groups.some(g => g[0] === 'Claude')) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Người bán không có model Claude nào cho key này.'; L.appendChild(d); }
           }
-          row('', 'Gõ tên model khác…', '', false, async () => {
+          if (none) row('', 'Gõ tên model khác…', '', false, async () => {
             const r = await askText({ title: 'Tên model', placeholder: 'ví dụ gpt-6.2-sol', ok: 'Dùng', icon: 'spark', value: curM });
             if (r && r.value && r.value.trim()) choose(r.value.trim()); else pickModel();
           }, ' more');
@@ -5548,8 +5554,8 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
           box.innerHTML = '<div class="pmsg">Đang lấy danh sách từ máy chủ…</div>'; box.classList.add('open');
           const ids = await fetchIds();
           box.innerHTML = '';
-          const groups = modelGroups(ids, fmt);
-          box.innerHTML = (ids.length ? (groups.some(g => /^Claude/.test(g[0])) ? '' : '<div class="pmsg">Máy chủ không có model Claude nào cho key này. Nếu đã mua gói có Claude, hỏi người bán tên model rồi gõ vào ô trên.</div>') : '<div class="pmsg">Máy chủ không trả danh sách, đây là các model chính hiện có. Người bán có thể đặt tên khác, khi đó hãy gõ tay vào ô trên.</div>') +
+          const groups = modelGroups(ids, fmt, q(name).value.trim());
+          box.innerHTML = (ids.length ? (noneOf(groups) ? '<div class="pmsg">Người bán không có model nào trong danh sách của bạn, hoặc đặt tên khác. Hãy hỏi tên model rồi gõ vào ô trên.</div>' : groups.some(g => g[0] === 'Claude') ? '' : '<div class="pmsg">Người bán không có model Claude nào cho key này.</div>') : '<div class="pmsg">Máy chủ không trả danh sách, đây là các model chính hiện có. Người bán có thể đặt tên khác, khi đó hãy gõ tay vào ô trên.</div>') +
             groups.map(([g, list]) => `<div class="pg">${esc(g)}</div>` + list.map(([id, nm, note]) => `<button type="button" data-id="${esc(id)}"${q(name).value === id ? ' class="on"' : ''}><b>${esc(nm)}${q(name).value === id ? ' ✓' : ''}</b>${note ? `<small>${esc(note)}</small>` : ''}</button>`).join('')).join('');
           box.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => { q(name).value = b.dataset.id; box.classList.remove('open'); sync(); });
         });
@@ -5575,7 +5581,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         const prefetch = () => { clearTimeout(pre); pre = setTimeout(async () => {
           const v = read(); if (!/^https?:\/\/\S+\.\S+/.test(v.base) || !v.key) return;
           const ids = await fetchIds();
-          if (ids.length && !q('model').value.trim()) { const g = modelGroups(ids, fmt).find(x => !/^Khác/.test(x[0])); if (g) { q('model').value = g[1][0][0]; sync(); } }
+          if (ids.length && !q('model').value.trim()) { const g = modelGroups(ids, fmt)[0]; if (g) { q('model').value = g[1][0][0]; sync(); } }
         }, 700); };
         q('base').addEventListener('input', prefetch); q('key').addEventListener('input', prefetch); if (p0.base) prefetch();
         const save = v => { const { key, ...rest } = v; localStorage.setItem(PKEY, JSON.stringify(rest)); localStorage.setItem(CKEY, key); localStorage.removeItem(GKEY); client = null; };
@@ -5606,42 +5612,27 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       pending = v => { if (v) { toast('Đã lưu máy chủ khác'); render(); } res(v); };
     });
   }
-  // các model chính (theo tài liệu chính thức của hai hãng, cập nhật 12/2026)
+  // các model người dùng muốn thấy, đúng thứ tự này; model Claude thì theo MODELS. Model khác của người bán không hiện ra.
   const KNOWN = {
-    openai: [['gpt-6.3-astra', 'Mạnh nhất, suy luận phức tạp'], ['gpt-6.2-sol', 'Cân bằng thông minh và giá'], ['gpt-6.1-terra', 'Nhanh, giỏi đọc hình'], ['gpt-6-luna', 'Rẻ nhất']],
-    anthropic: [['claude-opus-5-6', 'Opus 5.6, thông minh nhất'], ['claude-sonnet-5-6', 'Sonnet 5.6, nhanh, rẻ hơn'], ['claude-haiku-5-5', 'Haiku 5.5, rất nhanh, rẻ nhất'], ['claude-fable-5-2', 'Fable 5.2, mạnh nhất, đắt'], ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5']]
+    openai: [['gpt-6.3-astra', 'Mạnh nhất, suy luận phức tạp'], ['gpt-6.2-sol', 'Cân bằng thông minh và giá'], ['gpt-6.1-terra', 'Nhanh, giỏi đọc hình'], ['gpt-6-luna', 'Rẻ nhất'],
+      ...['gpt-6.2-astra', 'gpt-6.2-sol-work', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6', 'gpt-5.6-luna'].map(id => [id, ''])]
   };
-  /* Nhóm danh sách model cho dễ chọn: Claude chỉ 4 bản của màn chính (bản nào máy chủ có), GPT gọn tên, còn lại để "Khác".
-     Hai mã cùng tên gọn (khác ngày, khác tiền tố) thì ghi thêm phần khác nhau ở dòng nhỏ. */
-  function modelGroups(ids, fmt) {
-    const desc = new Map([...MODELS.map(m => [m[0], m[2]]), ...KNOWN.openai]);
-    const rows = (ids.length ? ids : [...KNOWN.openai.map(k => k[0]), ...MODELS.map(m => m[0])]).map(id => ({ id, ...pretty(id) }));
-    const claude = [], claudeX = [], gpt = [], other = [];
-    for (const r of rows) {
-      // mã không dành cho hỏi đáp thường (duyệt code, nhúng, âm thanh, ảnh…): xếp xuống cuối để khó chọn nhầm, không ẩn
-      if (/codex|review|embed|whisper|transcri|tts|speech|dall-e|image|moderation|realtime|audio|search/i.test(r.id)) { other.push(r); continue; }
-      if (r.kind === 'claude') (MODELS.some(m => m[0] === r.base) ? claude : claudeX).push(r);
-      else if (r.kind === 'gpt') gpt.push(r); else other.push(r);
-    }
-    claude.sort((a, b) => MODELS.findIndex(m => m[0] === a.base) - MODELS.findIndex(m => m[0] === b.base) || a.id.length - b.id.length);
-    const ord = new Map(KNOWN.openai.map((k, i) => [k[0], i]));
-    gpt.sort((a, b) => (ord.has(a.base) ? ord.get(a.base) : 99) - (ord.has(b.base) ? ord.get(b.base) : 99) || b.name.localeCompare(a.name, undefined, { numeric: true }) || a.id.length - b.id.length);
-    const fmtRows = list => list.map(r => {
-      const dup = list.filter(x => x.name === r.name).length > 1;
-      const note = [desc.get(r.base) || '', dup ? (r.extra || r.id) : ''].filter(Boolean).join(' · ');
-      return [r.id, r.name, note];
-    });
-    const out = [];
-    // Claude bản khác (cũ hơn, hoặc người bán đặt thêm đuôi như -thinking, -high): vẫn hiện để chọn được, xếp sau 4 bản chính
-    const fam = r => ['fable', 'mythos', 'opus', 'sonnet', 'haiku'].findIndex(f => r.base.includes(f));
-    const ver = r => parseFloat(r.name.split(' ').pop()) || 0;
-    claudeX.sort((a, b) => ver(b) - ver(a) || fam(a) - fam(b) || a.id.length - b.id.length);
-    const cx = claudeX.map(r => [r.id, r.name + (r.extra && !/^\d{6,}$/.test(r.extra) ? ' · ' + r.extra : ''), r.id]);
-    const c = ['Claude', fmtRows(claude)], c2 = ['Claude, bản khác', cx], g = ['GPT (OpenAI)', fmtRows(gpt)];
-    if (fmt === 'anthropic') out.push(c, c2, g); else out.push(g, c, c2);
-    if (other.length) out.push(['Khác, có thể không hợp để hỏi tài liệu', other.map(r => [r.id, r.name, r.name !== r.id ? r.id : ''])]);
-    return out.filter(x => x[1].length);
+  const WANTED = () => [...KNOWN.openai.map(k => k[0]), ...MODELS.map(m => m[0])];
+  /* Danh sách để chọn: chỉ các model trong WANTED mà người bán có, mỗi tên một dòng. Người bán hay có nhiều mã cho cùng
+     một model (thêm ngày, tiền tố, đuôi -thinking): lấy mã đang dùng, không thì mã gọn nhất.
+     Model đang dùng mà nằm ngoài danh sách thì vẫn hiện, để biết app đang hỏi model nào. */
+  function modelGroups(ids, fmt, curM = '') {
+    const rows = (ids.length ? ids : WANTED()).map(id => ({ id, ...pretty(id) }));
+    const take = known => known.map(([base, note]) => {
+      const same = rows.filter(r => r.base === base).sort((a, b) => (b.id === curM) - (a.id === curM) || a.id.length - b.id.length);
+      return same.length && [same[0].id, same[0].name, note];
+    }).filter(Boolean);
+    const g = ['GPT', take(KNOWN.openai)], c = ['Claude', take(MODELS.map(m => [m[0], m[2]]))];
+    const out = (fmt === 'anthropic' ? [c, g] : [g, c]).filter(x => x[1].length);
+    if (curM && !out.some(x => x[1].some(y => y[0] === curM))) out.unshift(['Đang dùng', [[curM, prettyName(curM), 'Không nằm trong danh sách rút gọn']]]);
+    return out;
   }
+  const noneOf = groups => !groups.some(g => g[0] !== 'Đang dùng');
   async function listModels(v) {
     if (!/^https?:\/\/\S+$/.test(v.base) || !v.key) return [];
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
@@ -6086,7 +6077,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     const P = prov();
     toast('Đang đo tốc độ, mất khoảng 10–20 giây…', 3000);
     let ids = await listModels({ ...P, base: P.relay || P.base, key: apiKey() }).catch(() => []);
-    if (!ids.length) ids = KNOWN[P.fmt === 'anthropic' ? 'anthropic' : 'openai'].map(x => x[0]);
+    ids = modelGroups(ids, P.fmt).flatMap(g => g[1].map(x => x[0]));
     const fastish = /mini|nano|luna|haiku|flash|lite|fast|small|turbo/i;
     ids = [...ids.filter(x => fastish.test(x)), ...ids.filter(x => !fastish.test(x))].filter(x => !/embed|tts|whisper|audio|image|dall|moderation|realtime|transcribe|search/i.test(x)).slice(0, 8);
     if (P.model && !ids.includes(P.model)) ids.push(P.model);
