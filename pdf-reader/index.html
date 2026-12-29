@@ -748,6 +748,19 @@ body.finding #zhud{top:calc(env(safe-area-inset-top) + 176px)}
 .fhl i.cur{background:rgba(255,120,40,.55);outline:2px solid #ff7a28;outline-offset:1px}
 body.night .fhl i{mix-blend-mode:screen}
 /* ===== Giọng nói ===== */
+/* bôi chọn chữ trên trang */
+.tsel{position:absolute;inset:0;z-index:4;pointer-events:none}
+.tsel i{position:absolute;background:rgba(56,132,255,.34);border-radius:1px}
+.tsel u{position:absolute;background:#2f7bff;min-width:2px;min-height:2px;transform:translate(-1px,0)}
+.tsel b{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#2f7bff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+#pages.zooming .tsel b,#pages.zooming .tsel u{visibility:hidden}
+#tmenu{pointer-events:none;position:absolute;left:0;top:0;z-index:6;display:flex;align-items:center;padding:4px;border-radius:16px;background:rgba(18,21,48,.94);border:1px solid rgba(255,255,255,.16);box-shadow:0 12px 30px -10px rgba(0,0,0,.7);opacity:0;visibility:hidden;transition:opacity .16s,visibility .16s;white-space:nowrap}
+#tmenu.show{pointer-events:auto;opacity:1;visibility:visible}
+#tmenu button{color:#fff;font-size:14.5px;font-weight:600;padding:0 12px;height:40px;border-radius:12px}
+#tmenu button:active{background:rgba(255,255,255,.16)}
+#tmenu button+button{box-shadow:-1px 0 0 rgba(255,255,255,.14)}
+#tloupe{position:absolute;left:0;top:0;z-index:7;width:140px;height:56px;border-radius:28px;border:2px solid #fff;background:#fff;box-shadow:0 8px 22px -6px rgba(0,0,0,.6);pointer-events:none;display:none}
+body.night #tloupe{filter:invert(.92) hue-rotate(180deg)}
 #voice{position:fixed;inset:0;z-index:19}
 #voice .vlogl{display:block;margin:2px auto 8px;font-size:13px;color:#cdd5ff;text-decoration:underline;background:none;border:0}
 #voice .voptions{display:flex;gap:18px;align-items:center;justify-content:center;flex-wrap:wrap}
@@ -2291,6 +2304,7 @@ const saveCfg = () => localStorage.setItem('pdfr:cfg', JSON.stringify(cfg));
 
 async function openReader(rec, src) {
   if (typeof Find !== 'undefined') Find.close();
+  if (typeof Sel !== 'undefined') Sel.clear();
   try { await loadPdfEngine(); } catch { return alertLib(); }
   const token = ++openToken;
   const landed = Trans.open(src, rec.thumb);
@@ -3298,7 +3312,7 @@ const Gap = (() => {
   }, { passive: true, capture: true });
   reader.addEventListener('touchmove', e => {
     if (!s) return;
-    if (e.touches.length !== 1) { reset(); return; }
+    if (e.touches.length !== 1 || Sel.busy) { reset(); return; } // đang bôi chọn chữ thì không quay về thư viện
     const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (!s.on) {
       if (Math.abs(dy) > 14 && Math.abs(dy) > dx) { s = null; return; }
@@ -3432,6 +3446,370 @@ const Find = (() => {
   // cuộn hay phóng to thì vẽ lại vùng đánh dấu quanh trang đang xem
   let pt = 0; viewer.addEventListener('scroll', () => { if (!hits.length) return; clearTimeout(pt); pt = setTimeout(paint, 200); }, { passive: true });
   return { close, open: openBar, get on() { return open; } };
+})();
+/* ===== Bôi chọn chữ ngay trên trang =====
+   Giữ ngón trên một chữ rồi kéo để chọn (chuột thì kéo thẳng). Trang được vẽ thành ảnh, nên vùng chọn tính từ
+   vị trí từng chữ mà pdf.js đọc được, đo trong hệ toạ độ của PDF: trang xoay và mọi mức phóng đều dùng chung.
+   Một chỗ trong tài liệu là số: thứ tự trang * PG + thứ tự ký tự trong trang. */
+const Sel = (() => {
+  const PG = 1e7, reader = $('#reader');
+  const menu = document.createElement('div'); menu.id = 'tmenu'; menu.setAttribute('role', 'toolbar');
+  menu.innerHTML = '<button data-k="copy">Sao chép</button><button data-k="hl">Tô sáng</button><button data-k="ask">Hỏi AI</button><button data-k="all">Cả trang</button>';
+  const loupe = document.createElement('canvas'); loupe.id = 'tloupe';
+  reader.append(menu, loupe);
+  const cache = new WeakMap();   // trang -> chữ và vị trí
+  let pdfOps = null; const ops = () => pdfOps ? Promise.resolve() : loadPdfEngine().then(l => { pdfOps = l.OPS; }, () => {});
+  let from = 0, to = 0, drag = null, press = null, raf = 0, menuT = 0, run = 0;
+
+  /* ----- chữ của một trang ----- */
+  function load(d) {
+    const pg = d && pageProxies[d._idx]; if (!pg) return Promise.resolve(null);
+    let c = cache.get(pg);
+    if (!c) {
+      c = { T: null }; cache.set(pg, c);
+      c.p = ops().then(() => pg.getTextContent()).then(tc => (c.T = parse(tc, glyphWidths(pg))), () => { cache.delete(pg); return null; });
+    }
+    return c.p;
+  }
+  const textOf = d => { const c = d && cache.get(pageProxies[d._idx]); return c ? c.T : null; };
+  // Bề rộng thật của từng ký tự theo phông trong file, lấy từ lệnh vẽ mà pdf.js đang giữ sẵn (không phải tính lại).
+  // Đây là phần nội bộ của pdf.js; nếu không có thì parse() đo bằng phông gần giống.
+  function glyphWidths(pg) {
+    const out = {};
+    try {
+      const { setFont, showText } = pdfOps;
+      for (const st of pg._intentStates.values()) {
+        const o = st.operatorList; if (!o) continue;
+        let m = null;
+        for (let i = 0; i < o.fnArray.length; i++) {
+          const fn = o.fnArray[i];
+          if (fn === setFont) { const f = o.argsArray[i][0]; m = out[f] || (out[f] = new Map()); }
+          else if (fn === showText && m) for (const g of o.argsArray[i][0]) if (g && g.unicode && g.width) m.set(g.unicode, g.width);
+        }
+      }
+    } catch {}
+    return out;
+  }
+  function parse(tc, widths) {
+    const items = []; let text = '';
+    for (const it of tc.items) {
+      if (!it.transform) continue;
+      const s = it.str, n = s.length;
+      if (n) {
+        const [a, b, c, d, e, f] = it.transform, L = Math.hypot(a, b) || 1, H = Math.hypot(c, d) || it.height || 10;
+        const w = it.width || L * n * 0.5, st = tc.styles[it.fontName];
+        measureCtx.font = '1000px ' + (st && st.fontFamily || 'sans-serif');
+        const real = widths[it.fontName];
+        // co giãn cho khớp bề rộng thật của cả đoạn
+        const xs = new Float32Array(n + 1);
+        for (let i = 0; i < n; i++) xs[i + 1] = xs[i] + (real && real.get(s[i]) || measureCtx.measureText(s[i]).width);
+        const k = xs[n] ? w / xs[n] : 0;
+        for (let i = 1; i <= n; i++) xs[i] = k ? xs[i] * k : w * i / n;
+        items.push({ at: text.length, n, xs, w, H, e, f, ux: a / L, uy: b / L, blank: !s.trim() });
+        text += s;
+      }
+      if (it.hasEOL) text += '\n';
+    }
+    return { items, text, solid: text.replace(/\s/g, '').length };
+  }
+
+  /* ----- từ điểm chạm ra ký tự ----- */
+  function pageAt(cy) {
+    const y = viewer.scrollTop + cy - viewer.getBoundingClientRect().top;
+    let lo = 0, hi = els.length - 1, i = 0;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (els[m].offsetTop <= y) { i = m; lo = m + 1; } else hi = m - 1; }
+    return els[i];
+  }
+  function hit(d, T, x, y) {
+    const r = d.getBoundingClientRect(), [px, py] = d._vp.convertToPdfPoint(x - r.left, y - r.top);
+    let best = null, bs = Infinity;
+    for (const it of T.items) {
+      if (it.blank) continue;
+      const dx = px - it.e, dy = py - it.f, u = dx * it.ux + dy * it.uy, v = dy * it.ux - dx * it.uy;
+      const du = Math.max(0, -u, u - it.w), dv = Math.max(0, -0.22 * it.H - v, v - 0.95 * it.H), sc = du + dv * 3;
+      if (sc < bs) { bs = sc; best = { it, u, du: du * d._vp.scale, dv: dv * d._vp.scale }; }
+    }
+    if (!best) return null;
+    const { xs, n, at } = best.it;
+    let i = 0; while (i < n - 1 && xs[i + 1] <= best.u) i++;
+    best.ch = at + i;                                                  // ký tự nằm dưới ngón tay
+    best.gap = at + (best.u > (xs[i] + xs[i + 1]) / 2 ? i + 1 : i);    // khe giữa hai ký tự gần nhất
+    return best;
+  }
+  const near = h => h && h.du < 14 && h.dv < 10;
+  function wordAt(T, ch) {
+    // hai đoạn liền nhau chỉ thuộc cùng một từ khi nằm sát nhau trên cùng một dòng
+    const owner = i => T.items.find(q => i >= q.at && i < q.at + q.n);
+    const glued = (i, j) => {
+      const a = owner(i), b = owner(j); if (!a || !b) return false; if (a === b) return true;
+      const dx = b.e - a.e, dy = b.f - a.f;
+      return Math.abs(dx * a.ux + dy * a.uy - a.w) < a.H * 0.15 && Math.abs(dy * a.ux - dx * a.uy) < a.H * 0.3;
+    };
+    const solid = i => i >= 0 && i < T.text.length && !/\s/.test(T.text[i]);
+    let s = ch, e = ch + 1;
+    if (!solid(ch)) return [s, e];
+    while (solid(s - 1) && glued(s - 1, s)) s--;
+    while (solid(e) && glued(e - 1, e)) e++;
+    // bỏ dấu câu bao quanh từ
+    const edge = /[.,;:!?()[\]{}"'“”‘’«»…]/;
+    while (e - s > 1 && s < ch && edge.test(T.text[s])) s++;
+    while (e - s > 1 && e - 1 > ch && edge.test(T.text[e - 1])) e--;
+    return [s, e];
+  }
+
+  /* ----- vùng chọn ----- */
+  const has = () => to > from;
+  function parts() {   // [trang, chữ, từ, đến] của từng trang có trong vùng chọn
+    const out = [];
+    for (let p = Math.floor(from / PG); has() && p <= Math.floor(to / PG) && p < els.length; p++) {
+      const T = textOf(els[p]); if (!T) continue;
+      const s = Math.max(0, from - p * PG), e = Math.min(T.text.length, to - p * PG);
+      if (e > s) out.push([els[p], T, s, e]);
+    }
+    return out;
+  }
+  function linesOf(T, s, e) {   // gộp các đoạn chữ sát nhau trên cùng một dòng
+    const out = [];
+    for (const it of T.items) {
+      const a = Math.max(s, it.at), b = Math.min(e, it.at + it.n); if (b <= a) continue;
+      const x0 = it.xs[a - it.at], x1 = it.xs[b - it.at], l = out[out.length - 1];
+      if (l && l.ux * it.ux + l.uy * it.uy > 0.999) {
+        const dx = it.e - l.e, dy = it.f - l.f, u = dx * l.ux + dy * l.uy, v = dy * l.ux - dx * l.uy;
+        if (Math.abs(v) < l.H * 0.3 && u + x0 > l.x1 - l.H * 0.5 && u + x0 < l.x1 + l.H * 1.2) { l.x1 = Math.max(l.x1, u + x1); if (!it.blank) l.H = Math.max(l.H, it.H); continue; }
+      }
+      if (it.blank) continue;
+      out.push({ e: it.e, f: it.f, ux: it.ux, uy: it.uy, H: it.H, x0, x1 });
+    }
+    return out;
+  }
+  const spot = (l, x, v) => [l.e + l.ux * x - l.uy * v * l.H, l.f + l.uy * x + l.ux * v * l.H];
+  function box(d, pts) {   // khung bao, tính theo % của trang nên tự co giãn khi phóng
+    const vp = d._vp, q = pts.map(p => vp.convertToViewportPoint(p[0], p[1])), X = q.map(p => p[0]), Y = q.map(p => p[1]);
+    const l = Math.min(...X), t = Math.min(...Y), f = n => n.toFixed(4) + '%';
+    return `left:${f(l / vp.width * 100)};top:${f(t / vp.height * 100)};width:${f((Math.max(...X) - l) / vp.width * 100)};height:${f((Math.max(...Y) - t) / vp.height * 100)}`;
+  }
+  let ends = null, layers = [];
+  function paint() {
+    layers.forEach(x => x.remove()); layers = []; ends = null;
+    const ps = parts(); if (!ps.length) return;
+    let first = null, last = null;
+    for (const [d, T, s, e] of ps) {
+      const ls = linesOf(T, s, e); if (!ls.length) continue;
+      const g = document.createElement('div'); g.className = 'tsel';
+      g.innerHTML = ls.map(l => `<i style="${box(d, [spot(l, l.x0, -0.22), spot(l, l.x1, -0.22), spot(l, l.x0, 0.95), spot(l, l.x1, 0.95)])}"></i>`).join('');
+      d.appendChild(g); layers.push(g);
+      first = first || { d, l: ls[0], x: ls[0].x0, g, v: 0.95 };
+      last = { d, l: ls[ls.length - 1], x: ls[ls.length - 1].x1, g, v: -0.22 };
+    }
+    if (!first) return;
+    ends = [first, last];
+    for (const h of ends) h.g.insertAdjacentHTML('beforeend', `<u style="${box(h.d, [spot(h.l, h.x, -0.22), spot(h.l, h.x, 0.95)])}"></u><b style="${box(h.d, [spot(h.l, h.x, h.v)]).replace(/;width.*/, '')}"></b>`);
+  }
+  function onScreen(h, v) {
+    const r = h.d.getBoundingClientRect(), [x, y] = h.d._vp.convertToViewportPoint(...spot(h.l, h.x, v));
+    return { x: r.left + x, y: r.top + y };
+  }
+  function clear() {
+    from = to = 0; run++; stopDrag(); paint(); menu.classList.remove('show'); clearTimeout(menuT);
+  }
+  function quote() {
+    return parts().map(([, T, s, e]) => T.text.slice(s, e)).join('\n').replace(/\0/g, '')
+      .replace(/[ﬀ-ﬆ]/g, c => c.normalize('NFKC')).normalize('NFC').replace(/[ \t]+\n/g, '\n').trim();
+  }
+
+  /* ----- bảng lệnh ----- */
+  function place() {
+    if (!has() || drag || !ends) return;
+    if (!layers[0].isConnected) return clear();   // các trang vừa được dựng lại
+    const R = reader.getBoundingClientRect(), V = viewer.getBoundingClientRect();
+    let t = Infinity, b = -Infinity, l = Infinity, r = -Infinity;
+    for (const g of layers) for (const i of g.querySelectorAll('i')) {
+      const q = i.getBoundingClientRect(); if (q.bottom < V.top || q.top > V.bottom || q.right < V.left || q.left > V.right) continue;
+      t = Math.min(t, q.top); b = Math.max(b, q.bottom); l = Math.min(l, q.left); r = Math.max(r, q.right);
+    }
+    if (t === Infinity) return menu.classList.remove('show');
+    const w = menu.offsetWidth, h = menu.offsetHeight, hi = R.top + padTop() + 4, lo = R.bottom - 150;
+    let y = t - h - 20; if (y < hi) y = b + 20; if (y + h > lo) y = Math.max(hi, Math.min(lo - h, (t + b) / 2));
+    const x = Math.min(R.right - w - 8, Math.max(R.left + 8, (Math.max(l, V.left) + Math.min(r, V.right)) / 2 - w / 2));
+    menu.style.transform = `translate(${Math.round(x - R.left)}px,${Math.round(y - R.top)}px)`;
+    menu.classList.add('show');
+  }
+  function later() { if (!has()) return; menu.classList.remove('show'); clearTimeout(menuT); menuT = setTimeout(place, 180); }
+  viewer.addEventListener('scroll', later, { passive: true });
+  new ResizeObserver(later).observe(pagesEl);
+
+  async function copy() {
+    const t = quote(); if (!t) return;
+    let ok = false;
+    try { await navigator.clipboard.writeText(t); ok = true; } catch {
+      const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;left:0;opacity:0;-webkit-user-select:text;user-select:text';
+      document.body.appendChild(a); a.focus(); a.setSelectionRange(0, t.length);
+      try { ok = document.execCommand('copy'); } catch {}
+      a.remove();
+    }
+    toast(ok ? 'Đã sao chép' : 'Máy không cho sao chép. Bạn thử lại nhé.');
+    if (ok) clear();
+  }
+  function highlight() {
+    const ps = parts(); if (!ps.length) return;
+    pushUndo();
+    for (const [d, T, s, e] of ps) for (const l of linesOf(T, s, e)) {
+      const w = l.H * 1.1, pad = Math.min(w / 2, (l.x1 - l.x0) / 2), a = spot(l, l.x0 + pad, 0.36), b = spot(l, l.x1 - pad, 0.36);
+      (cur.edits.ann[d._idx] = cur.edits.ann[d._idx] || []).push({ t: 'hl', c: COLORS.hl[cfg.hl.c], w: round(w), p: [...a, ...b].map(round) });
+    }
+    clear(); commit();
+    toast('Đã tô sáng. Muốn bỏ thì vào Sửa, bấm Hoàn tác hoặc dùng Tẩy.', 3000);
+  }
+  function ask() {
+    const t = quote(), ps = parts(); if (!t) return;
+    const a = ps[0][0]._pos, b = ps[ps.length - 1][0]._pos;
+    clear();
+    Ask.open();
+    if (!Ask.hasKey()) return;
+    const q = $('#cinput');
+    q.value = `Đoạn ở trang ${a === b ? a : a + '–' + b}: "${t.length > 6000 ? t.slice(0, 6000) + '…' : t}"\n`;
+    q.dispatchEvent(new Event('input'));
+    q.focus(); q.setSelectionRange(q.value.length, q.value.length); q.scrollTop = q.scrollHeight;
+  }
+  function all() {
+    const d = ends ? ends[0].d : els[curPage - 1], T = textOf(d); if (!T) return;
+    const p = els.indexOf(d); from = p * PG; to = p * PG + T.text.length; paint(); place();
+  }
+  menu.addEventListener('click', e => { const b = e.target.closest('button'); if (b) ({ copy, hl: highlight, ask, all })[b.dataset.k](); });
+
+  /* ----- kéo để chọn ----- */
+  // lo, hi: phần luôn được giữ (từ đầu tiên, hoặc đầu còn lại khi kéo một tay cầm)
+  function startDrag(lo, hi, x, y, ox = 0, oy = 0) {
+    drag = { lo, hi, x, y, ox, oy }; menu.classList.remove('show'); clearTimeout(menuT);
+    raf = raf || requestAnimationFrame(tick);
+  }
+  function stopDrag() { drag = null; cancelAnimationFrame(raf); raf = 0; loupe.style.display = 'none'; }
+  function tick() {
+    raf = 0; if (!drag) return;
+    const V = viewer.getBoundingClientRect(), top = V.top + padTop() + 20, bot = V.bottom - 110, side = 26;
+    let v = 0, h = 0;
+    if (drag.moved) {   // kéo tới mép màn hình thì trang tự cuộn
+      if (drag.y < top) v = Math.max(-14, (drag.y - top) / 5); else if (drag.y > bot) v = Math.min(14, (drag.y - bot) / 5);
+      if (drag.x < V.left + side) h = -6; else if (drag.x > V.right - side) h = 6;
+      if (v || h) viewer.scrollBy({ left: h, top: v, behavior: 'instant' });
+    }
+    if (drag.dirty || v || h) { drag.dirty = false; extend(); }
+    raf = requestAnimationFrame(tick);
+  }
+  function extend() {
+    const x = drag.x - drag.ox, y = drag.y - drag.oy, d = pageAt(y), T = textOf(d);
+    if (!T) { const g = drag; load(d).then(() => { if (drag === g) g.dirty = true; }); return; }
+    const q = hit(d, T, x, y);
+    if (q) {
+      const at = els.indexOf(d) * PG + q.gap;
+      let a = Math.min(drag.lo, at), b = Math.max(drag.hi, at);
+      if (a === b) { if (from < to) { a = from; b = to; } else b = a + 1; }
+      if (a !== from || b !== to) { from = a; to = b; paint(); }
+    }
+    if (drag.touch) magnify(d, x, y);
+  }
+  function magnify(d, x, y) {   // kính lúp phía trên ngón tay, vì ngón tay che mất chữ
+    const W = 140, H = 56, Z = 1.5, k = DPR(), R = reader.getBoundingClientRect();
+    if (loupe.width !== W * k) { loupe.width = W * k; loupe.height = H * k; }
+    const c = loupe.getContext('2d', { alpha: false });
+    c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, W * k, H * k);
+    c.setTransform(k * Z, 0, 0, k * Z, k * (W / 2 - x * Z), k * (H / 2 - y * Z));
+    for (const q of d.querySelectorAll('canvas.pdf,canvas.hi')) { const r = q.getBoundingClientRect(); if (q.width) c.drawImage(q, r.left, r.top, r.width, r.height); }
+    c.fillStyle = 'rgba(56,132,255,.3)';
+    for (const g of layers) if (g.parentNode === d) for (const i of g.querySelectorAll('i')) { const r = i.getBoundingClientRect(); c.fillRect(r.left, r.top, r.width, r.height); }
+    let ly = drag.y - R.top - H - 46; if (ly < 6) ly = drag.y - R.top + 50;
+    loupe.style.transform = `translate(${Math.min(R.width - W - 4, Math.max(4, drag.x - R.left - W / 2))}px,${ly}px)`;
+    loupe.style.display = 'block';
+  }
+  function finish() {
+    const moved = drag && drag.moved;
+    if (drag && drag.dirty) extend();
+    stopDrag(); suppressTap = Date.now(); lastTap = 0;
+    if (has()) place();
+    return moved;
+  }
+
+  /* ----- ngón tay ----- */
+  const free = () => pdf && !(editMode && tool !== 'hand');
+  const endPress = () => { if (press) { clearTimeout(press.t1); clearTimeout(press.t2); press = null; } };
+  const inPages = t => t.closest && t.closest('#viewer');
+  function grabbed(x, y) {   // có chạm trúng tay cầm nào không
+    if (!has() || !ends || !layers[0].isConnected) return -1;
+    let best = -1, bd = 30;
+    ends.forEach((h, i) => { const p = onScreen(h, h.v), q = Math.hypot(x - p.x, y - p.y); if (q < bd) { bd = q; best = i; } });
+    return best;
+  }
+  function grab(i, x, y) {
+    const mid = onScreen(ends[i], 0.36), fix = i ? from : to;
+    startDrag(fix, fix, x, y, x - mid.x, y - mid.y);
+  }
+  async function hold(x, y) {
+    const d = pageAt(y), my = ++run, T = await load(d);
+    if (my !== run || !press) return;
+    if (!T || T.solid < 3) {
+      endPress(); suppressTap = Date.now();
+      toast('Trang này là ảnh, không có lớp chữ nên chưa bôi được. Bạn có thể chạm ✦ để hỏi AI về trang.', 4500);
+      return;
+    }
+    const q = hit(d, T, x, y); if (!near(q)) return;
+    endPress();
+    // chạm đúng khoảng trắng thì lấy từ gần nhất
+    let ch = q.ch; const { at, n } = q.it, sp = i => /\s/.test(T.text[i]);
+    for (let k = 1; sp(ch) && k < n; k++) ch = q.ch + k < at + n && !sp(q.ch + k) ? q.ch + k : q.ch - k >= at && !sp(q.ch - k) ? q.ch - k : ch;
+    const p = els.indexOf(d) * PG, [s, e] = wordAt(T, ch);
+    from = p + s; to = p + e; paint();
+    startDrag(from, to, x, y); drag.touch = true; magnify(d, x, y);
+    navigator.vibrate?.(8);
+  }
+  reader.addEventListener('touchstart', e => {
+    endPress();
+    if (e.touches.length > 1) { if (drag) finish(); return; }
+    if (!free() || !inPages(e.target)) return;
+    const { clientX: x, clientY: y } = e.touches[0], i = grabbed(x, y);
+    if (i >= 0) { grab(i, x, y); drag.touch = true; return; }
+    press = { x, y, t1: setTimeout(() => load(pageAt(y)), 150), t2: setTimeout(() => hold(x, y), 400) };
+  }, { passive: true, capture: true });
+  reader.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (press && Math.hypot(t.clientX - press.x, t.clientY - press.y) > 9) endPress();
+    if (!drag) return;
+    e.preventDefault(); e.stopPropagation();
+    if (Math.hypot(t.clientX - drag.x, t.clientY - drag.y) > (drag.moved ? 0 : 4)) { drag.x = t.clientX; drag.y = t.clientY; drag.moved = drag.dirty = true; }
+  }, { passive: false, capture: true });
+  const lift = e => { endPress(); if (drag && drag.touch) { if (e.cancelable) e.preventDefault(); finish(); } };
+  reader.addEventListener('touchend', lift, { passive: false, capture: true });
+  reader.addEventListener('touchcancel', lift, { capture: true });
+  viewer.addEventListener('contextmenu', e => { if (press || drag || Date.now() - suppressTap < 800) e.preventDefault(); });
+
+  /* ----- chuột ----- */
+  let mouse = null, dragged = 0;
+  viewer.addEventListener('pointerdown', async e => {
+    if (e.pointerType !== 'mouse' || e.button || !free()) return;
+    const x = e.clientX, y = e.clientY, i = grabbed(x, y), m = mouse = { x, y };
+    if (i >= 0) { grab(i, x, y); return; }
+    const d = pageAt(y), T = await load(d); if (mouse !== m || !T) return;
+    const q = hit(d, T, x, y); if (near(q)) m.at = els.indexOf(d) * PG + q.gap;
+  });
+  addEventListener('pointermove', e => {
+    if (!mouse || e.pointerType !== 'mouse') return;
+    if (!drag && mouse.at != null && Math.hypot(e.clientX - mouse.x, e.clientY - mouse.y) > 4) { from = to = 0; startDrag(mouse.at, mouse.at, e.clientX, e.clientY); }
+    if (drag) { drag.x = e.clientX; drag.y = e.clientY; drag.moved = drag.dirty = true; }
+  });
+  addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') return; mouse = null; if (drag) { finish(); dragged = Date.now(); } });
+
+  // chạm ra ngoài thì bỏ chọn, và lần chạm đó không làm ẩn thanh nút
+  viewer.addEventListener('click', e => {
+    if (!has()) return;
+    e.stopImmediatePropagation();
+    if (Date.now() - dragged > 60 && Date.now() - suppressTap > 400) clear();
+  }, { capture: true });
+  document.addEventListener('keydown', e => {
+    if (!has() || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if ((e.metaKey || e.ctrlKey) && e.key === 'c') { e.preventDefault(); copy(); }
+    if (e.key === 'Escape') clear();
+  });
+  for (const id of ['#backBtn', '#editBtn']) $(id).addEventListener('click', clear);
+  return { clear, get busy() { return !!drag; }, get text() { return quote(); } };
 })();
 $('#backBtn').addEventListener('click', () => Find.close());
 $('#backBtn').onclick = async () => {
