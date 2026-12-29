@@ -620,6 +620,7 @@ body.sky #home{overflow:hidden!important}
 .cm.me{align-self:flex-end;background:#ffd166;color:#11142e;border-bottom-right-radius:6px}
 .cm.me small{display:block;font-size:11.5px;opacity:.65;margin-bottom:2px;font-weight:600}
 .cm.me .bt{white-space:pre-wrap}
+.cm.me img{display:block;max-width:100%;max-height:150px;border-radius:12px;margin:4px 0 6px;background:#fff}
 .cm.bot{align-self:flex-start;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);border-bottom-left-radius:6px}
 .cmeta{margin-top:6px;font-size:11.5px;color:rgba(233,236,255,.45);font-variant-numeric:tabular-nums}
 .cm.err{background:rgba(255,69,58,.16);border-color:rgba(255,69,58,.3);color:#ffb4ad}
@@ -933,7 +934,7 @@ body.sky #cont{left:86px}
       <button class="cib" id="cmore" aria-label="Cài đặt"><svg class="i"><use href="#i-more"/></svg></button>
       <button class="cib" id="cclose" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button>
     </header>
-    <div class="cseg"><button data-s="page" class="on">Trang này</button><button data-s="doc">Cả tài liệu</button></div>
+    <div class="cseg"><button data-s="view">Màn hình</button><button data-s="page" class="on">Trang này</button><button data-s="doc">Cả tài liệu</button></div>
     <div id="clist"></div>
     <div class="cin ccomp"><div class="cbox"><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
   </section>
@@ -4304,7 +4305,7 @@ const Ask = (() => {
   const left = () => { const b = bal(); return b ? b.usd - (usage().usd - b.used) : null; };
 
   const root = $('#chat'), sheet = root.querySelector('.csheet'), list = $('#clist'), input = $('#cinput'), sendB = $('#csend');
-  let sdk = null, client = null, clientKey = '', scope = 'page', stream = null, docFor = null;
+  let sdk = null, client = null, clientKey = '', scope = 'page', stream = null, docFor = null, view = null, viewKey = '';
   const chats = new Map(); // id tài liệu -> { api: [...], ui: [{role, text}], docSent }
   /* Nhà cung cấp: Claude (mặc định) hoặc máy chủ khác do người dùng nhập (kiểu OpenAI hoặc kiểu Anthropic).
      Key của máy chủ khác lưu riêng, cũng chỉ trên máy này. */
@@ -4362,7 +4363,7 @@ const Ask = (() => {
     }
     return c;
   }
-  const saveUI = (rec, c) => { try { localStorage.setItem('pdfr:chat:' + rec.id, JSON.stringify(c.ui.filter(m => !m.live).slice(-40))); } catch {} };
+  const saveUI = (rec, c) => { try { localStorage.setItem('pdfr:chat:' + rec.id, JSON.stringify(c.ui.filter(m => !m.live).slice(-40).map(({ img, ...m }) => m))); } catch {} };
 
   /* ----- vẽ tin nhắn (markdown gọn) ----- */
   function md(src) {
@@ -4395,7 +4396,7 @@ const Ask = (() => {
     const d = document.createElement('div');
     d.className = 'cm ' + (m.role === 'user' ? 'me' : 'bot') + (m.err ? ' err' : '');
     if (m.role === 'user') {
-      d.innerHTML = (m.ctx ? `<small>${esc(m.ctx)}</small>` : '') + '<div class="bt"></div>';
+      d.innerHTML = (m.ctx ? `<small>${esc(m.ctx)}</small>` : '') + (m.img ? `<img alt="Phần màn hình đã gửi" src="${m.img}">` : '') + '<div class="bt"></div>';
       d.querySelector('.bt').textContent = m.text;
     } else d.innerHTML = (m.text ? md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>') + (m.meta ? `<div class="cmeta">${esc(m.meta)}</div>` : '');
     return d;
@@ -4413,8 +4414,10 @@ const Ask = (() => {
     const w = document.createElement('div');
     w.className = 'cwel';
     w.innerHTML = `<div class="cav"><svg class="i"><use href="#i-spark"/></svg></div><b>Hỏi gì về tài liệu này cũng được</b>
-      <span>Trợ lý xem ${scope === 'page' ? 'trang bạn đang đọc' : 'toàn bộ tài liệu'} để trả lời. Giữ micro để nói câu hỏi.</span><div class="cchips"></div>`;
-    const ideas = scope === 'page'
+      <span>Trợ lý xem ${scope === 'view' ? 'đúng phần đang hiện trên màn hình, kể cả nét bạn vẽ,' : scope === 'page' ? 'trang bạn đang đọc' : 'toàn bộ tài liệu'} để trả lời. Giữ micro để nói câu hỏi.</span><div class="cchips"></div>`;
+    const ideas = scope === 'view'
+      ? ['Giải thích hình đang hiện trên màn hình', 'Các ký hiệu ở đây nghĩa là gì?', 'Đường này đi từ đâu tới đâu?', 'Dịch chữ trên màn hình sang tiếng Việt']
+      : scope === 'page'
       ? ['Tóm tắt trang này', 'Giải thích các ký hiệu trên trang này', 'Liệt kê thiết bị và thông số ở trang này', 'Dịch trang này sang tiếng Việt']
       : ['Tóm tắt cả tài liệu', 'Tài liệu này gồm những phần nào?', 'Liệt kê các ý chính cần nhớ', 'Tìm các chỗ có ghi chú hoặc sửa đổi'];
     const box = w.querySelector('.cchips');
@@ -4441,7 +4444,7 @@ const Ask = (() => {
     sendB.disabled = !has || (!stream && !input.value.trim());
     const l = left();
     root.querySelector('.ctt b').textContent = custom() ? 'Trợ lý' : 'Claude';
-    $('#cmodel').textContent = (scope === 'doc' ? 'Cả tài liệu' : 'Trang ' + curPage) + (l != null && !custom() ? ' · còn ~' + money(Math.max(0, l)) : '');
+    $('#cmodel').textContent = scopeName() + (l != null && !custom() ? ' · còn ~' + money(Math.max(0, l)) : '');
     $('#cmchipT').textContent = modelName() + (effOK() ? ' · ' + effortName() : '');
     root.querySelectorAll('.cseg button').forEach(b => b.classList.toggle('on', b.dataset.s === scope));
   }
@@ -4449,6 +4452,86 @@ const Ask = (() => {
   /* ----- ngữ cảnh gửi kèm ----- */
   const QKEY = 'pdfr:aqual';
   const qual = () => localStorage.getItem(QKEY) || 'high';
+  /* ----- "Màn hình": đúng phần đang hiện trên màn hình lúc mở bảng hỏi, kể cả nét bút, chữ và tô sáng của người dùng ----- */
+  const VIEW_SYS = `
+Người dùng đang phóng to và hỏi về ĐÚNG phần đang hiện trên màn hình. "Hình này", "chỗ này", "đây", "cái này" đều là phần đó, tức ảnh "Phóng to màn hình" của câu hỏi mới nhất. Trả lời thẳng vào những gì có trong ảnh đó: nó là gì, dùng để làm gì, nối với đâu; các ảnh còn lại và chữ của cả trang chỉ để hiểu bối cảnh, không kể lể phần ngoài màn hình.
+Nét vẽ tay, khoanh tròn, tô sáng là do người dùng thêm vào để chỉ chỗ cần hỏi, không thuộc bản vẽ gốc: có khoanh thì ưu tiên giải thích phần được khoanh. Khung màu hồng tím trong ảnh bối cảnh là do app vẽ để đánh dấu vị trí màn hình, đừng nhắc tới nó. Chữ hoặc ký hiệu bị cắt ở mép màn hình thì xem ảnh xung quanh để đọc cho đủ.`;
+  const scopeName = () => scope === 'doc' ? 'Cả tài liệu' : scope === 'view' && view ? `Màn hình · Trang ${view.main.d._pos} · ${Math.round(view.zoom * 100)}%` : 'Trang ' + curPage;
+  // ghi lại vị trí đang xem ngay khi mở bảng, vì bàn phím hiện lên có thể làm khung nhìn đổi kích thước
+  function snapView() {
+    const parts = [];
+    for (const d of els) { const q = d._vp && seenRect(d, 0); if (q) parts.push({ d, ...q, sc: d._vp.scale, rot: d._rot, W: d._vp.width, H: d._vp.height, dx: d.offsetLeft - viewer.scrollLeft, dy: d.offsetTop - viewer.scrollTop }); }
+    if (!parts.length) return null;
+    const area = q => (q.x1 - q.x0) * (q.y1 - q.y0);
+    const main = parts.reduce((a, b) => area(b) > area(a) ? b : a);
+    return { parts, main, w: viewer.clientWidth, h: viewer.clientHeight, zoom, zoomed: zoom > 1.15 && area(main) < main.W * main.H * 0.7,
+      key: [cur.id, main.d._idx, zoom.toFixed(3), Math.round(viewer.scrollLeft), Math.round(viewer.scrollTop)].join('|') };
+  }
+  // dựng một vùng của trang (đơn vị px màn hình ở tỉ lệ q.sc) thành canvas, k là số điểm ảnh cho mỗi px
+  async function cropPage(rec, q, r, k) {
+    const pg = pageProxies[q.d._idx], px = Math.floor(r.x0 * k), py = Math.floor(r.y0 * k);
+    const vp = pg.getViewport({ scale: q.sc * k, rotation: q.rot, offsetX: -px, offsetY: -py });
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(r.x1 * k) - px); c.height = Math.max(1, Math.ceil(r.y1 * k) - py);
+    const ctx = c.getContext('2d', { alpha: false });
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+    ctx.globalCompositeOperation = 'multiply';
+    drawAnns(ctx, vp, rec.edits.ann[q.d._idx], q.rot, 1);
+    ctx.globalCompositeOperation = 'source-over';
+    return c;
+  }
+  const VIEWPX = 1568;
+  async function viewContext(rec, onThumb) {
+    const v = view, m = v.main, n = m.d._pos;
+    const take = (c, q = 0.88) => { const u = c.toDataURL('image/jpeg', q); c.width = c.height = 0; return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: u.split(',')[1] } }; };
+    // 1. đúng màn hình đang thấy (có thể gồm hai trang liền nhau)
+    const k = VIEWPX / Math.max(v.w, v.h), scr = document.createElement('canvas');
+    scr.width = Math.round(v.w * k); scr.height = Math.round(v.h * k);
+    const sx = scr.getContext('2d', { alpha: false });
+    sx.fillStyle = '#d9d9de'; sx.fillRect(0, 0, scr.width, scr.height);
+    for (const q of v.parts) { const c = await cropPage(rec, q, q, k); sx.drawImage(c, Math.round((q.dx + q.x0) * k), Math.round((q.dy + q.y0) * k)); c.width = c.height = 0; }
+    const th = document.createElement('canvas'), tk = 360 / Math.max(scr.width, scr.height);
+    th.width = Math.round(scr.width * tk); th.height = Math.round(scr.height * tk);
+    th.getContext('2d', { alpha: false }).drawImage(scr, 0, 0, th.width, th.height);
+    onThumb(th.toDataURL('image/jpeg', 0.8)); th.width = th.height = 0;
+    const out = [take(scr), { type: 'text', text: '[Phóng to màn hình: đúng những gì người dùng đang nhìn thấy lúc hỏi câu này]' }];
+    // 2. vùng xung quanh, rồi cả trang; đánh dấu chỗ màn hình bằng khung hồng tím
+    const boxed = async r => {
+      const kk = VIEWPX / Math.max(r.x1 - r.x0, r.y1 - r.y0), c = await cropPage(rec, m, r, kk), x = c.getContext('2d');
+      let bx = (m.x0 - r.x0) * kk, by = (m.y0 - r.y0) * kk, bw = (m.x1 - m.x0) * kk, bh = (m.y1 - m.y0) * kk;
+      if (bw < 26) { bx -= (26 - bw) / 2; bw = 26; } if (bh < 26) { by -= (26 - bh) / 2; bh = 26; }
+      x.strokeStyle = '#e600d2'; x.lineWidth = 5; x.strokeRect(bx, by, bw, bh);
+      return take(c);
+    };
+    const w = m.x1 - m.x0, h = m.y1 - m.y0;
+    const near = { x0: Math.max(0, m.x0 - w), y0: Math.max(0, m.y0 - h), x1: Math.min(m.W, m.x1 + w), y1: Math.min(m.H, m.y1 + h) };
+    if (qual() === 'high' && (near.x1 - near.x0) * (near.y1 - near.y0) < m.W * m.H * 0.6)
+      out.push(await boxed(near), { type: 'text', text: '[Phóng to vùng xung quanh: khung hồng tím là phần đang hiện trên màn hình]' });
+    if (w * h < m.W * m.H * 0.9) out.push(await boxed({ x0: 0, y0: 0, x1: m.W, y1: m.H }), { type: 'text', text: `[Phóng to thu gọn cả trang ${n}: khung hồng tím là chỗ màn hình đang xem]` });
+    // 3. chữ có thật trong file: phần trên màn hình tách riêng, phần cả trang để tra cứu
+    const seen = [], notes = []; let all = '';
+    for (const q of v.parts) {
+      const vp = pageProxies[q.d._idx].getViewport({ scale: q.sc, rotation: q.rot });
+      const hit = pts => { const X = pts.map(p => p[0]), Y = pts.map(p => p[1]); return Math.max(...X) > q.x0 && Math.min(...X) < q.x1 && Math.max(...Y) > q.y0 && Math.min(...Y) < q.y1; };
+      const at = (x, y) => vp.convertToViewportPoint(x, y);
+      try {
+        const items = (await pageProxies[q.d._idx].getTextContent()).items.filter(i => i.transform);
+        for (const i of items) {
+          if (!i.str.trim()) continue;
+          const [a, b, c, d, e, f] = i.transform, L = Math.hypot(a, b) || 1, ux = a / L * i.width, uy = b / L * i.width;
+          if (hit([at(e, f), at(e + ux, f + uy), at(e + c, f + d), at(e + ux + c, f + uy + d)])) seen.push(i.str.trim());
+        }
+        if (q === m) all = items.map(i => i.str + (i.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').trim();
+      } catch {}
+      for (const a of rec.edits.ann[q.d._idx] || []) if (a.t === 'txt') { const [x, y] = at(a.x, a.y), b = textBox(a, vp); if (hit([[x, y], [x + b.w, y + b.h]])) notes.push(a.v); }
+    }
+    out.push({ type: 'text', text: `[Lúc hỏi câu này, màn hình đang hiện một phần trang ${v.parts.map(q => q.d._pos).join(' và ')}/${els.length}, phóng to ${Math.round(v.zoom * 100)}%.` +
+      (seen.length ? `\nChữ nằm trên màn hình (chữ ở mép có thể chỉ hiện một phần):\n${seen.join('\n').slice(0, 8000)}` : '\nPhần này không có lớp chữ, hãy đọc từ ảnh.') +
+      (notes.length ? `\nGhi chú người dùng tự gõ trên màn hình:\n${notes.join('\n').slice(0, 2000)}` : '') +
+      (all ? `\nChữ của cả trang ${n}, chỉ để tra cứu:\n${all.slice(0, 12000)}` : '') + ']' });
+    return out;
+  }
   async function pageContext() {
     const n = curPage, d = els[n - 1];
     const pg = pageProxies[d._idx];
@@ -4695,15 +4778,15 @@ const Ask = (() => {
     const rec = cur, c = chatOf(rec), sentScope = scope;
     input.value = ''; grow();
     if (list.querySelector('.cwel')) list.innerHTML = '';
-    const um = { role: 'user', key: c.key, text: q, ctx: scope === 'doc' ? 'Cả tài liệu' : 'Trang ' + curPage };
+    const um = { role: 'user', key: c.key, text: q, ctx: scopeName() };
     const am = { role: 'assistant', key: c.key, text: '', live: true };
     c.ui.push(um, am);
-    list.appendChild(bubble(um));
+    let ub = bubble(um); list.appendChild(ub);
     const ab = bubble(am); list.appendChild(ab);
     list.scrollTop = list.scrollHeight;
     stream = { abort() { this.stopped = true; } }; updateIn();
     let content;
-    try { content = scope === 'doc' ? (c.docSent ? [] : oai() ? await docText() : await docContext(rec)) : await pageContext(); }
+    try { content = scope === 'doc' ? (c.docSent ? [] : oai() ? await docText() : await docContext(rec)) : scope === 'view' ? await viewContext(rec, u => { um.img = u; ub.replaceWith(ub = bubble(um)); list.scrollTop = list.scrollHeight; }) : await pageContext(); }
     catch (e) { return fail(rec, c, um, am, ab, e.message || String(e)); }
     if (stream.stopped) return fail(rec, c, um, am, ab, 'Đã dừng.');
     if (cur !== rec || contextKey(rec) !== c.key) return fail(rec, c, um, am, ab, 'Tài liệu hoặc phạm vi đã đổi. Hãy gửi lại câu hỏi.');
@@ -4712,7 +4795,7 @@ const Ask = (() => {
     const system = `Bạn là trợ lý đọc tài liệu bên trong app đọc PDF trên điện thoại. Người dùng đang đọc file "${rec.name}" (${els.length} trang); nhiều file là bản vẽ kỹ thuật (P&ID, sơ đồ điện, bố trí thiết bị).
 Trả lời bằng tiếng Việt, trừ khi người dùng hỏi bằng ngôn ngữ khác hoặc nhờ dịch. Viết ngắn gọn, dễ đọc trên màn hình nhỏ: đoạn ngắn, gạch đầu dòng khi cần, không dùng bảng.
 Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" để người dùng chạm vào là tới trang đó. Nếu tài liệu không có thông tin để trả lời, nói rõ như vậy thay vì đoán.
-Đọc kỹ cả ảnh lẫn phần chữ trích từ trang trước khi trả lời. Với bản vẽ, dùng các ảnh phóng to để đọc chữ nhỏ, ghi đúng mã thiết bị, số tag, kích cỡ đường ống và thông số như trên bản vẽ, lần theo đường nối giữa các thiết bị khi được hỏi về dòng chảy hay liên động. Chỗ nào ảnh mờ, không đọc chắc được thì nói rõ là chưa chắc.`;
+Đọc kỹ cả ảnh lẫn phần chữ trích từ trang trước khi trả lời. Với bản vẽ, dùng các ảnh phóng to để đọc chữ nhỏ, ghi đúng mã thiết bị, số tag, kích cỡ đường ống và thông số như trên bản vẽ, lần theo đường nối giữa các thiết bị khi được hỏi về dòng chảy hay liên động. Chỗ nào ảnh mờ, không đọc chắc được thì nói rõ là chưa chắc.${sentScope === 'view' ? VIEW_SYS : ''}`;
     const m = model();
     let text = '', raf = 0;
     const paint = () => { raf = 0; ab.innerHTML = md(text) || ab.innerHTML; if (list.scrollHeight - list.scrollTop - list.clientHeight < 120) list.scrollTop = list.scrollHeight; };
@@ -5513,9 +5596,18 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   }
 
   /* ----- mở / đóng ----- */
-  function open() {
+  // want: 'view' là hỏi về màn hình, 'page' là hỏi về trang hoặc tài liệu; bỏ trống thì đang phóng to sẽ tự chọn "Màn hình"
+  function open(want) {
     if (!cur || !pdf) return;
-    if (docFor !== cur.id) { docFor = cur.id; scope = 'page'; }
+    if (docFor !== cur.id) { docFor = cur.id; scope = 'page'; viewKey = ''; }
+    if (!stream) {
+      view = snapView();
+      const moved = !!view && view.key !== viewKey; viewKey = view ? view.key : '';
+      if (want === 'view' && view) scope = 'view';
+      else if (want === 'page' || !view) { if (scope === 'view') scope = 'page'; }
+      else if (view.zoomed) { if (moved) scope = 'view'; }   // chưa di chuyển thì giữ phạm vi người dùng vừa chọn
+      else if (scope === 'view') scope = 'page';
+    }
     root.classList.remove('hidden');
     requestAnimationFrame(() => root.classList.add('show'));
     render(); fit();
@@ -5657,6 +5749,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   root.querySelector('.cback').onclick = close;
   root.querySelectorAll('.cseg button').forEach(b => b.onclick = () => {
     if (scope === b.dataset.s) return;
+    if (b.dataset.s === 'view' && !view) return;
     scope = b.dataset.s;
     if (scope === 'doc' && els.length > 60) toast(`Gửi cả ${els.length} trang sẽ tốn hơn ở câu hỏi đầu; các câu sau dùng lại nên rẻ hơn.`, 4000);
     const c = cur && chatOf(cur);
@@ -5679,7 +5772,7 @@ $('#askBtn').onclick = () => Ask.open();
    và trả về các thao tác. App tự làm các thao tác đó; xoá luôn hỏi lại trước. */
 const Voice = (() => {
   const OPS = ['open_file', 'goto_page', 'next_page', 'prev_page', 'zoom', 'fit_width', 'search', 'open_folder', 'back_to_library',
-    'create_folder', 'rename_folder', 'move_file', 'delete_file', 'delete_folder', 'ask_document', 'night_mode', 'none'];
+    'create_folder', 'rename_folder', 'move_file', 'delete_file', 'delete_folder', 'ask_document', 'ask_screen', 'night_mode', 'none'];
   const SCHEMA = {
     type: 'object', additionalProperties: false, required: ['reply', 'actions'],
     properties: {
@@ -5729,6 +5822,7 @@ Mỗi thao tác có đủ các trường op, file, folder, page, text; trường
 - move_file: chuyển file (file "" là file đang đọc) vào folder (folder "" là bỏ khỏi thư mục).
 - delete_file: xoá file (file "" là file đang đọc). delete_folder: xoá thư mục folder. App sẽ hỏi lại người dùng trước khi xoá.
 - ask_document: câu hỏi về nội dung file đang đọc (text là câu hỏi, viết lại cho rõ). Nếu chưa mở file nào thì open_file trước.
+- ask_screen: câu hỏi về hình, ký hiệu, chữ đang hiện trên màn hình của file đang đọc (text là câu hỏi, viết lại cho rõ), ví dụ "giải thích hình này", "cái này là gì", "chỗ khoanh đỏ là gì", "đường này đi đâu". Đang zoom trên 115% mà hỏi "đây", "chỗ này", "cái này" thì dùng ask_screen; hỏi cả trang hay cả tài liệu thì dùng ask_document.
 - night_mode: text là "on" khi bật, "off" khi tắt, "toggle" khi muốn đảo trạng thái.
 - none: không làm gì (câu không phải lệnh, hoặc không chắc). Khi không chắc file nào, đừng đoán: dùng none và hỏi lại trong reply, nêu 2-3 file gần nhất.
 Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22", "P&ID".`;
@@ -5855,6 +5949,13 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     // trộn: "mở file X page 5", "sang page 5"
     return t.replace(/,?\s+page\s+(\d+)$/i, ' trang $1').replace(/^(sang|qua|tới|toi|đến|den) page (\d+)$/i, '$1 trang $2');
   }
+  // hỏi về thứ đang hiện trên màn hình: chuyển thẳng cho trợ lý kèm ảnh, khỏi qua bước hiểu lệnh
+  function askScreen(t) {
+    if (/\b(ca|toan bo|nguyen) (trang|file|tai lieu|ban ve)\b|\btrang (nay|\d+)\b|\b(file|tai lieu) nay\b|\b(whole|entire|this) (page|file|document)\b/.test(t)) return false;
+    if (/^(tim|mo(?! ta)|tao|xoa|chuyen|doi ten|open|find|search|create|delete|move|rename)\b/.test(t)) return false;   // đây là lệnh, không phải câu hỏi
+    const ask = /\b(giai thich|mo ta|phan tich|explain|describe|what|la gi|la cai gi|co gi|cai gi|hien gi|nghia gi|nghia la)\b/.test(t);
+    return ask && (/\b(man hinh|screen)\b/.test(t) || zoom > 1.15 && /\b(nay|day|khoanh|dang (hien|xem|thay)|this|here)\b/.test(t));
+  }
   function quick(raw) {
     // "sáu" và "sau" chỉ khác dấu. Phân biệt trước khi chuẩn hoá lệnh.
     raw = raw.normalize('NFC').replace(/\bsáu\b/giu, '6');
@@ -5875,6 +5976,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       if (/^(thu nho|zoom out|nho lai|nho hon|zoom nho)( lai| xuong| bot| di)?( chut| ti| mot chut)?( nua)?$/.test(t0)) return [{ op: 'zoom', page: Math.round(zoom * 100 / 1.5) }];
       if (/^(vua|lam vua|dua ve vua|ve|cho vua|zoom vua) ?(khung|man hinh|chieu ngang|trang|kho)$|^(vua khung|ve 100%|zoom 100%|binh thuong|co mac dinh)$/.test(t)) return [{ op: 'fit_width' }];
       if (/^(ve|quay ve|tro ve|quay lai|thoat|dong file|dong|thoat file|dong ban ve|dong tai lieu|ra ngoai)( ra)?( thu vien| bau troi| man hinh chinh| trang chu)?$/.test(t0)) return [{ op: 'back_to_library' }];
+      if (askScreen(t0)) return [{ op: 'ask_screen', text: raw.trim() }];
     }
     if (/^(bat |tat |mo |doi )?(che do )?(ban dem|toi|dem)$/.test(t) && /dem|toi/.test(t)) return [{ op: 'night_mode', text: /^tat /.test(t) ? 'off' : /^(bat|mo) /.test(t) ? 'on' : 'toggle' }];
     if (!R && /^(ve |mo )?(bau troi|tat ca|tong)$/.test(t)) return [{ op: 'open_folder' }];
@@ -5902,7 +6004,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     }
     log('lệnh:', JSON.stringify(q), fast ? '→ app tự làm: ' + fast.map(a => a.op).join(',') : '→ gửi AI');
     if (fast) {
-      if (tHear || hl) setTimeout(() => toast((hl || 'Nghe ' + secs(tHear)) + ' · app làm ngay, không cần AI', 2400), 50);
+      if ((tHear || hl) && fast[0].op !== 'ask_screen') setTimeout(() => toast((hl || 'Nghe ' + secs(tHear)) + ' · app làm ngay, không cần AI', 2400), 50);
       stop(); say.textContent = '“' + q + '”'; inp.value = ''; sync(); close();
       for (const a of fast) {
         const cat = { fmap: new Map(a.f ? [['f', a.f]] : []), dmap: new Map(a.d ? [['d', a.d]] : []) };
@@ -6002,7 +6104,8 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
         return (await deleteFile(file)) ? undefined : false; // hộp xác nhận nằm trong deleteFile
       }
       case 'delete_folder': if (!folder) return toast('Không tìm thấy thư mục đó'), false; await Folders.remove(folder); return;
-      case 'ask_document': if (!inReader()) return false; Ask.open(); await sleep(450); Ask.send(a.text); return;
+      case 'ask_screen': if (!inReader()) return false; Ask.open('view'); await sleep(450); Ask.send(a.text); return;
+      case 'ask_document': if (!inReader()) return false; Ask.open('page'); await sleep(450); Ask.send(a.text); return;
       case 'night_mode': toggleNight(a.text === 'on' ? true : a.text === 'off' ? false : undefined); return;
     }
   }
