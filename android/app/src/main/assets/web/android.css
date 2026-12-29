@@ -1,0 +1,17 @@
+/* Phần riêng cho Android. Kính mờ (backdrop-filter) bắt máy vẽ lại và làm nhoè cả vùng phía sau ở mỗi khung hình khi cuộn:
+   iPhone có mạch lo sẵn, còn WebView Android thì khựng. Ở đây thay bằng nền đặc hơn, cùng tông màu. */
+.android *,.android *::before,.android *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.android #reader .ib,.android #reader .editbtn:not(.on),.android #title,.android #reader .seg,.android #reader .scrub,.android #editRow{background:rgba(20,23,50,.92)}
+.android #reader .ib.on{background:rgba(44,42,52,.96)}
+.android #ptt:not(.on){background:rgba(20,23,50,.95)}
+.android .panel,.android #modal.top .panel{background:#faf7f3}
+.android .csheet,.android .vsheet{background:linear-gradient(180deg,#171b3e,#090b1d)}
+.android #findbar{background:#14172f}
+.android #selbar{background:#fffdf9}
+.android .toast{background:rgba(24,24,38,.95)}
+@media (prefers-color-scheme:dark){.android .panel,.android #modal.top .panel{background:#2b2826}.android #selbar{background:#2b2826}}
+/* bóng đổ lớn quanh trang phải tô lại khi trang mới hiện ra: dùng viền mảnh */
+.android #reader .page{box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.android #viewer{overscroll-behavior:contain}
+.android body.in-reader .panel,.android body.in-reader #modal.top .panel{background:#14172f!important}
+.android body.sky #searchBox{background:rgba(30,33,62,.94)}

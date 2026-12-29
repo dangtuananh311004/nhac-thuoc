@@ -12,8 +12,8 @@ android {
         applicationId 'com.docpdf.reader'
         minSdk 29
         targetSdk 35
-        versionCode 5          // tăng lên 1 mỗi lần đóng gói bản mới
-        versionName '1.2.2'
+        versionCode 6          // tăng lên 1 mỗi lần đóng gói bản mới
+        versionName '1.3.0'
     }
     signingConfigs {
         if (keyFile.exists()) release {
@@ -27,7 +27,7 @@ android {
         release {
             minifyEnabled false
             if (keyFile.exists()) signingConfig signingConfigs.release
-            ndk { abiFilters 'arm64-v8a' }                 // điện thoại thật
+            ndk { abiFilters 'arm64-v8a', 'x86_64' }       // điện thoại thật; x86_64 cho BlueStacks và máy ảo, khỏi phải dịch lệnh ARM
         }
         debug { ndk { abiFilters 'arm64-v8a', 'x86_64' } }  // x86_64 cho máy giả lập
     }

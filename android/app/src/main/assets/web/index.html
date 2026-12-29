@@ -48,6 +48,7 @@ const Accounts = (() => {
   };
 })();
 </script>
+<script>document.documentElement.classList.add('android');</script>
 <script src="android.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -776,6 +777,7 @@ body:has(#reader:not(.hidden)) #navRow .row{padding-left:58px}
 body.sky #cont{left:86px}
 #voice .cin{padding-left:84px!important}
 </style>
+<link href="android.css" rel="stylesheet">
 </head>
 <body class="sky">
 
@@ -948,15 +950,39 @@ let pdfEngine;
 function loadPdfEngine() {
   if (!pdfEngine) pdfEngine = import(PDFJS_BASE + 'legacy/build/pdf.min.mjs').then(lib => {
     lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'legacy/build/pdf.worker.min.mjs';
+    lib.GlobalWorkerOptions.rendererSrc = PDFJS_BASE + 'legacy/build/pdf.renderer.min.mjs';
     return lib;
   }).catch(error => { pdfEngine = null; throw error; });
   return pdfEngine;
 }
+/* Trang PDF được vẽ ở luồng riêng (pdf.renderer), luồng giao diện chỉ nhận tấm ảnh đã vẽ xong nên cuộn và phóng không bị khựng.
+   Canvas nào đi đường này thì ảnh được chuyển thẳng vào, không chép lại từng điểm ảnh. */
+let offMain = typeof OffscreenCanvas !== 'undefined' && !!window.ImageBitmapRenderingContext;
+class PageCanvasFactory {
+  create(w, h) { const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; return { canvas, context: this.getContext(canvas) }; }
+  getContext(c) { return c.getContext('2d', { willReadFrequently: true }); }
+  getAlphaContext(c) { return this.getContext(c); }
+  getNoAlphaContext(c) {
+    if (!c._direct) return c.getContext('2d', { alpha: false, willReadFrequently: true });
+    return { drawImage: b => c.getContext('bitmaprenderer', { alpha: false }).transferFromImageBitmap(b) };
+  }
+  reset(o, w, h) { o.canvas.width = w; o.canvas.height = h; }
+  destroy(o) { o.canvas.width = o.canvas.height = 0; o.canvas = o.context = null; }
+}
+// vẽ một trang vào canvas c; luồng riêng hỏng thì tự quay về cách cũ
+function paintPage(pg, c, viewport) {
+  if (offMain) { c._direct = true; return pg.render({ canvas: c, viewport }); }
+  const task = pg.render({ canvasContext: c.getContext('2d', { alpha: false }), viewport });
+  // nhường cho khung hình kế tiếp giữa các phần vẽ, để cuộn/hiệu ứng không khựng
+  task.onContinue = cont => requestAnimationFrame(() => setTimeout(cont, 0));
+  return task;
+}
+const paintFailed = e => { if (offMain && e?.name !== 'RenderingCancelledException') { offMain = false; console.warn('vẽ ở luồng riêng không được, quay về cách cũ:', e); return true; } return false; };
 async function openPdfData(data) {
   const lib = await loadPdfEngine();
   const task = lib.getDocument({ data, cMapUrl: PDFJS_BASE + 'cmaps/', cMapPacked: true,
     standardFontDataUrl: PDFJS_BASE + 'standard_fonts/', wasmUrl: PDFJS_BASE + 'wasm/',
-    iccUrl: PDFJS_BASE + 'iccs/', isEvalSupported: false, disableWorkerRendering: true });
+    iccUrl: PDFJS_BASE + 'iccs/', isEvalSupported: false, disableWorkerRendering: !offMain, CanvasFactory: PageCanvasFactory });
   try { return await task.promise; }
   catch (e) { await task.destroy(); throw e; }
 }
@@ -1662,8 +1688,8 @@ const Sky = (() => {
   function Sky_contVisible() { const c = $('#cont .cont'); return c && c.offsetParent ? c : null; }
   function layout() {
     if (!active() || $('#home').classList.contains('hidden')) return;
-    const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 3);
-    if (w !== W || h !== H || d !== dpr) { W = w; H = h; dpr = d; cv.width = W * dpr; cv.height = H * dpr; makeBg(); }
+    const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 2);
+    if (w !== W || h !== H || d !== dpr) { W = w; H = h; dpr = d; cv.width = W * dpr; cv.height = H * dpr; makeBg(); labels.clear(); }
     const fbar = $('#fbar'), meta = $('.topline'), mb = Math.round(meta.getBoundingClientRect().bottom + 10);
     fbar.style.top = mb + 'px'; document.documentElement.style.setProperty('--srchTop', mb + 'px');
     const fb = fbar.classList.contains('hidden') ? meta.getBoundingClientRect() : fbar.getBoundingClientRect();
@@ -1704,6 +1730,32 @@ const Sky = (() => {
   const hit = s => !query || norm(s.r.name).includes(query);
   const zoomed = c => c.R * cam.s > Math.min(W, vb - vt) * 0.28;
 
+  /* Quầng sáng và chữ được vẽ sẵn thành ảnh nhỏ một lần, mỗi khung hình chỉ dán lại: tô gradient và viền chữ từng khung hình rất nặng trên Android */
+  const glows = new Map(), labels = new Map(), widths = new Map();
+  function glow(color, stops) {
+    const key = color + stops; let c = glows.get(key);
+    if (!c) {
+      c = document.createElement('canvas'); c.width = c.height = 128;
+      const g = c.getContext('2d'), rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      for (const [o, a] of stops) rg.addColorStop(o, hexA(color, a));
+      g.fillStyle = rg; g.fillRect(0, 0, 128, 128); glows.set(key, c);
+    }
+    return c;
+  }
+  const BIG = [[0, 0.07], [0.7, 0.03], [1, 0]], NEB = [[0, 0.13], [1, 0]];
+  function widthOf(t) { const k = ctx.font + t; let w = widths.get(k); if (w === undefined) { if (widths.size > 4000) widths.clear(); widths.set(k, w = ctx.measureText(t).width); } return w; }
+  function label(t, x, y, fill) {
+    const font = ctx.font, key = font + fill + t, w = Math.ceil(widthOf(t)); let c = labels.get(key);
+    if (!c) {
+      if (labels.size > 400) labels.clear();
+      c = document.createElement('canvas'); c.width = Math.ceil((w + 8) * dpr); c.height = Math.ceil(26 * dpr);
+      const g = c.getContext('2d'); g.scale(dpr, dpr); g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(5,6,18,.85)'; g.lineWidth = 3.5; g.strokeText(t, 4, 13); g.fillStyle = fill; g.fillText(t, 4, 13);
+      labels.set(key, c);
+    }
+    if (ctx.textAlign === 'center') x -= w / 2;
+    ctx.drawImage(c, Math.round((x - 4) * dpr) / dpr, Math.round((y - 13) * dpr) / dpr, c.width / dpr, c.height / dpr);
+  }
   function draw() {
     raf = 0;
     if (!active() || !W) return;
@@ -1721,17 +1773,13 @@ const Sky = (() => {
     // vùng trời lớn của thư mục có thư mục con: quầng rất nhạt
     for (const c of vis) if (c.big) {
       const X = sx(c.x), Y = sy(c.y), R = c.R * cam.s;
-      const g = ctx.createRadialGradient(X, Y, 0, X, Y, R);
-      g.addColorStop(0, hexA(c.color, 0.07)); g.addColorStop(0.7, hexA(c.color, 0.03)); g.addColorStop(1, hexA(c.color, 0));
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.fill();
+      ctx.drawImage(glow(c.color, BIG), X - R, Y - R, 2 * R, 2 * R);
     }
     // tinh vân và đường nối
     for (const c of vis) {
       if (c.big) continue;
       const X = sx(c.x), Y = sy(c.y), R = c.R * cam.s * 1.15;
-      { const g = ctx.createRadialGradient(X, Y, 0, X, Y, R);
-        g.addColorStop(0, hexA(c.color, 0.13)); g.addColorStop(1, hexA(c.color, 0));
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.fill(); }
+      ctx.drawImage(glow(c.color, NEB), X - R, Y - R, 2 * R, 2 * R);
       ctx.strokeStyle = hexA(c.color, query ? 0.14 : 0.42); ctx.lineWidth = 1; ctx.beginPath();
       for (const s of c.stars) if (s.link >= 0) { const o = c.stars[s.link]; ctx.moveTo(sx(s.x), sy(s.y)); ctx.lineTo(sx(o.x), sy(o.y)); }
       ctx.stroke();
@@ -1756,7 +1804,7 @@ const Sky = (() => {
     ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     // giữ chỗ cho các ngôi sao để tên không đè lên sao
     for (const c of vis) for (const st of c.stars) { const X = sx(st.x), Y = sy(st.y); if (X > 0 && X < W && Y > vt && Y < vb) boxes.push({ x: X - 5, y: Y - 5, w: 10, h: 10 }); }
-    const text = (t, x, y, fill) => { ctx.strokeStyle = 'rgba(5,6,18,.85)'; ctx.lineWidth = 3.5; ctx.strokeText(t, x, y); ctx.fillStyle = fill; ctx.fillText(t, x, y); };
+    const text = label;
     // tên: thư mục gốc khi nhìn tổng; vào trong một vùng lớn thì hiện tên các ngân hà con
     const openIds = new Set(Folders.sel === LOOSE ? [] : Folders.chain(Folders.sel).map(f => f.id));
     const big = c => c.R * cam.s > Math.min(W, vb - vt) * 0.95;
@@ -1765,7 +1813,7 @@ const Sky = (() => {
     for (const c of vis.filter(showName).sort((a, b) => b.depth - a.depth || total(b) - total(a))) {
       ctx.font = '800 12px -apple-system,system-ui,sans-serif';
       const t = c.name.toUpperCase().slice(0, 28), n = ' · ' + total(c);
-      const w = ctx.measureText(t).width, w2 = (ctx.font = '600 11px -apple-system,system-ui,sans-serif', ctx.measureText(n).width);
+      const w = widthOf(t), w2 = (ctx.font = '600 11px -apple-system,system-ui,sans-serif', widthOf(n));
       const lb = c.kids.length ? leafBounds(c) : null, X = sx(c.x) - (w + w2) / 2, Y = Math.max(vt + 12, lb ? sy(lb[1]) - 4 : sy(c.y) - c.R * cam.s - 12);
       if (!free(X - 2, Y - 9, w + w2 + 4, 18)) continue;
       ctx.font = '800 12px -apple-system,system-ui,sans-serif'; ctx.textAlign = 'left'; text(t, X, Y, c.color);
@@ -1779,7 +1827,7 @@ const Sky = (() => {
         const X = sx(s.x), Y = sy(s.y);
         if (X < 0 || X > W || Y < vt || Y > vb) continue;
         let t = s.r.name.replace(/\.pdf$/i, ''); if (t.length > 22) t = t.slice(0, 21) + '…';
-        const w = ctx.measureText(t).width, o = 8 * zf;
+        const w = widthOf(t), o = 8 * zf;
         if (free(X + o, Y - 8, w, 16)) text(t, X + o, Y, 'rgba(236,240,255,.92)');
         else if (free(X - o - w, Y - 8, w, 16)) text(t, X - o - w, Y, 'rgba(236,240,255,.92)');
       }
@@ -1964,7 +2012,7 @@ const Sky = (() => {
   }
   // toạ độ trên màn hình của các sao và cụm (dùng cho kiểm thử)
   const peek = () => ({ stars: stars.map(s => ({ id: s.r.id, f: s.r.folder || "", X: sx(s.x), Y: sy(s.y) })), clusters: clusters.map(c => ({ id: c.id, X: sx(c.x), Y: sy(c.y), R: c.R * cam.s })) });
-  return { get on() { return active(); }, render, color, target, setOn, selectIn, layout, peek };
+  return { get on() { return active(); }, get moving() { return !!anim || pts.size > 0 && !!gest && gest.moved; }, render, color, target, setOn, selectIn, layout, peek };
 })();
 
 function fileMenu(r) {
@@ -2088,9 +2136,8 @@ async function makeThumb(doc, rec) {
   const vp = pg.getViewport({ scale: sc, rotation: rot });
   const c = document.createElement('canvas');
   c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+  await pg.render({ canvas: c, viewport: vp }).promise;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  await pg.render({ canvasContext: ctx, viewport: vp }).promise;
   ctx.globalCompositeOperation = 'multiply';
   drawAnns(ctx, vp, rec.edits.ann[idx], rot, 1);
   const url = c.toDataURL('image/jpeg', 0.78);
@@ -2247,7 +2294,13 @@ let editMode = false, tool = 'hand', undoStack = [];
 const viewer = $('#viewer'), pagesEl = $('#pages');
 const MIN_Z = 0.5, MAX_Z = 60;
 // Trình duyệt chỉ dàn được trang dài khoảng 33 triệu px, nên file rất nhiều trang có mức phóng tối đa thấp hơn
-const maxZoom = () => { let h = 1; for (const d of els) h += pageProxies[d._idx].getViewport({ scale: baseW, rotation: pageRot(d._idx) }).height; return Math.min(MAX_Z, Math.max(10, Math.floor(3e7 / h))); };
+let maxZ = null;
+const maxZoom = () => {
+  if (maxZ && maxZ.els === els && maxZ.w === baseW) return maxZ.z;
+  let h = 1; for (const d of els) h += pageProxies[d._idx].getViewport({ scale: baseW, rotation: pageRot(d._idx) }).height;
+  maxZ = { els, w: baseW, z: Math.min(MAX_Z, Math.max(10, Math.floor(3e7 / h))) };
+  return maxZ.z;
+};
 const DPR = () => Math.min(window.devicePixelRatio || 1, 3);
 
 const COLORS = { pen: ['#1b1b1b', '#e0322a', '#1f62f0', '#16935a', '#f08c00'], hl: ['#ffe500', '#8af36d', '#62d6ff', '#ff8ad2'], txt: ['#1b1b1b', '#e0322a', '#1f62f0', '#16935a'] };
@@ -2287,10 +2340,10 @@ async function openReader(rec, src) {
   pdf = doc;
   pageProxies = [];
   try {
-    for (let i = 1; i <= doc.numPages; i++) {
-      const page = await doc.getPage(i);
+    for (let i = 1; i <= doc.numPages; i += 100) { // lấy mỗi lượt 100 trang, file dài mở nhanh hơn nhiều
+      const part = await Promise.all(Array.from({ length: Math.min(100, doc.numPages - i + 1) }, (_, k) => doc.getPage(i + k)));
       if (token !== openToken) return;
-      pageProxies.push(page);
+      pageProxies.push(...part);
     }
   } catch (err) {
     if (token === openToken) { closeDoc(); $('#loading').textContent = 'Không đọc được các trang trong file này.'; }
@@ -2318,7 +2371,7 @@ function cancelRenders() {
 function closeDoc() {
   cancelRenders();
   if (pdf) { pdf.loadingTask.destroy().catch(console.warn); pdf = null; }
-  pageProxies = []; els = [];
+  pageProxies = []; els = []; shown.clear();
 }
 
 function pageRot(idx) { return (pageProxies[idx].rotate + (cur.edits.rot[idx] || 0)) % 360; }
@@ -2330,6 +2383,8 @@ function fitWidth() {
 
 function buildPages() {
   cancelRenders();
+  for (const d of shown) wipePage(d);
+  shown.clear();
   pagesEl.innerHTML = '';
   els = orderOf(cur).map((idx, i) => {
     const d = document.createElement('div');
@@ -2369,19 +2424,38 @@ function scheduleRender() {
   rT = setTimeout(() => { rT = 0; renderVisible(); }, due - now);
 }
 function holdRender(ms) { rHold = Math.max(rHold, performance.now() + ms); scheduleRender(); }
+// các trang đang giữ canvas: chỉ dọn những trang này, không duyệt cả file ở mỗi nhịp
+const shown = new Set();
+let moreLater = false;
+function wipePage(d) {
+  for (const c of d.querySelectorAll('canvas')) { c.width = c.height = 0; c.remove(); }
+  d._scale = 0; d._ann = null; d._hi = null;
+  for (const m of [renderTasks, hiTasks]) { const t = m.get(d); if (t) { try { t.cancel(); } catch {} m.delete(d); } }
+}
 function renderVisible() {
   if (!pdf) return;
-  const top = viewer.scrollTop, h = viewer.clientHeight;
-  const vis = new Set();
-  els.forEach((d, i) => { if (d.offsetTop + d.offsetHeight > top - h && d.offsetTop < top + 2 * h) vis.add(i); });
-  els.forEach((d, i) => {
-    if (vis.has(i)) return;
-    for (const c of d.querySelectorAll('canvas')) { c.width = c.height = 0; c.remove(); }
-    d._scale = 0; d._ann = null; d._hi = null;
-    for (const m of [renderTasks, hiTasks]) { const t = m.get(d); if (t) { try { t.cancel(); } catch {} m.delete(d); } }
-  });
-  for (const i of vis) { drawDetail(els[i]); drawPage(els[i]); if (!stroke || stroke.d !== els[i]) drawAnnLayer(els[i]); }
+  const top = viewer.scrollTop, h = viewer.clientHeight, vis = [];
+  let lo = 0, hi = els.length - 1, i = 0;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (els[m].offsetTop <= top - h) { i = m; lo = m + 1; } else hi = m - 1; }
+  for (; i < els.length; i++) {
+    const y = els[i].offsetTop, y1 = y + els[i].offsetHeight;
+    if (y >= top + 2 * h) break;
+    if (y1 > top - h) vis.push({ d: els[i], gap: Math.max(0, y - (top + h), top - y1) });
+  }
+  const keep = new Set(vis.map(v => v.d));
+  for (const d of shown) if (!keep.has(d)) { wipePage(d); shown.delete(d); }
+  // trang đang nằm trên màn hình vẽ trước, trang kế cận đợi tới lượt
+  vis.sort((a, b) => a.gap - b.gap);
+  let busy = false; moreLater = false;
+  for (const { d, gap } of vis) {
+    if (gap > 0 && busy) { moreLater = true; break; }
+    shown.add(d);
+    drawDetail(d); drawPage(d);
+    if (!stroke || stroke.d !== d) freshAnns(d);
+    if (renderTasks.has(d) || hiTasks.has(d)) busy = true;
+  }
 }
+const nextRender = () => { if (moreLater) scheduleRender(); };
 
 /* Phóng to thì cả trang quá lớn để vẽ một lần (iPhone giới hạn bộ nhớ canvas), nên ảnh nền cả trang có trần điểm ảnh,
    còn phần đang nhìn được vẽ riêng đúng độ nét màn hình rồi đặt đè lên. Nhờ vậy chữ luôn nét ở mọi mức phóng. */
@@ -2428,9 +2502,7 @@ async function drawDetail(d) {
   const c = document.createElement('canvas');
   c.className = 'hi';
   c.width = Math.ceil(q.x1 * k) - px; c.height = Math.ceil(q.y1 * k) - py;
-  const task = pageProxies[d._idx].render({ canvasContext: c.getContext('2d', { alpha: false }),
-    viewport: pageProxies[d._idx].getViewport({ scale: sc * k, rotation: rot, offsetX: -px, offsetY: -py }) });
-  task.onContinue = cont => requestAnimationFrame(() => setTimeout(cont, 0));
+  const task = paintPage(pageProxies[d._idx], c, pageProxies[d._idx].getViewport({ scale: sc * k, rotation: rot, offsetX: -px, offsetY: -py }));
   task.at = { sc, rot, ...q };
   hiTasks.set(d, task);
   let done = false;
@@ -2442,7 +2514,7 @@ async function drawDetail(d) {
     d.insertBefore(c, d._ann || null);
     d._hi = { c, ...task.at };
     done = true;
-  } catch (e) { if (hiTasks.get(d) === task) { d._hiBad = sc; console.warn(e); } }
+  } catch (e) { if (hiTasks.get(d) === task && !paintFailed(e)) { d._hiBad = sc; console.warn(e); } }
   finally {
     if (!done) c.width = c.height = 0;
     if (hiTasks.get(d) === task) { hiTasks.delete(d); scheduleRender(); }
@@ -2467,9 +2539,7 @@ async function drawPage(d) {
   const c = document.createElement('canvas');
   c.className = 'pdf';
   c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-  const task = pg.render({ canvasContext: c.getContext('2d', { alpha: false }), viewport: vp });
-  // nhường cho khung hình kế tiếp giữa các phần vẽ, để cuộn/hiệu ứng không khựng
-  task.onContinue = cont => requestAnimationFrame(() => setTimeout(cont, 0));
+  const task = paintPage(pg, c, vp);
   task.at = { sc, rot };
   renderTasks.set(d, task);
   try {
@@ -2479,10 +2549,19 @@ async function drawPage(d) {
     d.insertBefore(c, d._hi ? d._hi.c : d._ann || null);
     d._scale = sc; d._drawnRot = rot; d._baseCap = cap;
     if (!cap) dropDetail(d);
-  } catch { c.width = c.height = 0; }
-  finally { if (renderTasks.get(d) === task) renderTasks.delete(d); }
+  } catch (e) { c.width = c.height = 0; if (renderTasks.get(d) === task && paintFailed(e)) moreLater = true; }
+  finally { if (renderTasks.get(d) === task) { renderTasks.delete(d); nextRender(); } }
 }
 
+// chỉ vẽ lại nét khi đổi cỡ, đổi nội dung hoặc vùng nhìn đã ra ngoài phần vẽ sẵn
+function freshAnns(d) {
+  const at = d._annAt, list = cur.edits.ann[d._idx], n = list ? list.length : 0;
+  if (d._ann && at && at.list === list && at.n === n && at.sc === d._vp.scale && at.rot === d._rot) {
+    const see = at.q && seenRect(d, 0);
+    if (!at.q || !see || (at.q.x0 <= see.x0 + 1 && at.q.y0 <= see.y0 + 1 && at.q.x1 >= see.x1 - 1 && at.q.y1 >= see.y1 - 1)) return;
+  }
+  drawAnnLayer(d);
+}
 function drawAnnLayer(d, live) {
   const list = cur.edits.ann[d._idx];
   if (!d._ann && !(list && list.length) && !live) return;
@@ -2491,10 +2570,12 @@ function drawAnnLayer(d, live) {
   let vp = d._vp, k = Math.min(DPR(), 2), W = Math.floor(vp.width * k), H = Math.floor(vp.height * k);
   const part = vp.width * vp.height * k * k > ANNPX;
   c.classList.toggle('part', part);
+  d._annAt = { list, n: list ? list.length : 0, sc: vp.scale, rot: d._rot, q: null };
   if (part) { // phóng to: chỉ vẽ phần đang nhìn, để nét bút và chữ thêm vào cũng nét
     k = DPR();
     const q = pickRect(d, k, HIPX);
-    if (!q) { c.width = c.height = 0; return; }
+    if (!q) { c.width = c.height = 0; d._annAt = null; return; }
+    d._annAt.q = q;
     const area = (q.x1 - q.x0) * (q.y1 - q.y0);
     if (area * k * k > HIMAX) k = Math.sqrt(HIMAX / area);
     const px = Math.floor(q.x0 * k), py = Math.floor(q.y0 * k);
@@ -2510,11 +2591,7 @@ function drawAnnLayer(d, live) {
   if (live) drawAnns(ctx, vp, [live], d._rot, k);
 }
 function redrawAnns() {
-  for (const d of els) {
-    if (!d._ann && !(cur.edits.ann[d._idx] || []).length) continue;
-    const r = d.getBoundingClientRect();
-    if (r.bottom > -800 && r.top < innerHeight + 800) drawAnnLayer(d);
-  }
+  for (const d of shown) if (d._ann || (cur.edits.ann[d._idx] || []).length) drawAnnLayer(d);
 }
 
 function currentFromScroll() {
@@ -2637,6 +2714,7 @@ viewer.addEventListener('touchstart', e => {
     pinch = { d0: dist(e.touches), cx, cy, ratio: 1, dx: 0, dy: 0, r, max: pdf ? maxZoom() : MAX_Z };
     pagesEl.style.transformOrigin = `${viewer.scrollLeft + cx}px ${viewer.scrollTop + cy - padTop()}px`;
     pagesEl.classList.add('zooming');
+    viewer.style.overflow = 'hidden'; // khoá cuộn, để trình duyệt không vừa cuộn vừa phóng làm trang rung
     holdRender(100000);
   }
 }, { passive: true });
@@ -2653,6 +2731,7 @@ viewer.addEventListener('touchmove', e => {
 const endPinch = () => {
   if (!pinch) return;
   const p = pinch; pinch = null;
+  viewer.style.overflow = '';
   cancelAnimationFrame(pinchRaf); pinchRaf = 0;
   pagesEl.style.transform = ''; pagesEl.classList.remove('zooming');
   rHold = 0; clearTimeout(rT); rT = 0;
@@ -2780,7 +2859,27 @@ $('#delPageBtn').onclick = async () => {
 };
 
 /* Vẽ bằng ngón tay hoặc bút */
-let stroke = null, erasing = null, textTap = null;
+let stroke = null, erasing = null, textTap = null, strokeRaf = 0;
+// nét đang vẽ nằm trên canvas riêng cỡ phần đang nhìn, nên nét cũ và trang không phải vẽ lại theo từng khung hình
+function drawLive(s) {
+  const d = s.d, k = Math.min(DPR(), 2);
+  if (!s.c) {
+    const q = seenRect(d, 0); if (!q) return;
+    const px = Math.floor(q.x0 * k), py = Math.floor(q.y0 * k), c = s.c = document.createElement('canvas');
+    c.className = 'ann part live'; c.width = Math.ceil(q.x1 * k) - px; c.height = Math.ceil(q.y1 * k) - py;
+    placePart(c, d, px / k, py / k, c.width / k, c.height / k);
+    s.vp = pageProxies[d._idx].getViewport({ scale: d._vp.scale, rotation: d._rot, offsetX: -px / k, offsetY: -py / k });
+    d.appendChild(c);
+  }
+  const ctx = s.c.getContext('2d'), w = s.a.w * d._vp.scale * k + 4, p = s.a.p;
+  // xoá đúng khung bao của nét
+  if (s.box) ctx.clearRect(...s.box);
+  for (let i = s.n || 0; i < p.length; i += 2) { const [x, y] = s.vp.convertToViewportPoint(p[i], p[i + 1]); s.b = s.b ? [Math.min(s.b[0], x), Math.min(s.b[1], y), Math.max(s.b[2], x), Math.max(s.b[3], y)] : [x, y, x, y]; }
+  s.n = p.length;
+  s.box = [s.b[0] * k - w, s.b[1] * k - w, (s.b[2] - s.b[0]) * k + 2 * w, (s.b[3] - s.b[1]) * k + 2 * w];
+  drawAnns(ctx, s.vp, [s.a], d._rot, k);
+}
+const dropLive = s => { cancelAnimationFrame(strokeRaf); strokeRaf = 0; if (s.c) { s.c.width = s.c.height = 0; s.c.remove(); } };
 const pointers = new Set();
 const round = v => Math.round(v * 100) / 100;
 function pagePoint(d, e) {
@@ -2789,7 +2888,7 @@ function pagePoint(d, e) {
   return { x, y, cx: e.clientX, cy: e.clientY, pdf: d._vp.convertToPdfPoint(x, y) };
 }
 function cancelStroke() {
-  if (stroke) { const d = stroke.d; stroke = null; drawAnnLayer(d); }
+  if (stroke) { const s = stroke; stroke = null; dropLive(s); drawAnnLayer(s.d); }
   if (erasing) { if (!erasing.hit) undoStack.pop(); erasing = null; updateUI(); }
   textTap = null;
 }
@@ -2803,7 +2902,7 @@ viewer.addEventListener('pointerdown', e => {
   if (tool === 'pen' || tool === 'hl') {
     const c = cfg[tool];
     stroke = { d, a: { t: tool, c: COLORS[tool][c.c], w: SIZES[tool][c.s], p: [round(pt.pdf[0]), round(pt.pdf[1])] }, last: pt };
-    drawAnnLayer(d, stroke.a);
+    drawLive(stroke);
   } else if (tool === 'eraser') {
     pushUndo(); erasing = { hit: false }; eraseAt(d, pt);
   } else if (tool === 'txt') {
@@ -2812,11 +2911,16 @@ viewer.addEventListener('pointerdown', e => {
 });
 viewer.addEventListener('pointermove', e => {
   if (stroke) {
-    const pt = pagePoint(stroke.d, e);
-    if (Math.hypot(pt.x - stroke.last.x, pt.y - stroke.last.y) < 1.5) return;
-    stroke.last = pt;
-    stroke.a.p.push(round(pt.pdf[0]), round(pt.pdf[1]));
-    drawAnnLayer(stroke.d, stroke.a);
+    // lấy đủ các điểm chạm giữa hai khung hình cho nét mịn, và chỉ vẽ một lần mỗi khung hình
+    const more = e.getCoalescedEvents ? e.getCoalescedEvents() : [], r = stroke.d.getBoundingClientRect();
+    for (const v of more.length ? more : [e]) {
+      const x = v.clientX - r.left, y = v.clientY - r.top;
+      if (Math.hypot(x - stroke.last.x, y - stroke.last.y) < 1.5) continue;
+      stroke.last = { x, y };
+      const q = stroke.d._vp.convertToPdfPoint(x, y);
+      stroke.a.p.push(round(q[0]), round(q[1]));
+    }
+    if (!strokeRaf) strokeRaf = requestAnimationFrame(() => { strokeRaf = 0; if (stroke) drawLive(stroke); });
   } else if (erasing) {
     const t = document.elementFromPoint(e.clientX, e.clientY);
     const pg = t && t.closest && t.closest('.page');
@@ -2826,7 +2930,7 @@ viewer.addEventListener('pointermove', e => {
 viewer.addEventListener('pointerup', e => {
   pointers.delete(e.pointerId);
   if (stroke) {
-    const { d, a } = stroke; stroke = null;
+    const { d, a } = stroke; dropLive(stroke); stroke = null;
     pushUndo();
     (cur.edits.ann[d._idx] = cur.edits.ann[d._idx] || []).push(a);
     commit();
@@ -3133,12 +3237,13 @@ const Gap = (() => {
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
-  const size = () => { capCache.clear(); dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = cv.clientHeight || innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  const size = () => { capCache.clear(); dpr = Math.min(1.25, devicePixelRatio || 1); W = innerWidth; H = cv.clientHeight || innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
   const fill = () => { const e = fx(), n = Math.round(Math.min(e.max, W * H / e.n)); parts = Array.from({ length: n }, () => e.make(false)); };
   // hiệu ứng trôi chậm nên 30 khung hình/giây là đủ: màn 120 Hz của iPhone đỡ tốn pin một nửa trở lên
   const frame = t => {
     raf = requestAnimationFrame(frame);
     if (last && t - last < 30) return;
+    if (Sky.moving) { last = t; return; } // đang kéo hoặc phóng bầu trời: nhường hết khung hình cho nó
     const dt = Math.min(.05, (t - (last || t)) / 1000); last = t; T += dt;
     if (document.body.classList.contains('in-reader')) { stop(); return; }
     ctx.clearRect(0, 0, W, H);
@@ -3366,7 +3471,11 @@ let rzT;
 window.addEventListener('resize', () => {
   if (!pdf) return;
   clearTimeout(rzT);
-  rzT = setTimeout(() => { const n = curPage; baseW = fitWidth(); layout(); goTo(n, false); }, 200);
+  rzT = setTimeout(() => {
+    const w = fitWidth();
+    if (Math.abs(w - baseW) < 1e-6) { scheduleRender(); return; } // chỉ đổi chiều cao (bàn phím hiện lên): giữ nguyên chỗ đang đọc
+    const n = curPage; baseW = w; layout(); goTo(n, false);
+  }, 200);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && cur) { saveMeta(); touch(cur); persist(cur).catch(() => {}); } });
 if (document.fonts) document.fonts.ready.then(() => cur && redrawAnns());
@@ -4474,7 +4583,7 @@ Nét vẽ tay, khoanh tròn, tô sáng là do người dùng thêm vào để ch
     c.width = Math.max(1, Math.ceil(r.x1 * k) - px); c.height = Math.max(1, Math.ceil(r.y1 * k) - py);
     const ctx = c.getContext('2d', { alpha: false });
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+    await pg.render({ canvas: ctx.canvas, viewport: vp }).promise;
     ctx.globalCompositeOperation = 'multiply';
     drawAnns(ctx, vp, rec.edits.ann[q.d._idx], q.rot, 1);
     ctx.globalCompositeOperation = 'source-over';
@@ -4543,7 +4652,7 @@ Nét vẽ tay, khoanh tròn, tô sáng là do người dùng thêm vào để ch
     c.width = Math.round(vp.width); c.height = Math.round(vp.height);
     const ctx = c.getContext('2d', { alpha: false });
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+    await pg.render({ canvas: ctx.canvas, viewport: vp }).promise;
     ctx.globalCompositeOperation = 'multiply';
     drawAnns(ctx, vp, cur.edits.ann[d._idx], d._rot, 1);
     const jpg = (x, y, w, h, max) => {

@@ -36,6 +36,7 @@ const name = await p.js(`await needPdfLib(); const d=await PDFLib.PDFDocument.cr
 ok('thêm và đọc PDF (không cần mạng)', name === 'Tài liệu thử 5 đang đọc', name); shot('doc');
 const net = await p.js(`const o=[]; for (const z of [2,10,60]) { setZoom(z,80,200); await new Promise(r=>setTimeout(r,3500)); const d=els[curPage-1], c=d.querySelector('canvas.hi')||d.querySelector('canvas.pdf'); o.push(z*100+'%: '+(c.width/c.getBoundingClientRect().width/devicePixelRatio).toFixed(2)); } return o.join(', ')`);
 ok('chữ nét khi phóng to (1 = đúng độ nét màn hình)', !net.startsWith('LỖI') && net.match(/: [\d.]+/g).every(x => +x.slice(2) > 0.97), net); shot('phong-to'); await p.js('setZoom(1); await new Promise(r=>setTimeout(r,1500))');
+ok('vẽ PDF ở luồng riêng', await p.js('return offMain && !!els[0].querySelector("canvas.pdf")._direct'));
 const save = await p.js(`library[0].edits.rot={0:90}; const b=await buildPdf(library[0]); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([b],{type:'application/pdf'})); a.download='Bản đã sửa.pdf'; a.click(); await new Promise(r=>setTimeout(r,3000)); return b.length`);
 const ls = sh('ls -l /sdcard/Download'); ok('lưu vào Tải về', ls.includes('Bản đã sửa.pdf') && ls.includes(' ' + save + ' '), ls.trim().split('\n').pop());
 sh('input keyevent 4'); await sleep(2500); ok('nút Back đóng trình đọc', await p.js('return document.querySelector("#reader").classList.contains("hidden")'));

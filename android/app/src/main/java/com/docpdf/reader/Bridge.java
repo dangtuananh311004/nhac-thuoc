@@ -42,7 +42,8 @@ class Bridge {
         ear = new ChunkFormer(app.getAssets());
         tiny = new TinyASR(app.getAssets());
         // chỉ nạp sẵn bộ nghe mặc định; ChunkFormer nặng hơn nhiều nên chỉ nạp khi người dùng chọn
-        if (tiny.available()) tiny.warm(); else ear.warm();
+        // đợi app mở xong và vẽ xong màn đầu rồi mới nạp, để lúc mở app không bị khựng
+        web.postDelayed(() -> { if (!app.isDestroyed()) { if (tiny.available()) tiny.warm(); else ear.warm(); } }, 6000);
         clean(new File(app.getCacheDir(), "gui"));
     }
 

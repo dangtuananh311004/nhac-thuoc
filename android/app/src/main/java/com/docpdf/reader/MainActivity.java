@@ -12,8 +12,11 @@ import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.Display;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
@@ -68,6 +71,7 @@ public class MainActivity extends Activity {
             return in.consumeSystemWindowInsets();
         });
         setContentView(root);
+        useFastestDisplay();
         openWeb(root);
         checkWebView();
         String back = oauthFragment(getIntent());
@@ -103,7 +107,23 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(bridge, "DocPDFAndroid");
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);   // trang tự lo phần chạm mép
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    /** Nhiều máy 90/120 Hz giữ app ở 60 Hz nếu app không xin. Chọn tần số cao nhất ở đúng độ phân giải đang dùng. */
+    private void useFastestDisplay() {
+        Display d = getWindowManager().getDefaultDisplay();
+        Display.Mode now = d.getMode(), best = now;
+        for (Display.Mode m : d.getSupportedModes())
+            if (m.getPhysicalWidth() == now.getPhysicalWidth() && m.getPhysicalHeight() == now.getPhysicalHeight() && m.getRefreshRate() > best.getRefreshRate() + 0.5f) best = m;
+        if (best == now) return;
+        WindowManager.LayoutParams p = getWindow().getAttributes();
+        p.preferredDisplayModeId = best.getModeId();
+        getWindow().setAttributes(p);
     }
 
     // ---------------------------------------------------------------- đăng nhập Google

@@ -1,7 +1,7 @@
 name: Đóng gói app Android
 on:
   push:
-    branches: [android-app]
+    branches: [android-app, android-muot]
     paths: ['android/**', '.github/workflows/android.yml']
 permissions:
   contents: read
@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
@@ -23,10 +24,21 @@ jobs:
       - name: Đóng gói
         working-directory: android
         run: gradle --no-daemon -q assembleRelease assembleDebug && find app/build/outputs/apk -name '*.apk' -exec ls -l {} +
+      - name: Đóng gói bản 1.2.2 để so độ mượt
+        run: |
+          git worktree add ../cu 4b7dc21 && cd ../cu/android
+          gradle --no-daemon -q assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/android/app/build/outputs/apk/cu" && cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/android/app/build/outputs/apk/cu/cu.apk"
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: 'android/app/build/outputs/apk/**/*.apk', compression-level: 0, retention-days: 3 }
       - uses: actions/upload-artifact@v4   # để kèm vào file zip mã nguồn
         with: { name: tinyasr, path: "android/app/src/main/jniLibs/**\nandroid/app/src/main/assets/tinyasr*", retention-days: 3 }
+      - name: Để bản chưa ký vào Release nháp
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk chua-ky-1.3.0.apk
+          (cd android/app/src/main && zip -qr "$GITHUB_WORKSPACE/tinyasr-android.zip" jniLibs assets/tinyasr*)
+          gh release upload android-nhap chua-ky-1.3.0.apk tinyasr-android.zip --clobber
   thu:
     needs: build
     if: ${{ !contains(github.event.head_commit.message, '[chỉ đóng gói]') }}
@@ -56,4 +68,4 @@ jobs:
           ram-size: 4096M
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: node android/thu/thu.mjs apk/debug/app-debug.apk cau-thu.wav
+          script: node android/thu/thu.mjs apk/debug/app-debug.apk cau-thu.wav && node android/thu/so-sanh.mjs apk/cu/cu.apk apk/debug/app-debug.apk

@@ -11,6 +11,7 @@ Phần lớn thay đổi về giao diện và chức năng chỉ nằm trong **m
 |---|---|
 | `app/src/main/assets/web/index.html` | Toàn bộ app: giao diện, thư viện, trình đọc, sửa PDF, Google Drive, hỏi AI, giọng nói |
 | `app/src/main/assets/web/android.js` | Cầu nối trang ↔ Android: lưu, chia sẻ, bộ nghe, nút Back |
+| `app/src/main/assets/web/android.css` | Giao diện riêng cho Android: bỏ kính mờ, để cuộn mượt |
 | `app/src/main/assets/web/vendor/` | Thư viện có sẵn: pdf.js, pdf-lib, phông chữ. Không cần sửa |
 | `app/src/main/java/com/docpdf/reader/MainActivity.java` | Mở trang, đăng nhập Google, chọn file, quyền micro |
 | `app/src/main/java/com/docpdf/reader/Bridge.java` | Các hàm trang gọi qua `window.DocPDFAndroid` |
@@ -18,6 +19,7 @@ Phần lớn thay đổi về giao diện và chức năng chỉ nằm trong **m
 | `app/src/main/java/com/docpdf/reader/TinyASR.java`, `app/src/main/cpp/tinyasr_jni.c` | Bộ nghe TinyASR của Telegram, mặc định |
 | `app/build.gradle` | Tên gói, số phiên bản, thư viện |
 | `thu/thu.mjs` | Bài chạy thử trên máy giả lập |
+| `thu/do-muot.mjs`, `thu/so-sanh.mjs` | Đo độ mượt khi cuộn, phóng, vẽ; so bản cũ với bản mới |
 
 Trong `index.html`, tìm các mốc: `const Accounts` (tài khoản), `const Sync` (Google Drive), `const Folders` (thư mục), `const Ask` (hỏi AI và bộ nghe), `const Voice` (lệnh giọng nói).
 
@@ -25,6 +27,7 @@ Trong `index.html`, tìm các mốc: `const Accounts` (tài khoản), `const Syn
 - **Mỗi tài khoản Google một kho riêng.** Khoá localStorage bắt đầu bằng `pdfr:` được `Accounts` tự dẫn vào kho của tài khoản đang mở. Khoá mới cũng phải bắt đầu bằng `pdfr:`. IndexedDB lấy tên từ `Accounts.db`.
 - **`Sync.checkAccount` phải chạy trước khi đồng bộ.** Nó chặn việc tài liệu của người này bị đưa lên Drive của người kia.
 - **Đừng đổi `HOST` và `PATH`** trong MainActivity nếu chưa đổi địa chỉ trả về trong Google Cloud: đăng nhập sẽ hỏng.
+- **Giữ cho mượt:** trang PDF được vẽ ở luồng riêng (`paintPage`, `pdf.renderer.min.mjs`). Trên Android đừng dùng lại `backdrop-filter`, và đừng vẽ PDF bằng `canvasContext` trên luồng giao diện khi đang cuộn.
 - Không ghi key AI, mật khẩu hay token vào mã nguồn.
 
 ## Đăng nhập Google hoạt động ra sao
