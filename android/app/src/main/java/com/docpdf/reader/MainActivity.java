@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
         PackageInfo p = WebView.getCurrentWebViewPackage();
         int major = 0;
         try { major = Integer.parseInt(p.versionName.split("\\.")[0]); } catch (RuntimeException ignored) { }
-        if (major == 0 || major >= 110) return;
+        if (major == 0 || major >= 120) return;
         String pkg = p.packageName;
         new AlertDialog.Builder(this)
                 .setTitle("Cần cập nhật WebView")
