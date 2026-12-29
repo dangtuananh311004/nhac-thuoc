@@ -1,3 +1,6 @@
 DocPDF.xcodeproj/
 Info.plist
 build/
+Cohere/
+Model/
+Vendor/

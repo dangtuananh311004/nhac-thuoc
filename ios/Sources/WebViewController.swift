@@ -29,10 +29,10 @@ final class WebViewController: UIViewController {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        let ears = "window.__docpdfChunk = \(ChunkFormer.available); window.__docpdfTiny = \(TinyASR.available)"
+        let ears = "window.__docpdfChunk = \(ChunkFormer.available); window.__docpdfTiny = \(TinyASR.available); window.__docpdfCohere = \(Cohere.available)"
         config.userContentController.addUserScript(
             WKUserScript(source: ears, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
-        // Chỉ nạp sẵn bộ nghe mặc định; ChunkFormer nặng hơn nhiều nên chỉ nạp khi người dùng chọn.
+        // Chỉ nạp sẵn bộ nghe mặc định; ChunkFormer và Cohere nặng hơn nhiều nên chỉ nạp khi người dùng chọn.
         if TinyASR.available { TinyASR.shared.warm() } else if ChunkFormer.available { ChunkFormer.shared.warm() }
         if let url = Bundle.main.url(forResource: "speech-shim", withExtension: "js"),
            let js = try? String(contentsOf: url, encoding: .utf8) {
@@ -62,6 +62,7 @@ final class WebViewController: UIViewController {
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         ChunkFormer.shared.unload()
+        Cohere.shared.unload()
         TinyASR.shared.unload()
     }
 
@@ -199,6 +200,13 @@ extension WebViewController: WKNavigationDelegate {
         // Câu mẫu cho bộ nghe trong máy: -thuWav <file wav 16 kHz, 16 bit, một kênh, đầu file 44 byte>
         if let p = UserDefaults.standard.string(forKey: "thuWav"), let d = FileManager.default.contents(atPath: p), d.count > 44 {
             wav = d.subdata(in: 44..<d.count).base64EncodedString()
+            let pcm = d.subdata(in: 44..<d.count), t0 = Date()
+            // Lượt mới thay lượt cũ, nên gọi lượt hai sau khi lượt một xong
+            Cohere.shared.transcribe(pcm) {
+                self.report(String(format: "Cohere (cả nạp model) %.2f giây: %@", -t0.timeIntervalSinceNow, String(describing: $0)))
+                let t = Date()
+                Cohere.shared.transcribe(pcm) { self.report(String(format: "Cohere %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0))) }
+            }
             for _ in 0..<2 {
                 let t = Date()
                 TinyASR.shared.transcribe(d.subdata(in: 44..<d.count), hints: "pump list, drawing") { self.report(String(format: "TinyASR %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0))) }
@@ -208,7 +216,7 @@ extension WebViewController: WKNavigationDelegate {
         webView.callAsyncJavaScript("""
             const lines = [], report = t => lines.push(t);
             report('trang đã mở · bộ nghe: ' + Ask.voiceSource());
-            for (const [ten, tai] of [['TinyASR', window.DocPDFTiny], ['ChunkFormer', window.DocPDFChunk]]) if (wav && tai) {
+            for (const [ten, tai] of [['TinyASR', window.DocPDFTiny], ['ChunkFormer', window.DocPDFChunk], ['Cohere', window.DocPDFCohere]]) if (wav && tai) {
               const b = Uint8Array.from(atob(wav), c => c.charCodeAt(0)), pcm = Float32Array.from(new Int16Array(b.buffer), v => v / 32768), t = performance.now();
               report('trang nhờ ' + ten + ' nghe: ' + await tai.transcribe(pcm, 'pump list').catch(e => 'lỗi ' + e.message) + ' · ' + Math.round(performance.now() - t) + ' ms');
             }

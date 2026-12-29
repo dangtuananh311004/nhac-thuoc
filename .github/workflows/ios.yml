@@ -33,6 +33,15 @@ jobs:
           mkdir -p ra && mv tam/int8.onnx ra/chunkformer.onnx && cp goc/vocab.txt ra/chunkformer-vocab.txt
           python -c "import soundfile as sf; x,r=sf.read('nguon/samples/audios/audio_2.wav',dtype='int16'); sf.write('ra/cau-thu.wav',x,r,'PCM_16')"
           ls -l ra
+      - uses: actions/cache@v4
+        id: giuco
+        with:
+          path: Cohere
+          key: cohere-${{ hashFiles('ios/lay-cohere.py') }}
+      - name: Lấy Cohere Transcribe 2.0 Nano
+        if: steps.giuco.outputs.cache-hit != 'true'
+        run: python3 ios/lay-cohere.py Cohere
+      - run: mv Cohere ra/Cohere && find ra -type f -size +0 | xargs ls -l
       - uses: actions/upload-artifact@v4
         with: { name: model, path: ra, compression-level: 0, retention-days: 3 }
   build:
@@ -50,7 +59,7 @@ jobs:
         id: truoc
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view ios-v1.3.0 --json assets --jq '.assets[].name' 2>/dev/null | grep -q DocPDF.ipa && echo "roi=1" >> "$GITHUB_OUTPUT" || true
+          gh release view ios-v1.4.0 --json assets --jq '.assets[].name' 2>/dev/null | grep -q DocPDF.ipa && echo "roi=1" >> "$GITHUB_OUTPUT" || true
           xcodebuild -version | grep -q 'Xcode 26' || sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - uses: actions/download-artifact@v4
         if: steps.truoc.outputs.roi != '1'
@@ -58,7 +67,7 @@ jobs:
       - name: Lấy ONNX Runtime và biên dịch TinyASR
         if: steps.truoc.outputs.roi != '1'
         run: |
-          mv ios/Model/cau-thu.wav ios/thu.wav && ls -l ios/Model
+          mv ios/Model/cau-thu.wav ios/thu.wav && mv ios/Model/Cohere ios/Cohere && ls -l ios/Model ios/Cohere
           curl -fsSL --retry 3 -o /tmp/ort.zip https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.30.0/microsoft.ml.onnxruntime.1.30.0.nupkg
           echo "30df119bd9164eaa187666d93147448fdd4a9a1a3caf83f1505daf7af2d1c5d2  /tmp/ort.zip" | shasum -a 256 -c
           unzip -q /tmp/ort.zip 'build/native/include/*' 'runtimes/ios/*' -d /tmp/ort
@@ -80,7 +89,7 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO -quiet build
           mkdir -p build/Payload
           cp -R build/dev/Build/Products/Release-iphoneos/DocPDF.app build/Payload/
-          cd build && zip -qry DocPDF.ipa Payload && ls -l DocPDF.ipa
+          cd build && zip -qry DocPDF.ipa Payload && ls -l DocPDF.ipa && unzip -l DocPDF.ipa | grep -c 'Cohere/.*onnx'
       - uses: actions/upload-artifact@v4
         if: steps.truoc.outputs.roi != '1'
         with:
@@ -92,8 +101,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view ios-v1.3.0 >/dev/null 2>&1 || gh release create ios-v1.3.0 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.3" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn. Hai bộ nghe tiếng Việt trong app: (1) TinyASR của Telegram, GPL-3.0-or-later, mã nguồn https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0, không sửa gì; (2) khanhld/chunkformer-ctc-large-vie (Khanh Le), CC BY-NC 4.0, đã chuyển sang ONNX và nén 8 bit. Mã nguồn của app: nhánh ios-app của kho này, tại đúng commit của bản phát hành."
-          gh release upload ios-v1.3.0 ios/build/DocPDF.ipa || echo 'máy khác đã đưa lên trước'
+          gh release view ios-v1.4.0 >/dev/null 2>&1 || gh release create ios-v1.4.0 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.4" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn. Ba bộ nghe trong app: (1) TinyASR của Telegram, GPL-3.0-or-later, mã nguồn https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0, không sửa gì; (2) khanhld/chunkformer-ctc-large-vie (Khanh Le), CC BY-NC 4.0, đã chuyển sang ONNX và nén 8 bit; (3) Cohere Transcribe 2.0 Nano của Cohere Labs, Apache-2.0, bản ONNX nén 4 bit của whisperian. Mã nguồn của app: nhánh ios-app của kho này, tại đúng commit của bản phát hành."
+          gh release upload ios-v1.4.0 ios/build/DocPDF.ipa || echo 'máy khác đã đưa lên trước'
   thu:
     needs: model
     if: ${{ !contains(github.event.head_commit.message, '[chỉ đóng gói]') }}
@@ -109,7 +118,7 @@ jobs:
         with: { name: model, path: ios/Model }
       - name: Lấy ONNX Runtime và biên dịch TinyASR
         run: |
-          mv ios/Model/cau-thu.wav ios/thu.wav && ls -l ios/Model
+          mv ios/Model/cau-thu.wav ios/thu.wav && mv ios/Model/Cohere ios/Cohere && ls -l ios/Model ios/Cohere
           curl -fsSL --retry 3 -o /tmp/ort.zip https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.30.0/microsoft.ml.onnxruntime.1.30.0.nupkg
           echo "30df119bd9164eaa187666d93147448fdd4a9a1a3caf83f1505daf7af2d1c5d2  /tmp/ort.zip" | shasum -a 256 -c
           unzip -q /tmp/ort.zip 'build/native/include/*' 'runtimes/ios/*' -d /tmp/ort

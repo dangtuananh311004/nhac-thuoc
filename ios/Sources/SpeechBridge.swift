@@ -69,6 +69,10 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             }
             return
         }
+        if cmd == "warm" {           // trang vừa chọn bộ nghe này: nạp sẵn để câu đầu không phải chờ
+            if body["engine"] as? String == "cohere" { ChunkFormer.shared.unload(); Cohere.shared.warm() }
+            return
+        }
         if cmd == "transcribe" {     // trang gửi đoạn đã thu, model trong máy chép thành chữ
             guard let b64 = body["b64"] as? String, let pcm = Data(base64Encoded: b64) else { return }
             let done: (Result<String, Error>) -> Void = { [weak self] result in
@@ -77,7 +81,13 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
                 case .failure(let e): self?.reply(id, ["error": e.localizedDescription])
                 }
             }
-            if body["engine"] as? String == "tiny" {
+            let engine = body["engine"] as? String
+            // Hai bộ nghe nặng không giữ trong bộ nhớ cùng lúc
+            if engine != "cohere" { Cohere.shared.unload() }
+            if engine != "chunk" { ChunkFormer.shared.unload() }
+            if engine == "cohere" {
+                Cohere.shared.transcribe(pcm, done: done)
+            } else if engine == "tiny" {
                 TinyASR.shared.transcribe(pcm, hints: body["hints"] as? String ?? "", done: done)
             } else {
                 ChunkFormer.shared.transcribe(pcm, done: done)

@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.3"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "1.4"
+    CURRENT_PROJECT_VERSION: "6"
 targets:
   DocPDF:
     type: application
@@ -16,6 +16,11 @@ targets:
       - Assets.xcassets
       # model nghe tiếng Việt và giấy phép, workflow tải lúc đóng gói (xem .github/workflows/ios.yml)
       - path: Model
+        optional: true
+        buildPhase: resources
+      # Cohere Transcribe 2.0 Nano, giữ nguyên cây thư mục (xem ios/lay-cohere.py)
+      - path: Cohere
+        type: folder
         optional: true
         buildPhase: resources
     dependencies:

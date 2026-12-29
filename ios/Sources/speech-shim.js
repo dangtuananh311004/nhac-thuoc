@@ -119,13 +119,13 @@
     };
   }
 
-  /* ===== Bộ nghe tiếng Việt chạy ngay trong máy: TinyASR và ChunkFormer =====
-     Trang gọi DocPDFTiny.transcribe(âm thanh 16 kHz, từ gợi ý) hoặc DocPDFChunk.transcribe(âm thanh 16 kHz)
+  /* ===== Bộ nghe tiếng Việt chạy ngay trong máy: TinyASR, ChunkFormer và Cohere =====
+     Trang gọi DocPDFTiny.transcribe(âm thanh 16 kHz, từ gợi ý) hoặc DocPDFChunk, DocPDFCohere .transcribe(âm thanh 16 kHz)
      và nhận về chữ; cách dùng do trang quyết định. */
-  if (window.__docpdfChunk || window.__docpdfTiny) {
+  if (window.__docpdfChunk || window.__docpdfTiny || window.__docpdfCohere) {
     const waiting = new Map(); let k = 0;
     window.__chunkformer = (id, d) => { const w = waiting.get(id); if (!w) return; waiting.delete(id); if (d.error) w.no(new Error(d.error)); else w.ok(d.text || ''); };
-    const ear = engine => ({ transcribe(f, hints) {
+    const ear = engine => ({ warm() { port.postMessage({ cmd: 'warm', id: 0, engine }); }, transcribe(f, hints) {
       const b = new Uint8Array(f.length * 2), v = new DataView(b.buffer);
       for (let i = 0; i < f.length; i++) v.setInt16(i * 2, Math.max(-1, Math.min(1, f[i])) * 32767, true);
       let s = ''; for (let i = 0; i < b.length; i += 8190) s += btoa(String.fromCharCode.apply(null, b.subarray(i, i + 8190)));   // 8190 chia hết cho 3 nên ghép được
@@ -133,6 +133,10 @@
     } });
     if (window.__docpdfChunk) window.DocPDFChunk = ear('chunk');
     if (window.__docpdfTiny) window.DocPDFTiny = ear('tiny');
+    if (window.__docpdfCohere) {
+      window.DocPDFCohere = ear('cohere');
+      try { if (localStorage.getItem('pdfr:ear') === 'co') window.DocPDFCohere.warm(); } catch {}
+    }
   }
 
   const words = t => t.split(/\s+/).filter(Boolean);
