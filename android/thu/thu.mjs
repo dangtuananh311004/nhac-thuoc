@@ -22,6 +22,8 @@ async function page() {   // nối vào trang trong app
   }
   throw new Error('không thấy trang trong app');
 }
+// bỏ màn chào lần đầu của Chrome, để trang mở thẳng
+sh(`echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome`);
 adb('install', '-r', '-g', apk);
 sh(`am start -W -n ${PK}/.MainActivity`); await sleep(6000);
 let p = await page();
@@ -43,7 +45,7 @@ if (wav && fs.existsSync(wav)) {
 ok('thu âm', /^\d/.test(await p.js('const R=pcmRec(); await R.ready; await new Promise(r=>setTimeout(r,1500)); const s=R.seconds(); R.close(); return s>0.8?s.toFixed(2)+"s":"không có tiếng "+s')));
 // bấm đăng nhập: app phải bật trình duyệt, không mở trang Google trong app
 await p.js('setTimeout(()=>Sync.tap(),50)'); await sleep(7000); shot('dang-nhap');
-const top = sh('dumpsys activity activities').match(/(?:topResumedActivity|ResumedActivity)[^\n]*/)?.[0] || ''; ok('đăng nhập mở trình duyệt', !!top && !top.includes(PK + '/'), top);
+const top = sh('dumpsys activity activities').match(/(?:topResumedActivity|ResumedActivity)[^\n]*/)?.[0] || ''; ok('đăng nhập mở trình duyệt', top.includes('com.android.chrome/'), top);
 // kết quả đăng nhập quay về app; state sai thì phải bị bỏ
 const st = (await p.js('return localStorage.getItem("pdfr:gstate")')); p.close();
 sh(`am start -a android.intent.action.VIEW -d 'docpdf://oauth#access_token=gia\\&expires_in=3600\\&state=app-SAI'`); await sleep(5000); p = await page();
