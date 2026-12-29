@@ -603,16 +603,20 @@ body.sky #home{overflow:hidden!important}
 #chat.kb .csheet{padding-bottom:0;border-radius:28px}
 /* bảng hỏi không che trang: phần trang phía trên vẫn kéo, zoom được */
 #chat{pointer-events:none}#chat .cback{display:none}#chat.show .csheet{pointer-events:auto}
-.csheet{height:62vh;height:62dvh}
+.csheet{height:var(--ch,62dvh);max-height:calc(100dvh - env(safe-area-inset-top) - 8px);overflow:hidden}
+#chat.drag .csheet{transition:none}
 #chat .cgrab{height:22px;width:100%;cursor:pointer;touch-action:none}
-#chat .chead{touch-action:none}
+#chat .chead,#chat .cbar,#cup{touch-action:none}
 /* dạng thanh: chỉ có ô lệnh ở cuối trang */
 .cbar{display:none}
 #chat.mini .cgrab,#chat.mini .chead,#chat.mini .cseg,#chat.mini #clist{display:none}
 #chat.mini .csheet{height:auto;background:none;border:0;box-shadow:none;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none}
 #chat.mini .ccomp{border-top:0;padding:0 10px 8px!important}
 #chat.mini .cbox{background:rgba(18,21,48,.93);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 14px 34px -12px rgba(0,0,0,.75)}
-#chat.mini .cbar{display:flex;align-items:center;gap:8px;padding:2px 0 0 6px}
+#chat.mini .cbar{position:relative;display:flex;align-items:center;gap:8px;padding:8px 0 0 6px}
+#chat.mini .cbar::before{content:"";position:absolute;left:50%;top:3px;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:rgba(255,255,255,.26)}
+/* đang kéo thì chỗ ngón tay đặt lên phải còn đó (chỉ ẩn đi), nếu không iPhone sẽ ngắt thao tác kéo */
+#chat.drag:not(.mini) .cbar,#chat.drag.mini .cgrab,#chat.drag.mini .chead{display:flex;position:absolute;left:0;right:0;top:0;opacity:0;pointer-events:none}
 #cup{flex:1;min-width:0;height:32px;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#ffd166;text-align:left}
 #cup span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #cup svg{flex:none;width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.4}
@@ -5691,7 +5695,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     const vv = window.visualViewport; if (!vv) return;
     const kb = Math.max(0, innerHeight - vv.height - vv.offsetTop);
     sheet.style.bottom = kb + 'px';
-    sheet.style.maxHeight = (vv.height - 12) + 'px';
+    sheet.style.maxHeight = kb > 80 ? `calc(${vv.height}px - env(safe-area-inset-top) - 8px)` : '';
     root.classList.toggle('kb', kb > 80);
   }
   if (window.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
@@ -5818,11 +5822,40 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   })();
   $('#cclose').onclick = $('#cbarx').onclick = close;
   $('#cup').onclick = expand;
-  for (const el of [root.querySelector('.cgrab'), root.querySelector('.chead')]) {   // chạm hoặc vuốt xuống để thu về thanh lệnh
-    let y0 = null;
-    el.addEventListener('pointerdown', e => { y0 = e.clientY; });
-    addEventListener('pointerup', e => { if (y0 === null) return; const dy = e.clientY - y0; y0 = null; if (dy > 40 || (el.className === 'cgrab' && Math.abs(dy) < 8)) toBar(); });
-    addEventListener('pointercancel', () => { y0 = null; });
+  /* Kéo thanh lên thành cửa sổ, kéo tiếp để cao thấp tuỳ ý; kéo xuống thấp quá thì về lại thanh. Độ cao được nhớ cho lần sau. */
+  {
+    const HK = 'pdfr:chatH', LOW = 250, topH = () => sheet.parentNode.clientHeight;
+    const setH = f => root.style.setProperty('--ch', (f * 100).toFixed(1) + 'dvh');
+    const kept = () => { const f = parseFloat(localStorage.getItem(HK)); return f > 0.2 && f <= 1 ? f : 0.62; };
+    setH(kept());
+    let g = null, dragged = 0;
+    const start = e => { if (g || !e.isPrimary || !apiKey()) return; g = { id: e.pointerId, y0: e.clientY, h0: sheet.offsetHeight, y: e.clientY, t: e.timeStamp, v: 0, on: false, mini: root.classList.contains('mini')}; };
+    for (const el of [root.querySelector('.cgrab'), root.querySelector('.chead'), root.querySelector('.cbar')]) el.addEventListener('pointerdown', start);
+    addEventListener('pointermove', e => {
+      if (!g || e.pointerId !== g.id) return;
+      const up = g.y0 - e.clientY;
+      if (!g.on) { if (Math.abs(up) < 7) return; g.on = true; root.classList.add('drag'); }
+      const dt = e.timeStamp - g.t; if (dt > 0) g.v = 0.6 * (g.y - e.clientY) / dt + 0.4 * g.v;   // px/ms, dương là đang vuốt lên
+      g.y = e.clientY; g.t = e.timeStamp;
+      const h = g.h0 + up, low = h < LOW;
+      if (!low) { g.f = Math.min(1, h / topH()); setH(g.f); }
+      if (low !== root.classList.contains('mini')) { if (low) { setBar(true); updateIn(); } else expand(); }
+    });
+    const end = e => {
+      if (!g || e.pointerId !== g.id) return;
+      const q = g; g = null; root.classList.remove('drag');
+      if (!q.on) return;
+      dragged = performance.now();
+      const v = e.timeStamp - q.t < 80 ? q.v : 0, mini = root.classList.contains('mini');
+      if (q.mini && v > 0.35) { setH(kept()); if (mini) expand(); else updateIn(); }   // vuốt nhanh lên: mở ở độ cao đã nhớ
+      else if (!mini && v < -0.7) { setH(kept()); toBar(); }   // vuốt nhanh xuống: về thanh
+      else if (!mini && q.f) { try { localStorage.setItem(HK, q.f.toFixed(3)); } catch {} updateIn(); }
+      else if (mini) input.blur();
+    };
+    addEventListener('pointerup', end); addEventListener('pointercancel', end);
+    root.querySelector('.cgrab').onclick = toBar;
+    // vừa kéo xong thì không tính là bấm vào nút nằm dưới ngón tay
+    root.addEventListener('click', e => { if (performance.now() - dragged < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
   }
   $('#backBtn').addEventListener('click', close); $('#editBtn').addEventListener('click', close); $('#findBtn').addEventListener('click', close);
   $('#cmore').onclick = settings;
