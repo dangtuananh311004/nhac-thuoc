@@ -42,8 +42,13 @@ typedef struct { double t0, t1; } Lan;
     for (int i = 0; i < 6; i++) { [self chum:c g0:120 g1:200 m:CGPointMake(20, 30) truoc:.12 pre:70 lechNhac:.06]; nghi(.15); } nghi(4);  // 10..15 kéo 1 ngón trước
     for (int i = 0; i < 6; i++) { [self chum:c g0:120 g1:200 m:CGPointMake(-15, 25) truoc:.03 pre:6 lechNhac:.05]; nghi(.1); }             // 16..21 như tay thật
     for (int i = 0; i < 4; i++) { [self chum:c g0:220 g1:130 m:CGPointMake(10, -20) truoc:.03 pre:6 lechNhac:.05]; nghi(.1); } nghi(1);    // 22..25 thu nhỏ
+    // thu nhỏ: đang kéo một ngón rồi chụm lại, ở nhiều chỗ trên màn hình
+    CGPoint cho[] = { {130, 250}, {215, 430}, {300, 600} };
+    for (int k = 0; k < 3; k++) { nghi(3.2); for (int i = 0; i < 3; i++) { [self chum:cho[k] g0:120 g1:200 m:o truoc:.1 pre:50 lechNhac:.05]; nghi(.12); }
+        for (int i = 0; i < 4; i++) { [self chum:cho[k] g0:200 g1:125 m:CGPointMake(8, 12) truoc:.12 pre:60 lechNhac:.06]; nghi(.12); } } nghi(1);
     XCUIScreenshot *s = XCUIScreen.mainScreen.screenshot; [s.PNGRepresentation writeToFile:[NSString stringWithFormat:@"/tmp/thu-%@.png", ban] atomically:YES];
 }
 
+- (void)testCu { [self chay:@"cu"]; }
 - (void)testMoi { [self chay:@"moi"]; }
 @end
