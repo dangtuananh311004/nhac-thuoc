@@ -697,16 +697,19 @@ body.sky .pform input{background:rgba(255,255,255,.09)!important;border-color:rg
 body.sky .pform input::placeholder{color:rgba(255,255,255,.45)}
 body.sky .pform .pseg{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.1)}
 body.sky .pform .pseg button:not(.on){color:rgba(255,255,255,.62)}
+body.sky #modal.top .panel:has(.pform){background:rgba(22,25,50,.95)!important;color:#e9ecff;--ink:#e9ecff;--mut:rgba(220,225,255,.7);--line:rgba(255,255,255,.14);--grp:rgba(255,255,255,.07);--grp2:rgba(255,255,255,.14);--chip:rgba(255,255,255,.1);box-shadow:0 30px 60px -22px rgba(0,0,0,.8),inset 0 0 0 1px rgba(255,255,255,.12)}
+body.sky .pform label,body.sky .pform .pseg button:not(.on){color:rgba(255,255,255,.86)}
+body.sky .pform .ptest{color:rgba(255,255,255,.86)}body.sky .pform .ptest.ok{color:#7dffb0}body.sky .pform .ptest.bad{color:#ffa79f}
 #modal.top:has(.pform){padding-top:calc(env(safe-area-inset-top) + 10px)}
 #modal.top .panel:has(.pform){max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .prow{display:flex;gap:8px}.prow input{flex:1;min-width:0}
 .ppick{flex:none;padding:0 14px;border-radius:12px;font-weight:700;font-size:14px;color:#11142e;background:#ffd166}
 .plist{display:none;max-height:240px;overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:12px;background:rgba(127,127,140,.12);box-shadow:inset 0 0 0 1px rgba(127,127,140,.22);margin-top:-4px}
 .plist.open{display:block}
-.plist .pg{padding:8px 12px 2px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;opacity:.55}
-.plist .pmsg{padding:10px 12px;font-size:12.5px;line-height:1.4;opacity:.7}
+.plist .pg{padding:8px 12px 2px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;opacity:.8}
+.plist .pmsg{padding:10px 12px;font-size:13px;line-height:1.4;opacity:.9}
 .plist button{display:flex;flex-direction:column;align-items:flex-start;width:100%;padding:8px 12px;text-align:left;color:inherit;border-top:1px solid rgba(127,127,140,.14)}
-.plist button b{font-size:14.5px;font-weight:600;font-family:ui-monospace,Menlo,monospace}.plist button small{font-size:12px;opacity:.6}
+.plist button b{font-size:14.5px;font-weight:600;font-family:ui-monospace,Menlo,monospace}.plist button small{font-size:12px;opacity:.8}
 .pnote{font-size:12.5px;line-height:1.45;opacity:.65}
 .ptest{font-size:13px;line-height:1.4;min-height:0}.ptest.ok{color:#7dffb0}.ptest.bad{color:#ff8a80}
 .dbtns .tst{flex:0 0 auto;padding:0 16px}
@@ -4777,6 +4780,7 @@ const Ask = (() => {
   function pretty(id) {
     const raw = String(id || '').trim(); let t = raw.split('/').pop();
     t = t.replace(/^(?:(?:us|eu|apac|global)\.)?(?:anthropic|openai)\./i, '');
+    if (/claude[-_ ]/i.test(t)) t = t.replace(/^.*?(?=claude[-_ ])/i, '').replace(/[\s_]+/g, '-');   // người bán hay thêm chữ phía trước: vip-claude-…, [kiro]claude-…
     let m = /^claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:[-.](\d{1,2}))?(?![\d])(.*)$/i.exec(t);
     const old = /^claude-(\d+)(?:-(\d))?-(opus|sonnet|haiku)(.*)$/i.exec(t);   // kiểu tên cũ: claude-3-7-sonnet-…
     if (!m && old) m = [old[0], old[3], old[1], old[2], old[4]];
@@ -5475,7 +5479,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
             for (const [g, list] of groups) { if (groups.length > 1) head(g); for (const [id, nm, sub] of list) row(id, nm, sub, id === curM, () => choose(id)); }
             if (!ids.length) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Máy chủ không trả danh sách, đây là các model phổ biến. Người bán có thể đặt tên khác.'; L.prepend(d); }
             else if (none) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Người bán không có model nào trong danh sách của bạn, hoặc đặt tên khác. Bạn có thể gõ tên model.'; L.prepend(d); }
-            else if (!groups.some(g => g[0] === 'Claude')) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = 'Người bán không có model Claude nào cho key này.'; L.appendChild(d); }
+            else if (claudeNote(groups)) { const d = document.createElement('div'); d.className = 'mmsg'; d.textContent = claudeNote(groups); L.prepend(d); }
           }
           if (none) row('', 'Gõ tên model khác…', '', false, async () => {
             const r = await askText({ title: 'Tên model', placeholder: 'ví dụ gpt-6.2-sol', ok: 'Dùng', icon: 'spark', value: curM });
@@ -5548,7 +5552,29 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         const oldKey = localStorage.getItem(CKEY) || '';
         q('key').placeholder = oldKey ? 'Giữ nguyên key đã lưu (…' + oldKey.slice(-4) + ')' : 'Dán key người bán đưa';
         const paint = () => segs.forEach(b => b.classList.toggle('on', b.dataset.f === fmt));
-        segs.forEach(b => b.onclick = () => { fmt = b.dataset.f; paint(); }); paint();
+        const famOf = () => fmt === 'anthropic' ? 'claude' : 'gpt', kindOf = id => pretty(id).kind;
+        const held = { claude: {}, gpt: {} };   // model đã chọn của từng kiểu, để đổi qua lại không mất
+        let picked = false;
+        // đổi kiểu thì đổi luôn model: Anthropic đi với Claude, OpenAI đi với GPT
+        const swapModels = async () => {
+          const fam = famOf();
+          for (const n of ['model', 'vmodel']) {
+            const v = q(n).value.trim(), k = kindOf(v);
+            if (v && (k === fam || k === 'other')) continue;
+            if (v) held[k][n] = v; q(n).value = held[fam][n] || '';
+          }
+          p.querySelectorAll('.plist').forEach(x => x.classList.remove('open')); out.className = 'ptest'; out.textContent = ''; sync();
+          const v = read(); if (q('model').value.trim() || !v.base || !v.key) return;
+          out.textContent = 'Đang tìm model ' + (fam === 'claude' ? 'Claude' : 'GPT') + '…';
+          const ids = await fetchIds(); if (famOf() !== fam || !p.isConnected) return;
+          out.textContent = '';
+          if (q('model').value.trim()) return;
+          const g = modelGroups(ids, fmt, '', fam)[0];
+          if (ids.length && g) { q('model').value = g[1][0][0]; if (g[0] === CLAUDE_ALT) out.textContent = ALTCLAUDE; }
+          else { out.className = 'ptest bad'; out.textContent = !ids.length ? 'Máy chủ không trả danh sách model. Bấm Chọn hoặc gõ tên model.' : fam === 'claude' ? NOCLAUDE : 'Key này không có model GPT nào trong danh sách của bạn.'; }
+          sync();
+        };
+        segs.forEach(b => b.onclick = () => { picked = true; if (fmt === b.dataset.f) return; fmt = b.dataset.f; paint(); swapModels(); }); paint();
         const read = () => ({ type: 'custom', fmt, base: q('base').value.trim().replace(/\/+$/, ''), relay: p0.base && q('base').value.trim().replace(/\/+$/, '') === p0.base ? (p0.relay || '') : '', model: q('model').value.trim(), vmodel: q('vmodel').value.trim(), key: q('key').value.trim() || oldKey });
         const okb = p.querySelector('.ok'), tst = p.querySelector('.tst');
         const sync = () => { const v = read(); okb.disabled = tst.disabled = !(/^https?:\/\/\S+$/.test(v.base) && v.model && v.key); };
@@ -5561,24 +5587,22 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
           box.innerHTML = '<div class="pmsg">Đang lấy danh sách từ máy chủ…</div>'; box.classList.add('open');
           const ids = await fetchIds();
           box.innerHTML = '';
-          const groups = modelGroups(ids, fmt, q(name).value.trim());
-          box.innerHTML = (ids.length ? (noneOf(groups) ? '<div class="pmsg">Người bán không có model nào trong danh sách của bạn, hoặc đặt tên khác. Hãy hỏi tên model rồi gõ vào ô trên.</div>' : groups.some(g => g[0] === 'Claude') ? '' : '<div class="pmsg">Người bán không có model Claude nào cho key này.</div>') : '<div class="pmsg">Máy chủ không trả danh sách, đây là các model chính hiện có. Người bán có thể đặt tên khác, khi đó hãy gõ tay vào ô trên.</div>') +
+          const fam = famOf(), groups = modelGroups(ids, fmt, q(name).value.trim(), fam);
+          const msg = !ids.length ? 'Máy chủ không trả danh sách, đây là các model chính hiện có. Người bán có thể đặt tên khác, khi đó hãy gõ tay vào ô trên.'
+            : fam === 'claude' ? claudeNote(groups) : noneOf(groups) ? 'Người bán không có model GPT nào trong danh sách của bạn, hoặc đặt tên khác. Hãy hỏi tên model rồi gõ vào ô trên.' : '';
+          box.innerHTML = (msg ? `<div class="pmsg">${esc(msg)}</div>` : '') +
             groups.map(([g, list]) => `<div class="pg">${esc(g)}</div>` + list.map(([id, nm, note]) => `<button type="button" data-id="${esc(id)}"${q(name).value === id ? ' class="on"' : ''}><b>${esc(nm)}${q(name).value === id ? ' ✓' : ''}</b>${note ? `<small>${esc(note)}</small>` : ''}</button>`).join('')).join('');
           box.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => { q(name).value = b.dataset.id; box.classList.remove('open'); sync(); });
         });
         // lấy danh sách model, tự nhận kiểu OpenAI hay Anthropic: kiểu đang chọn không trả gì thì thử kiểu kia
         let idc = { k: '', p: null };
         function fetchIds() {
-          const v = read(), k = v.base + '|' + v.key + '|' + fmt;
+          const v = read(), k = v.base + '|' + v.key;
           if (idc.k === k && idc.p) return idc.p;
           idc = { k, p: (async () => {
             const b = { ...v, base: v.relay || v.base };
-            let ids = await listModels(b).catch(() => []);
-            if (!ids.length) {
-              const other = fmt === 'openai' ? 'anthropic' : 'openai';
-              const alt = await listModels({ ...b, fmt: other }).catch(() => []);
-              if (alt.length) { fmt = other; paint(); idc.k = v.base + '|' + v.key + '|' + fmt; ids = alt; }
-            }
+            const ids = await listModels(b).catch(() => []);
+            if (ids.only && ids.only !== fmt && !picked) { fmt = ids.only; paint(); swapModels(); }   // chưa tự chọn kiểu thì theo kiểu máy chủ trả lời
             return ids;
           })() };
           return idc.p;
@@ -5588,9 +5612,10 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
         const prefetch = () => { clearTimeout(pre); pre = setTimeout(async () => {
           const v = read(); if (!/^https?:\/\/\S+\.\S+/.test(v.base) || !v.key) return;
           const ids = await fetchIds();
-          if (ids.length && !q('model').value.trim()) { const g = modelGroups(ids, fmt)[0]; if (g) { q('model').value = g[1][0][0]; sync(); } }
+          if (ids.length && !q('model').value.trim()) { const g = modelGroups(ids, fmt, '', famOf())[0]; if (g) { q('model').value = g[1][0][0]; sync(); } }
         }, 700); };
         q('base').addEventListener('input', prefetch); q('key').addEventListener('input', prefetch); if (p0.base) prefetch();
+        if (fmt === 'anthropic' && kindOf(q('model').value) === 'gpt') swapModels();
         const save = v => { const { key, ...rest } = v; localStorage.setItem(PKEY, JSON.stringify(rest)); localStorage.setItem(CKEY, key); localStorage.removeItem(GKEY); client = null; };
         tst.onclick = async () => {
           const v = read(), keep = { p: localStorage.getItem(PKEY), k: localStorage.getItem(CKEY) };
@@ -5628,19 +5653,38 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   /* Danh sách để chọn: chỉ các model trong WANTED mà người bán có, mỗi tên một dòng. Người bán hay có nhiều mã cho cùng
      một model (thêm ngày, tiền tố, đuôi -thinking): lấy mã đang dùng, không thì mã gọn nhất.
      Model đang dùng mà nằm ngoài danh sách thì vẫn hiện, để biết app đang hỏi model nào. */
-  function modelGroups(ids, fmt, curM = '') {
+  // only: chỉ lấy một họ ('gpt' hay 'claude'), dùng cho bảng nhập key vì mỗi kiểu kết nối đi với một họ
+  function modelGroups(ids, fmt, curM = '', only = '') {
     const rows = (ids.length ? ids : WANTED()).map(id => ({ id, ...pretty(id) }));
-    const take = known => known.map(([base, note]) => {
-      const same = rows.filter(r => r.base === base).sort((a, b) => (b.id === curM) - (a.id === curM) || a.id.length - b.id.length);
-      return same.length && [same[0].id, same[0].name, note];
-    }).filter(Boolean);
-    const g = ['GPT', take(KNOWN.openai)], c = ['Claude', take(MODELS.map(m => [m[0], m[2]]))];
-    const out = (fmt === 'anthropic' ? [c, g] : [g, c]).filter(x => x[1].length);
-    if (curM && !out.some(x => x[1].some(y => y[0] === curM))) out.unshift(['Đang dùng', [[curM, prettyName(curM), 'Không nằm trong danh sách rút gọn']]]);
+    const pick = same => same.sort((a, b) => (b.id === curM) - (a.id === curM) || a.id.length - b.id.length)[0];
+    const take = known => known.map(([base, note]) => { const x = pick(rows.filter(r => r.base === base)); return x && [x.id, x.name, note]; }).filter(Boolean);
+    const g = ['GPT', take(KNOWN.openai)]; let c = ['Claude', take(MODELS.map(m => [m[0], m[2]]))];
+    // người bán không có bản Claude nào trong danh sách: đưa ra các bản Claude họ có, để vẫn dùng được Claude
+    if (!c[1].length) {
+      const ver = n => parseFloat(n.split(' ').pop()) || 0, by = new Map();
+      for (const r of rows) if (r.kind === 'claude') by.set(r.base, [...(by.get(r.base) || []), r]);
+      c = [CLAUDE_ALT, [...by.values()].map(pick).sort((a, b) => ver(b.name) - ver(a.name)).map(x => [x.id, x.name, ''])];
+    }
+    const out = (only ? [only === 'claude' ? c : g] : fmt === 'anthropic' ? [c, g] : [g, c]).filter(x => x[1].length);
+    if (curM && !(only && pretty(curM).kind !== only) && !out.some(x => x[1].some(y => y[0] === curM))) out.unshift(['Đang dùng', [[curM, prettyName(curM), ids.length ? 'Máy chủ không liệt kê model này' : '']]]);
     return out;
   }
+  const CLAUDE_ALT = 'Claude người bán đang có';
+  const NOCLAUDE = 'Key này không có model Claude nào. Muốn dùng Claude, bạn hỏi người bán gói có Claude.';
+  const ALTCLAUDE = 'Người bán không có Opus 5.6, Sonnet 5.6, Fable 5.2 hay Haiku 5.5, chỉ có các bản Claude khác.';
+  const claudeNote = groups => groups.some(g => g[0] === 'Claude') ? '' : groups.some(g => g[0] === CLAUDE_ALT) ? ALTCLAUDE : NOCLAUDE;
   const noneOf = groups => !groups.some(g => g[0] !== 'Đang dùng');
+  /* CLIProxyAPI trả danh sách kiểu Anthropic thì giả tên mọi model không phải Claude: "claude-fable-5-dd-" + tên thật viết ngược
+     (gpt-6.2-sol thành claude-fable-5-dd-los-2.6-tpg). Đổi về tên thật; tên thật gửi lên máy chủ vẫn chạy. */
+  const realId = id => { const m = /^claude-fable-5-dd-(.+)$/i.exec(id); return m ? [...m[1]].reverse().join('') : id; };
+  // hỏi cả hai kiểu rồi gộp, vì có máy chủ chỉ liệt kê Claude ở kiểu Anthropic
   async function listModels(v) {
+    const two = await Promise.all(['openai', 'anthropic'].map(fmt => listOne({ ...v, fmt }).catch(() => [])));
+    const all = [...new Set(two.flat())].sort();
+    all.only = two[0].length && !two[1].length ? 'openai' : two[1].length && !two[0].length ? 'anthropic' : '';
+    return all;
+  }
+  async function listOne(v) {
     if (!/^https?:\/\/\S+$/.test(v.base) || !v.key) return [];
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
     try {
@@ -5652,7 +5696,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       }
       if (!j) return [];
       const arr = Array.isArray(j) ? j : (j.data || j.models || []);
-      return [...new Set(arr.map(x => typeof x === 'string' ? x : x.id || x.name).filter(Boolean))].sort();
+      return [...new Set(arr.map(x => typeof x === 'string' ? x : x.id || x.name).filter(Boolean).map(realId))].sort();
     } finally { clearTimeout(t); }
   }
   /* chuyển giọng nói thành chữ qua máy chủ người bán (/audio/transcriptions) */
