@@ -2245,7 +2245,9 @@ async function flattenToNew(rec) {
 let cur = null, pdf = null, pageProxies = [], els = [], zoom = 1, baseW = 0, curPage = 1, renderTasks = new Map(), hiTasks = new Map(), saveT, openToken = 0;
 let editMode = false, tool = 'hand', undoStack = [];
 const viewer = $('#viewer'), pagesEl = $('#pages');
-const MIN_Z = 0.5, MAX_Z = 10;
+const MIN_Z = 0.5, MAX_Z = 60;
+// Trình duyệt chỉ dàn được trang dài khoảng 33 triệu px, nên file rất nhiều trang có mức phóng tối đa thấp hơn
+const maxZoom = () => { let h = 1; for (const d of els) h += pageProxies[d._idx].getViewport({ scale: baseW, rotation: pageRot(d._idx) }).height; return Math.min(MAX_Z, Math.max(10, Math.floor(3e7 / h))); };
 const DPR = () => Math.min(window.devicePixelRatio || 1, 3);
 
 const COLORS = { pen: ['#1b1b1b', '#e0322a', '#1f62f0', '#16935a', '#f08c00'], hl: ['#ffe500', '#8af36d', '#62d6ff', '#ff8ad2'], txt: ['#1b1b1b', '#e0322a', '#1f62f0', '#16935a'] };
@@ -2340,6 +2342,7 @@ function buildPages() {
   });
   $('#pageCount').textContent = els.length;
   baseW = fitWidth();
+  zoom = Math.min(zoom, maxZoom());
   layout();
 }
 
@@ -2585,7 +2588,7 @@ function restoreAnchor(a, cx, cy) {
   viewer.scrollTop = a.el.offsetTop + a.fy * a.el.offsetHeight - cy;
 }
 function setZoom(z, cx, cy, animate = true) {
-  z = Math.min(MAX_Z, Math.max(MIN_Z, z));
+  z = Math.min(pdf ? maxZoom() : MAX_Z, Math.max(MIN_Z, z));
   if (!pdf || Math.abs(z - zoom) < 0.001) { if (animate) bump(); return; }
   if (cx == null) { cx = viewer.clientWidth / 2; cy = viewer.clientHeight / 2; }
   const pt = padTop(), old = zoom;
@@ -2617,7 +2620,7 @@ function showZoom() {
 }
 // chạm giới hạn: rung nhẹ
 function bump() { pagesEl.animate && pagesEl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.015)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); showZoom(); }
-const STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+const STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 15, 20, 30, 40, 60];
 $('#zoomIn').onclick = () => setZoom(STEPS.find(s => s > zoom + 0.01) || MAX_Z);
 $('#zoomOut').onclick = () => setZoom([...STEPS].reverse().find(s => s < zoom - 0.01) || MIN_Z);
 $('#zoomLbl').onclick = () => setZoom(1);
@@ -2631,7 +2634,7 @@ viewer.addEventListener('touchstart', e => {
     cancelStroke();
     const r = viewer.getBoundingClientRect();
     const [cx, cy] = midOf(e.touches, r);
-    pinch = { d0: dist(e.touches), cx, cy, ratio: 1, dx: 0, dy: 0, r };
+    pinch = { d0: dist(e.touches), cx, cy, ratio: 1, dx: 0, dy: 0, r, max: pdf ? maxZoom() : MAX_Z };
     pagesEl.style.transformOrigin = `${viewer.scrollLeft + cx}px ${viewer.scrollTop + cy - padTop()}px`;
     pagesEl.classList.add('zooming');
     holdRender(100000);
@@ -2642,7 +2645,7 @@ viewer.addEventListener('touchmove', e => {
   if (pinch && e.touches.length === 2) {
     e.preventDefault();
     const [mx, my] = midOf(e.touches, pinch.r);
-    pinch.ratio = Math.min(MAX_Z / zoom, Math.max(MIN_Z / zoom, dist(e.touches) / pinch.d0));
+    pinch.ratio = Math.min(pinch.max / zoom, Math.max(MIN_Z / zoom, dist(e.touches) / pinch.d0));
     pinch.dx = mx - pinch.cx; pinch.dy = my - pinch.cy;
     if (!pinchRaf) pinchRaf = requestAnimationFrame(() => { pinchRaf = 0; if (pinch) pagesEl.style.transform = `translate(${pinch.dx}px,${pinch.dy}px) scale(${pinch.ratio})`; });
   }
@@ -5985,7 +5988,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       case 'goto_page': if (!inReader()) return false; goTo(a.page); await sleep(300); return;
       case 'next_page': if (inReader()) goTo(curPage + 1); return;
       case 'prev_page': if (inReader()) goTo(curPage - 1); return;
-      case 'zoom': if (inReader() && a.page > 0) { setZoom(Math.min(10, Math.max(0.25, a.page / 100))); await sleep(400); } return;
+      case 'zoom': if (inReader() && a.page > 0) { setZoom(a.page / 100); await sleep(400); } return;
       case 'fit_width': if (inReader()) { setZoom(1); await sleep(300); } return;
       case 'search': await toLibrary(); setSearch(true); $('#q').value = a.text; renderLibrary(); return;
       case 'open_folder': await toLibrary(); Folders.setSel(folder ? folder.id : ''); renderLibrary(); return;
