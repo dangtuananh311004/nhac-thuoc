@@ -2631,17 +2631,22 @@ function anchorAt(cx, cy) {
   if (!el) return null;
   return { el, fx: (x - el.offsetLeft) / el.offsetWidth, fy: (y - el.offsetTop) / el.offsetHeight };
 }
-function restoreAnchor(a, cx, cy, grow = false) {
+// Đưa điểm a của trang về đúng (cx, cy) trên màn hình. keep: nếu trang thấp hơn màn hình (bản vẽ nằm ngang) nên không cuộn tới
+// đó được thì thêm khoảng trống trên hoặc dưới cho đủ, để điểm đang xem không bị giật đi.
+function restoreAnchor(a, cx, cy, keep = false) {
   if (!a) return;
-  const top = a.el.offsetTop + a.fy * a.el.offsetHeight - cy, last = els[els.length - 1];
-  pagesEl.style.paddingBottom = '';
-  if (grow) { // trang nằm ngang thấp hơn màn hình thì không cuộn tới điểm đang phóng được: thêm khoảng trống bên dưới cho đủ
-    const need = Math.min(top, last.offsetTop + last.offsetHeight - viewer.clientHeight * 0.3)
-      + viewer.clientHeight - pagesEl.offsetTop - pagesEl.offsetHeight - parseFloat(getComputedStyle(viewer).paddingBottom);
-    if (need > 0) pagesEl.style.paddingBottom = Math.ceil(need) + 'px';
+  const st = pagesEl.style, H = viewer.clientHeight, first = els[0], last = els[els.length - 1];
+  st.paddingTop = st.paddingBottom = '';
+  const goal = () => a.el.offsetTop + a.fy * a.el.offsetHeight - cy;
+  if (keep && zoom > 1.02) {
+    const up = Math.min(-goal(), H * 0.45 - first.offsetTop);
+    if (up > 0) st.paddingTop = Math.ceil(up) + 'px';
+    const down = Math.min(goal(), last.offsetTop + last.offsetHeight - H * 0.3)
+      + H - pagesEl.offsetTop - pagesEl.offsetHeight - parseFloat(getComputedStyle(viewer).paddingBottom);
+    if (down > 0) st.paddingBottom = Math.ceil(down) + 'px';
   }
   viewer.scrollLeft = a.el.offsetLeft + a.fx * a.el.offsetWidth - cx;
-  viewer.scrollTop = top;
+  viewer.scrollTop = goal();
 }
 function setZoom(z, cx, cy, animate = true) {
   z = Math.min(pdf ? maxZoom() : MAX_Z, Math.max(MIN_Z, z));
@@ -2654,7 +2659,7 @@ function setZoom(z, cx, cy, animate = true) {
   holdRender(anim ? 470 : 120); // không vẽ lại trang khi đang phóng, tránh giật
   zoom = z;
   layout();
-  restoreAnchor(a, cx, cy, z > old);
+  restoreAnchor(a, cx, cy, true);
   if (anim) {
     // phóng mượt từ cỡ cũ sang cỡ mới (chỉ dùng transform, chạy trên GPU), giữ nguyên điểm đang nhìn
     if (zoomAnim) zoomAnim.cancel();
@@ -2703,7 +2708,8 @@ function startPinch(t) {
   if (!a) return;
   stopZoomAnim();
   const px = a.el.offsetLeft + a.fx * a.el.offsetWidth, py = a.el.offsetTop + a.fy * a.el.offsetHeight;
-  pinch = { ids: [t[0].identifier, t[1].identifier], a, px, py, mx, my, r, s: a.s, s0: a.s, d0: dist(t), max: pinch ? pinch.max : maxZoom() };
+  let wide = 1; for (const d of els) wide = Math.max(wide, d.offsetWidth);
+  pinch = { wide, ids: [t[0].identifier, t[1].identifier], a, px, py, mx, my, r, s: a.s, s0: a.s, d0: dist(t), max: pinch ? pinch.max : maxZoom() };
   pagesEl.style.transformOrigin = `${px - pagesEl.offsetLeft}px ${py - pagesEl.offsetTop}px`;
   pagesEl.classList.add('zooming');
   viewer.style.overflow = 'hidden';
@@ -2712,6 +2718,10 @@ function startPinch(t) {
 function showPinch() {
   cancelAnimationFrame(pinchRaf); pinchRaf = 0;
   const p = pinch; if (!p) return;
+  // mép trái, phải của trang không rời mép màn hình ngay trong lúc chụm, để lúc nhấc tay không phải kéo về
+  const w = p.wide * p.s, room = p.r.width - 16, off = (p.a.fx * p.a.el.offsetWidth + (p.wide - p.a.el.offsetWidth) / 2) * p.s;
+  const left = p.mx - off, fit = w <= room ? (p.r.width - w) / 2 : Math.min(8, Math.max(p.r.width - 8 - w, left));
+  p.mx = fit + off;
   pagesEl.style.transform = `translate(${p.mx - (p.px - viewer.scrollLeft)}px,${p.my - (p.py - viewer.scrollTop)}px) scale(${p.s})`;
 }
 // bắt đầu chụm: bỏ các lần vẽ dở ở cỡ cũ (trang đã có ảnh nền thì vẫn hiện), nhường máy cho việc phóng
@@ -2752,7 +2762,7 @@ function endPinch() {
   if (!pdf) return;
   holdRender(120);
   if (Math.abs(p.s - 1) > 0.0005) { zoom = Math.min(p.max, Math.max(MIN_Z, zoom * p.s)); layout(); }
-  restoreAnchor(p.a, p.mx, p.my, p.s > 0.999);
+  restoreAnchor(p.a, p.mx, p.my, true);
   // ra ngoài mép tài liệu thì trang không cuộn tới đó được: trượt nhẹ về mép thay vì nhảy
   const b = p.a.el.getBoundingClientRect(), dx = p.mx + p.r.left - b.left - p.a.fx * b.width, dy = p.my + p.r.top - b.top - p.a.fy * b.height;
   if (Math.hypot(dx, dy) > 2 && pagesEl.animate) {
