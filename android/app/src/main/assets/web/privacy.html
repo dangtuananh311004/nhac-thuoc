@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chính sách quyền riêng tư · Đọc PDF</title>
+<style>
+  body{font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:720px;margin:0 auto;padding:32px 20px 60px;color:#1d1f2e;background:#f7f7fb}
+  h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:28px 0 6px}p,li{margin:6px 0}
+  .muted{color:#6b6f85;font-size:14px}hr{border:0;border-top:1px solid #dfe1ec;margin:36px 0}
+  a{color:#3346c8}
+</style>
+</head>
+<body>
+<h1>Chính sách quyền riêng tư</h1>
+<p class="muted">App “Đọc PDF” · cập nhật ngày 27/12/2026</p>
+
+<p>Đọc PDF là app đọc và ghi chú file PDF chạy hoàn toàn trong trình duyệt. App không có máy chủ riêng và không thu thập dữ liệu của bạn.</p>
+
+<h2>Dữ liệu lưu trên máy của bạn</h2>
+<ul>
+  <li>File PDF, ghi chú, thư mục, trang đang đọc và cài đặt được lưu trong bộ nhớ của trình duyệt trên máy bạn.</li>
+  <li>API key của dịch vụ AI (nếu bạn dán vào) chỉ lưu trên máy đó. Key không được gửi lên Google Drive hay bất kỳ nơi nào khác, ngoài máy chủ AI mà bạn chọn.</li>
+</ul>
+
+<h2>Google Drive</h2>
+<ul>
+  <li>Khi bạn bật đồng bộ, app dùng tài khoản Google của bạn để lưu file PDF và ghi chú vào thư mục “Đọc PDF” trong Google Drive của chính bạn. Mục đích duy nhất là để mở được tài liệu trên nhiều máy.</li>
+  <li>Mặc định app chỉ xin quyền với những file do chính app tạo ra (quyền <code>drive.file</code>).</li>
+  <li>Khi bạn tự bật tính năng dùng chung thư mục, app xin thêm quyền xem và sửa file trong Drive (quyền <code>drive</code>). Quyền này chỉ dùng để đọc, ghi, chia sẻ và khôi phục file trong thư mục dùng chung. App không đọc hay thay đổi các file khác trong Drive của bạn.</li>
+  <li>Trong thư mục dùng chung, những người được chia sẻ có thể xem, sửa, thêm và gỡ tài liệu. Chủ thư mục có thể tắt chia sẻ bất cứ lúc nào.</li>
+  <li>Dữ liệu Drive đi thẳng giữa trình duyệt của bạn và Google. App không chuyển dữ liệu này cho bên thứ ba và không dùng nó cho quảng cáo.</li>
+  <li>Muốn thu hồi quyền, vào <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a> rồi chọn bỏ quyền truy cập của app.</li>
+</ul>
+
+<h2>Trợ lý AI và điều khiển bằng giọng nói</h2>
+<ul>
+  <li>Tính năng này chỉ chạy khi bạn tự dán API key. Khi đó, câu hỏi của bạn, ảnh hoặc chữ của trang đang đọc, và danh sách tên file, tên thư mục được gửi trực tiếp từ trình duyệt tới máy chủ AI mà bạn chọn (Anthropic hoặc một máy chủ khác do bạn nhập). Dữ liệu này được xử lý theo chính sách của nhà cung cấp đó.</li>
+  <li>Nhận giọng nói dùng tính năng có sẵn của trình duyệt hoặc điện thoại. Nếu bạn bật “Nghe bằng máy chủ AI”, bản thu âm lệnh nói được gửi tới máy chủ AI bạn đã chọn để chuyển thành chữ.</li>
+</ul>
+
+<h2>Xoá dữ liệu</h2>
+<p>Bạn có thể xoá từng file trong app, ngắt kết nối Google Drive trong menu đồng bộ, xoá API key trong phần cài đặt AI, hoặc xoá dữ liệu trang web trong cài đặt trình duyệt.</p>
+
+<h2>Liên hệ</h2>
+<p>Gửi câu hỏi tại trang <a href="https://github.com/dangtuananh311004/nhac-thuoc/issues">GitHub Issues</a> của dự án.</p>
+
+<hr>
+<h1 lang="en">Privacy Policy</h1>
+<div lang="en">
+<p>“Đọc PDF” is a PDF reader that runs entirely in your browser. It has no backend server and does not collect your data.</p>
+<h2>Data stored on your device</h2>
+<p>PDF files, annotations, folders, reading position and settings are stored in your browser’s local storage. An AI API key you paste is stored only on that device and is sent only to the AI provider you choose.</p>
+<h2>Google Drive</h2>
+<p>If you turn on sync, the app stores your PDFs and annotations in a folder named “Đọc PDF” in your own Google Drive so you can open them on other devices. By default it requests the <code>drive.file</code> scope, which covers only files the app creates. If you turn on folder sharing, it also requests the <code>drive</code> scope, used only to read, write, share and restore files in the shared folder. Drive data goes directly between your browser and Google. It is never transferred to third parties or used for advertising. The app’s use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. You can revoke access at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>.</p>
+<h2>AI assistant and voice control</h2>
+<p>These features run only if you provide your own API key. Your question, the current page image or text, and file and folder names are sent from your browser directly to the AI provider you selected. If you enable server transcription, your voice recording is also sent to that provider.</p>
+<h2>Contact</h2>
+<p>Please use the project’s <a href="https://github.com/dangtuananh311004/nhac-thuoc/issues">GitHub Issues</a> page.</p>
+</div>
+</body>
+</html>

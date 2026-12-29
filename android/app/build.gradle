@@ -1,0 +1,43 @@
+plugins { id 'com.android.application' version '8.13.0' }
+
+// Chìa khoá ký app nằm ngoài mã nguồn (xem README). Không có keystore.properties thì bản release chưa ký.
+def keyFile = rootProject.file('keystore.properties')
+def keys = new Properties()
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
+android {
+    namespace 'com.docpdf.reader'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.docpdf.reader'
+        minSdk 29
+        targetSdk 35
+        versionCode 1          // tăng lên 1 mỗi lần đóng gói bản mới
+        versionName '1.0'
+    }
+    signingConfigs {
+        if (keyFile.exists()) release {
+            storeFile rootProject.file(keys['storeFile'])
+            storePassword keys['storePassword']
+            keyAlias keys['keyAlias']
+            keyPassword keys['keyPassword']
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keyFile.exists()) signingConfig signingConfigs.release
+            ndk { abiFilters 'arm64-v8a' }                 // điện thoại thật
+        }
+        debug { ndk { abiFilters 'arm64-v8a', 'x86_64' } }  // x86_64 cho máy giả lập
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildFeatures { buildConfig true }
+    androidResources { noCompress += 'onnx' }               // để nạp model thẳng từ APK, không phải chép ra
+    lint { checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.30.0'
+}
