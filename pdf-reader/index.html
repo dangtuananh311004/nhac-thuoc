@@ -601,6 +601,24 @@ body.sky #home{overflow:hidden!important}
 .csheet{position:absolute;left:0;right:0;bottom:0;margin:0 auto;width:min(100%,620px);height:86vh;height:86dvh;display:flex;flex-direction:column;color:#e9ecff;background:linear-gradient(180deg,rgba(22,26,60,.92),rgba(8,10,28,.96));-webkit-backdrop-filter:blur(26px) saturate(170%);backdrop-filter:blur(26px) saturate(170%);border:1px solid rgba(255,255,255,.12);border-bottom:0;border-radius:28px 28px 0 0;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 -18px 50px -16px rgba(0,0,0,.9);transform:translateY(105%);transition:transform .5s cubic-bezier(.2,.9,.25,1);padding-bottom:env(safe-area-inset-bottom)}
 #chat.show .csheet{transform:none}
 #chat.kb .csheet{padding-bottom:0;border-radius:28px}
+/* bảng hỏi không che trang: phần trang phía trên vẫn kéo, zoom được */
+#chat{pointer-events:none}#chat .cback{display:none}#chat.show .csheet{pointer-events:auto}
+.csheet{height:62vh;height:62dvh}
+#chat .cgrab{height:22px;width:100%;cursor:pointer;touch-action:none}
+#chat .chead{touch-action:none}
+/* dạng thanh: chỉ có ô lệnh ở cuối trang */
+.cbar{display:none}
+#chat.mini .cgrab,#chat.mini .chead,#chat.mini .cseg,#chat.mini #clist{display:none}
+#chat.mini .csheet{height:auto;background:none;border:0;box-shadow:none;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+#chat.mini .ccomp{border-top:0;padding:0 10px 8px!important}
+#chat.mini .cbox{background:rgba(18,21,48,.93);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 14px 34px -12px rgba(0,0,0,.75)}
+#chat.mini .cbar{display:flex;align-items:center;gap:8px;padding:2px 0 0 6px}
+#cup{flex:1;min-width:0;height:32px;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#ffd166;text-align:left}
+#cup span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cup svg{flex:none;width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.4}
+#cbarx{flex:none;width:34px;height:32px;display:grid;place-items:center;color:rgba(233,236,255,.75)}
+#cbarx svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2.4}
+body:has(#chat.show) #bottom{opacity:0;pointer-events:none}
 .cgrab{display:grid;place-items:center;height:14px}.cgrab i{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.22)}
 .chead{display:flex;align-items:center;gap:8px;padding:2px 10px 6px 14px}
 .cav{width:52px;height:52px;border-radius:17px;display:grid;place-items:center;color:#11142e;background:radial-gradient(circle at 35% 30%,#fff3c4,#ffd166 55%,#e8a93c);box-shadow:0 0 26px -6px rgba(255,209,102,.75);margin:0 auto 12px}
@@ -755,7 +773,7 @@ body.night .fhl i{mix-blend-mode:screen}
 #vgo{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#ffd166;box-shadow:0 0 16px -4px rgba(255,209,102,.8)}
 #vgo svg{width:22px;height:22px;stroke:#11142e;stroke-width:2.6}
 #vgo:disabled{background:rgba(255,255,255,.14);box-shadow:none}#vgo:disabled svg{stroke:rgba(255,255,255,.5)}
-#ptt{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:calc(env(safe-area-inset-bottom) + 14px);z-index:21;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;color:#ffd166;background:rgba(18,21,48,.82);border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 26px -10px rgba(0,0,0,.7),0 0 20px -8px rgba(255,209,102,.5);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .18s,background .18s,opacity .2s}
+#ptt{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 14px);z-index:21;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;color:#ffd166;background:rgba(18,21,48,.82);border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 26px -10px rgba(0,0,0,.7),0 0 20px -8px rgba(255,209,102,.5);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .18s,background .18s,opacity .2s}
 /* sóng âm */
 .wave{display:none;align-items:center;gap:10px;width:100%;box-sizing:border-box}
 .wave.on{display:flex}
@@ -773,9 +791,11 @@ body.night .fhl i{mix-blend-mode:screen}
 body:has(#chat.show) #ptt,body:has(#modal.show) #ptt{opacity:0;pointer-events:none}
 body:has(#reader:not(.hidden)) #ptt{width:48px;height:48px;bottom:calc(env(safe-area-inset-bottom) + 8px)}
 body:has(#reader:not(.hidden)) #ptt svg{width:22px;height:22px}
-body:has(#reader:not(.hidden)) #navRow .row{padding-left:58px}
-body.sky #cont{left:86px}
-#voice .cin{padding-left:84px!important}
+/* đang sửa: đưa micro lên trên thanh công cụ để không che nút */
+body:has(#reader:not(.hidden) #editRow:not(.hidden)) #ptt{bottom:calc(env(safe-area-inset-bottom) + 128px)}
+body:has(#reader:not(.hidden)) #navRow .row{padding-right:58px}
+body.sky #cont{right:86px}
+#voice .cin{padding-right:84px!important}
 </style>
 </head>
 <body class="sky">
@@ -936,7 +956,7 @@ body.sky #cont{left:86px}
     </header>
     <div class="cseg"><button data-s="view">Màn hình</button><button data-s="page" class="on">Trang này</button><button data-s="doc">Cả tài liệu</button></div>
     <div id="clist"></div>
-    <div class="cin ccomp"><div class="cbox"><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
+    <div class="cin ccomp"><div class="cbox"><div class="cbar"><button id="cup" aria-label="Mở đoạn chat"><svg class="i"><use href="#i-up"/></svg><span></span></button><button id="cbarx" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
   </section>
 </div>
 <script>
@@ -4305,7 +4325,7 @@ const Ask = (() => {
   const left = () => { const b = bal(); return b ? b.usd - (usage().usd - b.used) : null; };
 
   const root = $('#chat'), sheet = root.querySelector('.csheet'), list = $('#clist'), input = $('#cinput'), sendB = $('#csend');
-  let sdk = null, client = null, clientKey = '', scope = 'page', stream = null, docFor = null, view = null, viewKey = '';
+  let sdk = null, client = null, clientKey = '', scope = 'page', stream = null, docFor = null, view = null, viewKey = '', picked = false, askPage = 0;
   const chats = new Map(); // id tài liệu -> { api: [...], ui: [{role, text}], docSent }
   /* Nhà cung cấp: Claude (mặc định) hoặc máy chủ khác do người dùng nhập (kiểu OpenAI hoặc kiểu Anthropic).
      Key của máy chủ khác lưu riêng, cũng chỉ trên máy này. */
@@ -4342,7 +4362,7 @@ const Ask = (() => {
   }
   function contextKey(rec) {
     const p = prov();
-    return JSON.stringify([rec.editRev || '', rec.contextRev || '', scope, scope === 'page' ? curPage : 0, p.type, p.fmt, p.base, p.relay, model()]);
+    return JSON.stringify([rec.editRev || '', rec.contextRev || '', scope, scope === 'page' ? (stream ? askPage : curPage) : 0, p.type, p.fmt, p.base, p.relay, model()]);
   }
   function chatOf(rec) {
     let c = chats.get(rec.id);
@@ -4403,7 +4423,7 @@ const Ask = (() => {
   }
   function render() {
     list.innerHTML = '';
-    if (!apiKey()) { list.appendChild(setupCard()); updateIn(); return; }
+    if (!apiKey()) { setBar(false); list.appendChild(setupCard()); updateIn(); return; }
     const c = cur && chatOf(cur);
     if (!c || !c.ui.length) list.appendChild(welcome());
     else for (const m of c.ui) list.appendChild(bubble(m));
@@ -4445,6 +4465,8 @@ const Ask = (() => {
     const l = left();
     root.querySelector('.ctt b').textContent = custom() ? 'Trợ lý' : 'Claude';
     $('#cmodel').textContent = scopeName() + (l != null && !custom() ? ' · còn ~' + money(Math.max(0, l)) : '');
+    $('#cup span').textContent = scopeName();
+    input.placeholder = scope === 'view' ? 'Hỏi về phần đang hiện trên màn hình…' : scope === 'doc' ? 'Hỏi về cả tài liệu…' : 'Hỏi về trang ' + curPage + '…';
     $('#cmchipT').textContent = modelName() + (effOK() ? ' · ' + effortName() : '');
     root.querySelectorAll('.cseg button').forEach(b => b.classList.toggle('on', b.dataset.s === scope));
   }
@@ -4771,12 +4793,31 @@ Nét vẽ tay, khoanh tròn, tô sáng là do người dùng thêm vào để ch
     return 'Máy chủ báo lỗi ' + e.status + (msg ? ': ' + String(msg).slice(0, 200) : '') + '.';
   }
 
+  /* Gửi xong thì ô chữ phải trống. Hai thứ có thể điền chữ cũ trở lại: bộ nghe trả chữ muộn, và bàn phím iPhone
+     chốt nốt từ đang gõ sau khi ô đã xoá. Nên bỏ mọi kết quả nghe còn dở, và chặn chữ cũ quay lại trong chốc lát. */
+  let dropVoice = () => {}, sentQ = '', sentAt = 0;
+  function clearInput(q) {
+    dropVoice();
+    if (matchMedia('(pointer:coarse)').matches) input.blur();   // cất bàn phím để thấy câu trả lời
+    sentQ = q; sentAt = performance.now();
+    input.value = ''; grow();
+  }
+  function dropGhost() {
+    if (!sentQ || performance.now() - sentAt > 1500) { sentQ = ''; return; }
+    const v = input.value.trim(); if (!v) return;
+    if (v === sentQ || v === sentQ.split(/\s+/).pop()) input.value = '';
+    else if (v.startsWith(sentQ)) input.value = v.slice(sentQ.length).trimStart();
+  }
+
   /* ----- gửi câu hỏi, nhận câu trả lời dần dần ----- */
   async function send(q) {
     q = (q || input.value).trim();
     if (!q || stream || !cur || !apiKey()) return;
+    refreshView();
+    askPage = curPage;
     const rec = cur, c = chatOf(rec), sentScope = scope;
-    input.value = ''; grow();
+    clearInput(q);
+    if (root.classList.contains('mini')) { setBar(false); render(); }   // có câu hỏi rồi mới mở phần trả lời
     if (list.querySelector('.cwel')) list.innerHTML = '';
     const um = { role: 'user', key: c.key, text: q, ctx: scopeName() };
     const am = { role: 'assistant', key: c.key, text: '', live: true };
@@ -5596,17 +5637,29 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   }
 
   /* ----- mở / đóng ----- */
+  const setBar = on => root.classList.toggle('mini', on);
+  /* Trang phía sau vẫn kéo, zoom được trong lúc bảng hỏi đang mở, nên phải ghi lại vị trí đang xem mỗi khi nó đổi.
+     Đang phóng to thì tự chọn "Màn hình", trừ khi người dùng đã tự chọn phạm vi. */
+  function refreshView(opening) {
+    if (stream || !cur || !pdf) return;
+    const v = snapView(); if (!v) { if (opening) view = null; return; }
+    const moved = v.key !== viewKey;
+    if (!moved && view && !opening && v.h !== view.h) return;   // chỉ là bàn phím hiện lên làm khung nhìn thấp đi
+    view = v; viewKey = v.key;
+    if (!moved) return;
+    if (opening) picked = false;
+    if (!picked) scope = v.zoomed ? 'view' : scope === 'view' ? 'page' : scope;
+  }
   // want: 'view' là hỏi về màn hình, 'page' là hỏi về trang hoặc tài liệu; bỏ trống thì đang phóng to sẽ tự chọn "Màn hình"
   function open(want) {
     if (!cur || !pdf) return;
-    if (docFor !== cur.id) { docFor = cur.id; scope = 'page'; viewKey = ''; }
+    if (docFor !== cur.id) { docFor = cur.id; scope = 'page'; viewKey = ''; picked = false; }
     if (!stream) {
-      view = snapView();
-      const moved = !!view && view.key !== viewKey; viewKey = view ? view.key : '';
-      if (want === 'view' && view) scope = 'view';
-      else if (want === 'page' || !view) { if (scope === 'view') scope = 'page'; }
-      else if (view.zoomed) { if (moved) scope = 'view'; }   // chưa di chuyển thì giữ phạm vi người dùng vừa chọn
-      else if (scope === 'view') scope = 'page';
+      refreshView(true);
+      if (want === 'view' && view) { scope = 'view'; picked = false; }
+      else if ((want === 'page' || !view) && scope === 'view') scope = 'page';
+      // chạm nút AI: chỉ hiện thanh lệnh; hỏi bằng giọng nói thì câu hỏi được gửi ngay nên mở luôn phần trả lời
+      setBar(!want && !!apiKey());
     }
     root.classList.remove('hidden');
     requestAnimationFrame(() => root.classList.add('show'));
@@ -5614,10 +5667,24 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   }
   function close() {
     if (stream) stream.abort();
+    dropVoice();
     root.classList.remove('show');
     input.blur();
     setTimeout(() => { if (!root.classList.contains('show')) root.classList.add('hidden'); }, 420);
   }
+  let viewT = 0;
+  viewer.addEventListener('scroll', () => {
+    if (!root.classList.contains('show') || stream) return;
+    clearTimeout(viewT); viewT = setTimeout(() => {
+      if (!root.classList.contains('show') || stream) return;
+      const was = scope; refreshView();
+      if (scope !== was && list.querySelector('.cwel')) render(); else updateIn();
+    }, 200);
+  }, { passive: true });
+  // thu phần trả lời về thanh lệnh, hoặc mở ra lại
+  function toBar() { if (!apiKey()) return close(); setBar(true); input.blur(); updateIn(); }
+  function expand() { setBar(false); render(); }
+  function toggle() { if (!root.classList.contains('show')) open(); else if (stream) root.classList.contains('mini') ? expand() : toBar(); else close(); }
   const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; updateIn(); };
   // bàn phím iPhone: đẩy bảng lên đúng phần màn hình còn thấy
   function fit() {
@@ -5628,7 +5695,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     root.classList.toggle('kb', kb > 80);
   }
   if (window.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
-  input.addEventListener('input', grow);
+  input.addEventListener('input', () => { dropGhost(); grow(); });
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); send(); } });
   input.addEventListener('focus', () => setTimeout(() => { fit(); list.scrollTop = list.scrollHeight; }, 350));
   sendB.onclick = () => { if (stream) stream.abort(); else send(); };
@@ -5688,10 +5755,10 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       catch { if (R) R.close(); if (current !== recordingId) return; if (!recWant) { ui(''); return; } recWant = false; return kb('Không mở được micro. Kiểm tra quyền Micro trong Cài đặt của thiết bị.'); }
       if (!recWant || current !== recordingId) { R.close(); if (current === recordingId) ui(''); return; }
       const hint = cur ? cur.name.replace(/\.pdf$/i, '') : '';
-      const live = listen(R, hint, t => { if (mr) set(base + t); });
+      const live = listen(R, hint, t => { if (mr && current === recordingId) set(base + t); });
       mr = { state: 'recording', stop: async () => {
         mr = null; recWant = false;
-        if (discard) { live.stop(); R.close(); set(base.trim()); ui(''); waveOff(); return; }
+        if (discard) { live.stop(); R.close(); if (current === recordingId) set(base.trim()); ui(''); waveOff(); return; }
         ui('wait'); mic.disabled = true; cw.busy('Đang chép chữ…');
         try {
           const pcm = await finishAudio(R);
@@ -5721,6 +5788,13 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       ui('on'); cbox.classList.add('rec'); cw.rec(R.stream, R.an);
     }
     function recStop(cancel) { recWant = false; discard = !!cancel; if (mr && mr.state !== 'inactive') { try { mr.stop(); } catch {} } else if (!mr) ui(''); }
+    // gửi rồi: bỏ phần nghe còn dở, để chữ của câu vừa gửi không quay lại ô
+    dropVoice = () => {
+      recordingId++;
+      if (recWant || mr) recStop(true);
+      if (r) finish(true);
+      n++; closing = null; ui(''); waveOff();
+    };
     mic.addEventListener('pointerdown', e => {
       e.preventDefault(); if (pid !== null) return;
       if (mr) { recStop(); return; }   // thao tác giữ trước bị ngắt: chạm là dừng ghi âm
@@ -5742,31 +5816,39 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     mic.addEventListener('contextmenu', e => e.preventDefault());
     mic.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   })();
-  $('#cclose').onclick = close;
+  $('#cclose').onclick = $('#cbarx').onclick = close;
+  $('#cup').onclick = expand;
+  for (const el of [root.querySelector('.cgrab'), root.querySelector('.chead')]) {   // chạm hoặc vuốt xuống để thu về thanh lệnh
+    let y0 = null;
+    el.addEventListener('pointerdown', e => { y0 = e.clientY; });
+    addEventListener('pointerup', e => { if (y0 === null) return; const dy = e.clientY - y0; y0 = null; if (dy > 40 || (el.className === 'cgrab' && Math.abs(dy) < 8)) toBar(); });
+    addEventListener('pointercancel', () => { y0 = null; });
+  }
+  $('#backBtn').addEventListener('click', close); $('#editBtn').addEventListener('click', close); $('#findBtn').addEventListener('click', close);
   $('#cmore').onclick = settings;
   $('#cmodelBtn').onclick = pickModel;
   $('#cmchip').onclick = pickModel;
-  root.querySelector('.cback').onclick = close;
   root.querySelectorAll('.cseg button').forEach(b => b.onclick = () => {
     if (scope === b.dataset.s) return;
     if (b.dataset.s === 'view' && !view) return;
     scope = b.dataset.s;
     if (scope === 'doc' && els.length > 60) toast(`Gửi cả ${els.length} trang sẽ tốn hơn ở câu hỏi đầu; các câu sau dùng lại nên rẻ hơn.`, 4000);
+    picked = true;
     const c = cur && chatOf(cur);
     if (!c || !c.ui.length) render(); else updateIn();
   });
   list.addEventListener('click', e => {
     const a = e.target.closest('.pref'); if (!a) return;
     const n = +a.dataset.p;
-    if (n >= 1 && n <= els.length) { close(); setTimeout(() => goTo(n), 250); }
+    if (n >= 1 && n <= els.length) { toBar(); goTo(n); }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('show') && !modal.classList.contains('show')) close(); });
   // nút chìa khoá ở màn hình chính: chưa có key thì chọn nhà cung cấp, có rồi thì mở cài đặt
   function setup() { if (!apiKey()) pickProv(); else settings(); }
   function mark() { const b = document.getElementById('apiBtn'); if (b) b.classList.toggle('on', !!apiKey()); }
-  return { open, close, send, setup, mark, provForm, transcribeWav, listen, hear, fixText, serverVoice, voiceMenu, voiceSource, voiceError, finishAudio, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, callAnth, oaiErr, errText: e => custom() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
+  return { open, close, toggle, send, setup, mark, provForm, transcribeWav, listen, hear, fixText, serverVoice, voiceMenu, voiceSource, voiceError, finishAudio, client: getClient, prov, custom, oai, model, hasKey: () => !!apiKey(), callOpenAI, callAnth, oaiErr, errText: e => custom() ? oaiErr(e) : sdk ? errText(e) : '', count: (u, m, free) => { const c = costOf(u, m || 'claude-haiku-5-5'); if (free) c.usd = 0; addUsage(c); updateIn(); return c; }, get isOpen() { return root.classList.contains('show'); } };
 })();
-$('#askBtn').onclick = () => Ask.open();
+$('#askBtn').onclick = () => Ask.toggle();
 /* ================= Điều khiển bằng giọng nói =================
    Nói (hoặc gõ) một câu tiếng Việt; Claude Haiku đọc danh sách file/thư mục hiện có, hiểu ý
    và trả về các thao tác. App tự làm các thao tác đó; xoá luôn hỏi lại trước. */
@@ -6408,7 +6490,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
 })();
 $('#apiBtn').onclick = () => Ask.setup();
 Ask.mark(); setInterval(Ask.mark, 2000);
-/* Nút micro nổi ở góc trái dưới, có ở mọi màn: giữ để nói, nhả ra là chạy lệnh.
+/* Nút micro nổi ở góc phải dưới, có ở mọi màn: giữ để nói, nhả ra là chạy lệnh.
    Trượt ngón tay ra xa rồi nhả để huỷ; chạm nhanh thì nhắc giữ để nói. */
 (() => {
   const b = $('#ptt'); let pid = null, sx = 0, sy = 0, far = false, t0 = 0;
