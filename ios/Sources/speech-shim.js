@@ -119,17 +119,20 @@
     };
   }
 
-  /* ===== ChunkFormer: bộ nghe tiếng Việt chạy ngay trong máy =====
-     Trang gọi DocPDFChunk.transcribe(âm thanh 16 kHz) và nhận về chữ; cách dùng do trang quyết định. */
-  if (window.__docpdfChunk) {
+  /* ===== Bộ nghe tiếng Việt chạy ngay trong máy: TinyASR và ChunkFormer =====
+     Trang gọi DocPDFTiny.transcribe(âm thanh 16 kHz, từ gợi ý) hoặc DocPDFChunk.transcribe(âm thanh 16 kHz)
+     và nhận về chữ; cách dùng do trang quyết định. */
+  if (window.__docpdfChunk || window.__docpdfTiny) {
     const waiting = new Map(); let k = 0;
     window.__chunkformer = (id, d) => { const w = waiting.get(id); if (!w) return; waiting.delete(id); if (d.error) w.no(new Error(d.error)); else w.ok(d.text || ''); };
-    window.DocPDFChunk = { transcribe(f) {
+    const ear = engine => ({ transcribe(f, hints) {
       const b = new Uint8Array(f.length * 2), v = new DataView(b.buffer);
       for (let i = 0; i < f.length; i++) v.setInt16(i * 2, Math.max(-1, Math.min(1, f[i])) * 32767, true);
       let s = ''; for (let i = 0; i < b.length; i += 8190) s += btoa(String.fromCharCode.apply(null, b.subarray(i, i + 8190)));   // 8190 chia hết cho 3 nên ghép được
-      return new Promise((ok, no) => { const id = ++k; waiting.set(id, { ok, no }); port.postMessage({ cmd: 'transcribe', id, b64: s }); });
-    } };
+      return new Promise((ok, no) => { const id = ++k; waiting.set(id, { ok, no }); port.postMessage({ cmd: 'transcribe', id, b64: s, engine, hints: String(hints || '') }); });
+    } });
+    if (window.__docpdfChunk) window.DocPDFChunk = ear('chunk');
+    if (window.__docpdfTiny) window.DocPDFTiny = ear('tiny');
   }
 
   const words = t => t.split(/\s+/).filter(Boolean);

@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.2"
-    CURRENT_PROJECT_VERSION: "4"
+    MARKETING_VERSION: "1.3"
+    CURRENT_PROJECT_VERSION: "5"
 targets:
   DocPDF:
     type: application
@@ -14,13 +14,16 @@ targets:
     sources:
       - Sources
       - Assets.xcassets
-      # model nghe tiếng Việt, tải từ Releases lúc đóng gói (xem .github/workflows/ios.yml)
+      # model nghe tiếng Việt và giấy phép, workflow tải lúc đóng gói (xem .github/workflows/ios.yml)
       - path: Model
         optional: true
         buildPhase: resources
     dependencies:
       # thư viện tĩnh chính thức của ONNX Runtime, workflow tải về lúc đóng gói
       - framework: Vendor/onnxruntime.xcframework
+        embed: false
+      # TinyASR, workflow biên dịch từ mã nguồn Rust lúc đóng gói
+      - framework: Vendor/tinyasr.xcframework
         embed: false
       - sdk: CoreML.framework
         weak: true
@@ -32,6 +35,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: Sources/DocPDF-Bridging-Header.h
         HEADER_SEARCH_PATHS: $(SRCROOT)/Vendor/Headers
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
     info:
       path: Info.plist
       properties:

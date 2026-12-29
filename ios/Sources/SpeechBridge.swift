@@ -71,11 +71,16 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         }
         if cmd == "transcribe" {     // trang gửi đoạn đã thu, model trong máy chép thành chữ
             guard let b64 = body["b64"] as? String, let pcm = Data(base64Encoded: b64) else { return }
-            ChunkFormer.shared.transcribe(pcm) { [weak self] result in
+            let done: (Result<String, Error>) -> Void = { [weak self] result in
                 switch result {
                 case .success(let text): self?.reply(id, ["text": text])
                 case .failure(let e): self?.reply(id, ["error": e.localizedDescription])
                 }
+            }
+            if body["engine"] as? String == "tiny" {
+                TinyASR.shared.transcribe(pcm, hints: body["hints"] as? String ?? "", done: done)
+            } else {
+                ChunkFormer.shared.transcribe(pcm, done: done)
             }
             return
         }

@@ -29,11 +29,11 @@ final class WebViewController: UIViewController {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        if ChunkFormer.available {
-            config.userContentController.addUserScript(
-                WKUserScript(source: "window.__docpdfChunk = true", injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
-            ChunkFormer.shared.warm()
-        }
+        let ears = "window.__docpdfChunk = \(ChunkFormer.available); window.__docpdfTiny = \(TinyASR.available)"
+        config.userContentController.addUserScript(
+            WKUserScript(source: ears, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        // Chỉ nạp sẵn bộ nghe mặc định; ChunkFormer nặng hơn nhiều nên chỉ nạp khi người dùng chọn.
+        if TinyASR.available { TinyASR.shared.warm() } else if ChunkFormer.available { ChunkFormer.shared.warm() }
         if let url = Bundle.main.url(forResource: "speech-shim", withExtension: "js"),
            let js = try? String(contentsOf: url, encoding: .utf8) {
             config.userContentController.addUserScript(
@@ -62,6 +62,7 @@ final class WebViewController: UIViewController {
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         ChunkFormer.shared.unload()
+        TinyASR.shared.unload()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -200,15 +201,16 @@ extension WebViewController: WKNavigationDelegate {
             wav = d.subdata(in: 44..<d.count).base64EncodedString()
             for _ in 0..<2 {
                 let t = Date()
-                ChunkFormer.shared.transcribe(d.subdata(in: 44..<d.count)) { self.report(String(format: "nghe %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0))) }
+                TinyASR.shared.transcribe(d.subdata(in: 44..<d.count), hints: "pump list, drawing") { self.report(String(format: "TinyASR %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0))) }
+                ChunkFormer.shared.transcribe(d.subdata(in: 44..<d.count)) { self.report(String(format: "ChunkFormer %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0))) }
             }
         }
         webView.callAsyncJavaScript("""
             const lines = [], report = t => lines.push(t);
             report('trang đã mở · bộ nghe: ' + Ask.voiceSource());
-            if (wav && window.DocPDFChunk) {
+            for (const [ten, tai] of [['TinyASR', window.DocPDFTiny], ['ChunkFormer', window.DocPDFChunk]]) if (wav && tai) {
               const b = Uint8Array.from(atob(wav), c => c.charCodeAt(0)), pcm = Float32Array.from(new Int16Array(b.buffer), v => v / 32768), t = performance.now();
-              report('trang nhờ app nghe: ' + await window.DocPDFChunk.transcribe(pcm).catch(e => 'lỗi ' + e.message) + ' · ' + Math.round(performance.now() - t) + ' ms');
+              report('trang nhờ ' + ten + ' nghe: ' + await tai.transcribe(pcm, 'pump list').catch(e => 'lỗi ' + e.message) + ' · ' + Math.round(performance.now() - t) + ' ms');
             }
             const out = { chu: document.body.innerText.length, nut: !!document.querySelector('#ptt'), thuAm: pcmRec.name, lan: [] };
             for (let i = 0; i < 3; i++) {
