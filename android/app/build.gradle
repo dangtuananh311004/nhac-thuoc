@@ -12,8 +12,8 @@ android {
         applicationId 'com.docpdf.reader'
         minSdk 29
         targetSdk 35
-        versionCode 2          // tăng lên 1 mỗi lần đóng gói bản mới
-        versionName '1.1'
+        versionCode 3          // tăng lên 1 mỗi lần đóng gói bản mới
+        versionName '1.2'
     }
     signingConfigs {
         if (keyFile.exists()) release {
@@ -33,7 +33,7 @@ android {
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildFeatures { buildConfig true }
-    androidResources { noCompress += 'onnx' }               // để nạp model thẳng từ APK, không phải chép ra
+    androidResources { noCompress += ['onnx', 'tzf'] }               // để nạp model thẳng từ APK, không phải chép ra
     lint { checkReleaseBuilds false }
 }
 

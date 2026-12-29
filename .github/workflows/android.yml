@@ -18,11 +18,15 @@ jobs:
       - name: Lấy model nghe tiếng Việt (đã đổi sang ONNX, nằm trong bản iPhone 1.2)
         env: { GH_TOKEN: '${{ github.token }}' }
         run: sh android/lay-model.sh
+      - name: Biên dịch bộ nghe TinyASR từ mã nguồn
+        run: ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" sh android/lay-tinyasr.sh
       - name: Đóng gói
         working-directory: android
         run: gradle --no-daemon -q assembleRelease assembleDebug && find app/build/outputs/apk -name '*.apk' -exec ls -l {} +
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: 'android/app/build/outputs/apk/**/*.apk', compression-level: 0, retention-days: 3 }
+      - uses: actions/upload-artifact@v4   # để kèm vào file zip mã nguồn
+        with: { name: tinyasr, path: "android/app/src/main/jniLibs/**\nandroid/app/src/main/assets/tinyasr*", retention-days: 3 }
   thu:
     needs: build
     runs-on: ubuntu-latest

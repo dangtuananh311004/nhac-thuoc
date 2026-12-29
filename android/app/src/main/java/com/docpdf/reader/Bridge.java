@@ -34,17 +34,21 @@ class Bridge {
     private final MainActivity app;
     private final WebView web;
     private final ChunkFormer ear;
+    private final TinyASR tiny;
 
     Bridge(MainActivity app, WebView web) {
         this.app = app;
         this.web = web;
         ear = new ChunkFormer(app.getAssets());
-        ear.warm();
+        tiny = new TinyASR(app.getAssets());
+        // chỉ nạp sẵn bộ nghe mặc định; ChunkFormer nặng hơn nhiều nên chỉ nạp khi người dùng chọn
+        if (tiny.available()) tiny.warm(); else ear.warm();
         clean(new File(app.getCacheDir(), "gui"));
     }
 
     void close() {
         ear.close();
+        tiny.close();
         if (speech != null) speech.destroy();
         speech = null;
     }
@@ -143,18 +147,28 @@ class Bridge {
         f.delete();
     }
 
-    // ---------------------------------------------------------------- ChunkFormer
+    // ---------------------------------------------------------------- bộ nghe trong máy: TinyASR và ChunkFormer
 
     @JavascriptInterface
     public boolean hasChunkFormer() { return ear.available(); }
 
     @JavascriptInterface
     public void transcribe(int id, String b64) {
-        ear.transcribe(Base64.decode(b64, Base64.DEFAULT), (text, error) -> {
-            try {
-                js("__chunkformer", id, new JSONObject().put(error == null ? "text" : "error", error == null ? text : error).toString());
-            } catch (JSONException e) { throw new IllegalStateException(e); }
-        });
+        ear.transcribe(Base64.decode(b64, Base64.DEFAULT), (text, error) -> heard(id, text, error));
+    }
+
+    @JavascriptInterface
+    public boolean hasTinyASR() { return tiny.available(); }
+
+    @JavascriptInterface
+    public void transcribeTiny(int id, String b64, String hints) {
+        tiny.transcribe(Base64.decode(b64, Base64.DEFAULT), hints, (text, error) -> heard(id, text, error));
+    }
+
+    private void heard(int id, String text, String error) {
+        try {
+            js("__chunkformer", id, new JSONObject().put(error == null ? "text" : "error", error == null ? text : error).toString());
+        } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 
     // ---------------------------------------------------------------- bộ nhận giọng nói của Android

@@ -15,6 +15,7 @@ Phần lớn thay đổi về giao diện và chức năng chỉ nằm trong **m
 | `app/src/main/java/com/docpdf/reader/MainActivity.java` | Mở trang, đăng nhập Google, chọn file, quyền micro |
 | `app/src/main/java/com/docpdf/reader/Bridge.java` | Các hàm trang gọi qua `window.DocPDFAndroid` |
 | `app/src/main/java/com/docpdf/reader/ChunkFormer.java` | Bộ nghe tiếng Việt chạy trong máy |
+| `app/src/main/java/com/docpdf/reader/TinyASR.java`, `app/src/main/cpp/tinyasr_jni.c` | Bộ nghe TinyASR của Telegram, mặc định |
 | `app/build.gradle` | Tên gói, số phiên bản, thư viện |
 | `thu/thu.mjs` | Bài chạy thử trên máy giả lập |
 
@@ -31,7 +32,7 @@ App mở trang Google trong trình duyệt của máy, vì Google chặn đăng 
 Muốn tách hẳn khỏi dự án Google hiện tại: tạo Client ID mới, đổi `GOOGLE_CLIENT_ID` trong `index.html`, và đặt một trang chuyển tiếp ở địa chỉ của bạn.
 
 ## Đóng gói lại thành APK
-**Bằng Android Studio:** mở thư mục này, chạy `sh lay-model.sh` một lần nếu muốn có bộ nghe tiếng Việt (171 MB), rồi chọn Build › Generate Signed App Bundle / APK.
+**Bằng Android Studio:** mở thư mục này, chạy `sh lay-model.sh` một lần nếu muốn có bộ nghe tiếng Việt (ChunkFormer, 171 MB; TinyASR đã có sẵn trong zip), rồi chọn Build › Generate Signed App Bundle / APK.
 
 **Bằng dòng lệnh** (cần JDK 17, Android SDK 35, Gradle 8.14):
 ```
@@ -42,4 +43,6 @@ gradle assembleRelease
 **Ký app:** Android chỉ cho cài đè bản mới khi nó được ký bằng đúng chìa khoá cũ. Đặt file `docpdf.jks` và `keystore.properties` (gửi riêng, không nằm trong zip này) cạnh file README. Mỗi lần ra bản mới, tăng `versionCode` trong `app/build.gradle`. Đừng đưa hai file đó cho người khác hay cho AI: ai có chúng đều làm được bản cập nhật giả.
 
 ## Giấy phép
+Bộ nghe [TinyASR](https://github.com/dkaraush/tinyasr) là GPL-3.0-or-later, bản gốc không sửa, commit `8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0`. Đưa file APK có TinyASR cho người khác thì phải kèm mã nguồn của app. Muốn bỏ: xoá `app/src/main/jniLibs` và `app/src/main/assets/tinyasr*`, app tự dùng bộ nghe khác.
+
 Bộ nghe [khanhld/chunkformer-ctc-large-vie](https://huggingface.co/khanhld/chunkformer-ctc-large-vie) là CC BY-NC 4.0, chỉ dùng phi thương mại. Muốn bán app thì bỏ file model ra (không chạy `lay-model.sh`).

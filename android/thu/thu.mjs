@@ -39,8 +39,11 @@ const ls = sh('ls -l /sdcard/Download'); ok('lưu vào Tải về', ls.includes(
 sh('input keyevent 4'); await sleep(2500); ok('nút Back đóng trình đọc', await p.js('return document.querySelector("#reader").classList.contains("hidden")'));
 if (wav && fs.existsSync(wav)) {
   const b = fs.readFileSync(wav), i = b.indexOf('data') + 8;
-  const r = await p.js(`const u=Uint8Array.from(atob(${JSON.stringify(b.subarray(i, i + 32000 * 15).toString('base64'))}),c=>c.charCodeAt(0)); const f=Float32Array.from(new Int16Array(u.buffer,0,u.length>>1),v=>v/32768); const t=performance.now(); return await DocPDFChunk.transcribe(f)+' · '+Math.round(performance.now()-t)+' ms'`);
-  ok('bộ nghe trong máy', /\p{L}{2,}.* · /u.test(r) && !String(r).startsWith('LỖI'), r);
+  for (const [ten, tai] of [['TinyASR', 'DocPDFTiny'], ['ChunkFormer', 'DocPDFChunk']]) {
+    const r = await p.js(`const u=Uint8Array.from(atob(${JSON.stringify(b.subarray(i, i + 32000 * 15).toString('base64'))}),c=>c.charCodeAt(0)); const f=Float32Array.from(new Int16Array(u.buffer,0,u.length>>1),v=>v/32768); const t=performance.now(); return await ${tai}.transcribe(f, 'pump list')+' · '+Math.round(performance.now()-t)+' ms'`);
+    ok('bộ nghe ' + ten, /\p{L}{2,}.* · /u.test(r) && !String(r).startsWith('LỖI'), r);
+  }
+  ok('TinyASR là bộ nghe mặc định', await p.js('return Ask.voiceSource()') === 'TinyASR');
 }
 ok('thu âm', /^\d/.test(await p.js('const R=pcmRec(); await R.ready; await new Promise(r=>setTimeout(r,1500)); const s=R.seconds(); R.close(); return s>0.8?s.toFixed(2)+"s":"không có tiếng "+s')));
 // bấm đăng nhập: app phải bật trình duyệt, không mở trang Google trong app
