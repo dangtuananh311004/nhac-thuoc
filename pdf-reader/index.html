@@ -622,6 +622,9 @@ body.sky #home{overflow:hidden!important}
 #chat[data-live=speak] .lvorb i{background:radial-gradient(circle at 35% 30%,#d8f3ff,#62c6ff 55%,#2f8fe0);box-shadow:0 0 22px -4px rgba(98,198,255,.8);animation:lvsp .42s ease-in-out infinite alternate}
 @keyframes lvth{from{opacity:.45;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
 @keyframes lvsp{from{transform:scale(.95)}to{transform:scale(1.3)}}
+.lvstop{display:none;flex:none;align-items:center;gap:7px;height:44px;padding:0 16px;border-radius:22px;background:#fff;color:#14183a;font-size:15px;font-weight:700}
+.lvstop::before{content:'';width:12px;height:12px;border-radius:3px;background:#e5384a}
+#chat[data-live=speak] .lvstop,#chat[data-live=think] .lvstop{display:inline-flex}
 .lvt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .lvt b{font-size:15px}
 .lvt small{font-size:13px;line-height:1.4;color:rgba(233,236,255,.72);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
@@ -1009,7 +1012,7 @@ body.sky #cont{right:86px}
     </header>
     <div class="cseg"><button data-s="view">Màn hình</button><button data-s="page" class="on">Trang này</button><button data-s="doc">Cả tài liệu</button></div>
     <div id="clist"></div>
-    <div class="cin ccomp"><div class="cbox"><div class="cbar"><button id="cup" aria-label="Mở đoạn chat"><svg class="i"><use href="#i-up"/></svg><span></span></button><button id="cbarx" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div><button id="lvbox" type="button"><span class="lvorb"><i></i></span><span class="lvt"><b></b><small></small></span></button><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="clive" aria-label="Trò chuyện bằng giọng nói"><svg class="i"><use href="#i-live"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
+    <div class="cin ccomp"><div class="cbox"><div class="cbar"><button id="cup" aria-label="Mở đoạn chat"><svg class="i"><use href="#i-up"/></svg><span></span></button><button id="cbarx" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div><button id="lvbox" type="button"><span class="lvorb"><i></i></span><span class="lvt"><b></b><small></small></span><span class="lvstop">Dừng</span></button><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="clive" aria-label="Trò chuyện bằng giọng nói"><svg class="i"><use href="#i-live"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
   </section>
 </div>
 <script>
@@ -6393,8 +6396,8 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
   })();
   let lid = 0, liveCut = null;   // lid đổi là mọi việc của phiên cũ tự dừng; liveCut: việc cần làm khi chạm vào ô
   const lvBox = $('#lvbox'), lvB = lvBox.querySelector('b'), lvS = lvBox.querySelector('small');
-  const LV = { listen: 'Đang nghe, bạn nói đi', hear: 'Đang chép lời bạn…', think: 'Đang nghĩ…', speak: 'Đang trả lời · chạm để ngắt lời' };
-  const liveUI = (st, sub) => { root.dataset.live = st === 'hear' ? 'think' : st; lvB.textContent = LV[st]; if (sub != null) lvS.textContent = sub; if (st !== 'listen') lvBox.style.setProperty('--lv', 0); };
+  const LV = { listen: 'Đang nghe, bạn nói đi', hear: 'Đang chép lời bạn…', think: 'Đang nghĩ…', speak: 'Đang trả lời', over: 'Đang nghe bạn…' };
+  const liveUI = (st, sub) => { root.dataset.live = st === 'hear' ? 'think' : st === 'over' ? 'listen' : st; lvB.textContent = LV[st]; if (sub != null) lvS.textContent = sub; if (st !== 'listen' && st !== 'over') lvBox.style.setProperty('--lv', 0); };
   const pause = ms => new Promise(a => setTimeout(a, ms));
   function liveStop(msg) {
     if (!liveOn) return;
@@ -6457,32 +6460,93 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
       try { x.start(); } catch { end(null); }
     });
   }
-  // hỏi AI và đọc to từng câu ngay khi câu đó viết xong, không đợi cả đoạn
-  async function liveReply(my, q) {
-    let used = 0, full = '', fin = false, cut = false, wake = () => {};
-    const next = () => {   // câu trọn tiếp theo trong phần chữ đã về
-      const rest = full.slice(used);
-      if (fin) { used = full.length; return rest; }
-      const re = /[.!?…:;]+["”’)\]]*\s|\n+/g; let m;
-      while ((m = re.exec(rest))) if (m.index + m[0].length >= 24) { used += m.index + m[0].length; return rest.slice(0, m.index + m[0].length); }
-      return '';
-    };
-    liveCut = () => { cut = true; Speak.stop(); if (stream) stream.abort(); wake(); };
-    liveUI('think', q);
-    liveText = t => { full = t; wake(); };
-    const job = send(q).then(m => { fin = true; if (m && !m.failed) full = m.text; wake(); return m; });
-    while (!cut && my === lid) {
-      const t = next();
-      if (t.trim()) { liveUI('speak', Speak.plain(t)); await Speak.say(t); continue; }
-      if (fin) break;
-      if (used) liveUI('think');
-      await new Promise(a => { wake = a; setTimeout(a, 400); });
+  /* Nghe trong lúc AI đang nghĩ hoặc đang nói, để người dùng nói chen vào. Chỉ chạy khi app iPhone khử được tiếng loa (DocPDFSpeak.duplex);
+     máy khác mà mở micro lúc này thì sẽ nghe lại chính tiếng AI. Có tiếng người là ngừng đọc ngay, chép lời xong mới quyết định:
+     câu có nghĩa thì ngắt AI, còn tiếng ồn hoặc tiếng loa lọt vào thì đọc tiếp. */
+  const HALT = /^(?:(?:ê|này|ok|ừ|à|thôi|em|bạn|claude|ai)[ ,]*)*(?:dừng|dừng lại|ngừng|ngừng lại|thôi|im|im đi|im lặng|đủ rồi|khoan|khoan đã|stop|đừng nói nữa|không cần nữa)(?: (?:lại|đi|nhé|nào|đã|rồi|nói|đọc|nữa|được rồi))*[ .!,]*$/i;
+  const BYE = /^(?:dừng|tắt|kết thúc|thoát)(?: đi)? (?:live chat|live|cuộc trò chuyện|trò chuyện)(?: đi| nhé)*[ .!]*$|^(?:tạm biệt|goodbye)[ .!]*$/i;
+  const bag = t => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const isEcho = (t, spoken) => { const w = bag(t), has = new Set(bag(spoken)); return !w.length || (w.length > 2 && w.filter(x => has.has(x)).length / w.length >= 0.7); };
+  function talkOver(my, on) {
+    if (!(window.DocPDFSpeak && DocPDFSpeak.duplex && serverVoice() && canRecord())) return null;
+    const R = pcmRec({ duplex: true }), o = { busy: null, spoken: '', close() { dead = true; R.close(); } };
+    let dead = false, strict = 1;
+    const alive = () => !dead && my === lid;
+    o.ready = Promise.race([R.ready.then(() => true, () => false), pause(2500).then(() => false)]).then(ok => { if (!ok) o.close(); else if (alive()) watch(); return ok; });
+    async function watch() {
+      const buf = new Uint8Array(R.an.fftSize), t0 = performance.now(); let floor = 0, loud = 0;
+      const level = () => { R.an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128); return Math.sqrt(sum / buf.length); };
+      while (alive()) {
+        await pause(60);
+        const lv = level(); if (performance.now() - t0 < 400) { floor = Math.max(floor, Math.min(lv, 8)); continue; }
+        // tiếng người phải to hơn hẳn nền (kể cả chút tiếng loa còn sót) và kéo dài khoảng 0,25 giây
+        if (lv > Math.max(6, floor * 2.4) * strict) loud++; else { loud = Math.max(0, loud - 1); floor += (lv - floor) * (lv < floor ? 0.2 : 0.03); }
+        if (loud < 4) continue;
+        const from = Math.max(0, R.seconds() - 0.8), t1 = performance.now(); let quiet = 0;
+        let done; o.busy = new Promise(a => { done = a; }); on.start();
+        const T = { ready: R.ready, an: R.an, get stream() { return R.stream; }, ended: Promise.resolve(), draft: '', close() {}, seconds: () => Math.max(0, R.seconds() - from), snap: () => R.snap().subarray(Math.floor(from * 16000)) };
+        const live = listen(T, cur ? cur.name.replace(/\.pdf$/i, '') : '', t => { if (alive() && o.busy) lvS.textContent = t; });
+        while (alive()) {
+          await pause(60); const l = level(), now = performance.now(); lvBox.style.setProperty('--lv', Math.min(1, l / 24).toFixed(2));
+          quiet = l > Math.max(4, floor * 1.6) ? 0 : quiet || now;
+          if ((quiet && now - quiet > 1000) || now - t1 > 45000) break;
+        }
+        let text = '';
+        if (alive()) { const pcm = T.snap(); try { text = (await hear(live, T, pcm.length / 16000, pcm, '')).text; } catch {} }
+        live.stop(); text = String(text || '').trim();
+        const real = alive() && /[\p{L}\p{N}]/u.test(text) && (HALT.test(text) || !isEcho(text, o.spoken));
+        if (!real) strict = Math.min(4, strict * 1.5);   // vừa ngắt nhầm: lần sau phải to hơn mới ngắt
+        o.busy = null; loud = 0; if (real) o.close();
+        done(); on.end(real ? text : '');
+      }
     }
-    if (my === lid) liveText = null;
-    const m = await job;
-    if (my !== lid || cut) return;
-    if (!m) throw new Error('Chưa gửi được câu hỏi. Bạn thử lại nhé.');
-    if (m.failed) throw new Error(m.failed);
+    return o;
+  }
+  // hỏi AI và đọc to từng câu ngay khi câu đó viết xong, không đợi cả đoạn. Trả về câu người dùng nói chen vào, nếu có.
+  async function liveReply(my, q) {
+    let used = 0, full = '', fin = false, cut = false, wake = () => {}, said = '', state = 'think';
+    const over = talkOver(my, {
+      start() { liveUI('over', ''); Speak.stop(); wake(); },
+      end(t) { if (t) { said = t; cut = true; if (stream) stream.abort(); } else if (my === lid) liveUI(state, state === 'think' ? q : ''); wake(); }
+    });
+    try { return await liveSay(); } finally { if (over) over.close(); }
+    async function liveSay() {
+      const next = () => {   // câu trọn tiếp theo trong phần chữ đã về
+        const rest = full.slice(used);
+        if (fin) { used = full.length; return rest; }
+        const re = /[.!?…:;]+["”’)\]]*\s|\n+/g; let m;
+        while ((m = re.exec(rest))) if (m.index + m[0].length >= 24) { used += m.index + m[0].length; return rest.slice(0, m.index + m[0].length); }
+        return '';
+      };
+      liveCut = () => { cut = true; Speak.stop(); if (stream) stream.abort(); if (over) over.close(); wake(); };
+      liveUI('think', q);
+      liveText = t => { full = t; wake(); };
+      const job = send(q).then(m => { fin = true; if (m && !m.failed) full = m.text; wake(); return m; });
+      if (over) await over.ready;   // mở micro xong mới đọc, vì mở micro làm tiếng đọc bị ngắt
+      const held = async () => { while (over && over.busy && !cut && my === lid) await over.busy; };
+      while (!cut && my === lid) {
+        await held(); if (cut || my !== lid) break;
+        const t = next();
+        if (t.trim()) {
+          for (;;) {
+            state = 'speak'; liveUI('speak', Speak.plain(t)); if (over) over.spoken = (over.spoken + ' ' + Speak.plain(t)).slice(-600);
+            await Speak.say(t);
+            if (!(over && over.busy) || cut || my !== lid) break;
+            await held(); if (cut || my !== lid) break;   // ngắt nhầm vì tiếng ồn: đọc lại câu đang dở
+          }
+          continue;
+        }
+        if (fin) break;
+        if (used) { state = 'think'; liveUI('think'); }
+        await new Promise(a => { wake = a; setTimeout(a, 400); });
+      }
+      if (my === lid) liveText = null;
+      const m = await job;
+      if (my !== lid || cut) return said;
+      if (!m) throw new Error('Chưa gửi được câu hỏi. Bạn thử lại nhé.');
+      if (m.failed) throw new Error(m.failed);
+      return '';
+    }
   }
   async function liveStart() {
     if (liveOn) return liveStop();
@@ -6490,17 +6554,18 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
     dropVoice(); input.blur(); Speak.unlock();
     const my = ++lid; liveOn = true; root.classList.add('live'); updateIn();
     if (!Speak.ok()) toast('Máy này không đọc to được, câu trả lời sẽ hiện bằng chữ.', 4000);
-    let empty = 0;
+    let empty = 0, pre = '', halted = false;
     try {
       while (my === lid) {
-        liveUI('listen', empty ? 'Mình chưa nghe rõ, bạn nói lại nhé.' : 'Hỏi về ' + (scope === 'doc' ? 'cả tài liệu' : scope === 'view' ? 'phần đang hiện trên màn hình' : 'trang ' + curPage) + '. Ngừng nói là mình trả lời.');
-        const q = String(await liveHear(my) || '').trim();
+        if (!pre) liveUI('listen', empty ? 'Mình chưa nghe rõ, bạn nói lại nhé.' : halted ? 'Mình dừng rồi, bạn hỏi tiếp nhé.' : 'Hỏi về ' + (scope === 'doc' ? 'cả tài liệu' : scope === 'view' ? 'phần đang hiện trên màn hình' : 'trang ' + curPage) + '. Ngừng nói là mình trả lời.');
+        const q = pre || String(await liveHear(my) || '').trim(); pre = ''; halted = false;
         if (my !== lid) return;
         if (!/[\p{L}\p{N}]/u.test(q)) { if (++empty >= 3) return liveStop('Đã tắt live chat vì không nghe thấy gì.'); continue; }
         empty = 0;
         if (/^(dừng|dừng lại|tắt|tắt đi|kết thúc|thoát|tạm biệt|stop|goodbye)( (live chat|live|trò chuyện|cuộc trò chuyện|nhé|đi))*[.!]*$/i.test(q)) return liveStop('Đã tắt live chat.');
-        await liveReply(my, q);
+        const more = await liveReply(my, q);
         if (my !== lid) return;
+        if (more) { if (BYE.test(more)) return liveStop('Đã tắt live chat.'); if (HALT.test(more)) halted = true; else { pre = more; continue; } }
         await pause(250);   // đợi loa dứt tiếng rồi mới mở micro
       }
     } catch (e) { if (my === lid) liveStop('⚠️ ' + e.message); }
