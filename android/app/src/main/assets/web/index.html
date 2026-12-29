@@ -2695,6 +2695,7 @@ function setZoom(z, cx, cy, animate = true) {
   const pt = padTop(), old = zoom;
   // neo theo trang nằm dưới điểm chạm, để file có trang khác khổ vẫn giữ đúng chỗ
   const a = anchorAt(cx, cy);
+  if (a) { const fy = Math.min(1, Math.max(0, a.fy)); cy += (fy - a.fy) * a.el.offsetHeight; a.fy = fy; }
   const anim = animate && pagesEl.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   holdRender(anim ? 470 : 120); // không vẽ lại trang khi đang phóng, tránh giật
   zoom = z;
@@ -2747,9 +2748,11 @@ function startPinch(t) {
   const r = viewer.getBoundingClientRect(), [mx, my] = midOf(t, r), a = seenAt(mx, my, r);
   if (!a) return;
   stopZoomAnim();
+  // chụm vào khoảng trống ngoài trang: ghim mép trang gần nhất, để trang không bị đẩy ra khỏi màn hình
+  const fy = Math.min(1, Math.max(0, a.fy)), oy = (fy - a.fy) * a.el.offsetHeight * a.s; a.fy = fy;
   const px = a.el.offsetLeft + a.fx * a.el.offsetWidth, py = a.el.offsetTop + a.fy * a.el.offsetHeight;
   let wide = 1; for (const d of els) wide = Math.max(wide, d.offsetWidth);
-  pinch = { wide, ids: [t[0].identifier, t[1].identifier], a, px, py, mx, my, r, s: a.s, s0: a.s, d0: dist(t), max: pinch ? pinch.max : maxZoom() };
+  pinch = { wide, ids: [t[0].identifier, t[1].identifier], a, px, py, mx, my: my + oy, oy, r, s: a.s, s0: a.s, d0: dist(t), max: pinch ? pinch.max : maxZoom() };
   pagesEl.style.transformOrigin = `${px - pagesEl.offsetLeft}px ${py - pagesEl.offsetTop}px`;
   pagesEl.classList.add('zooming');
   viewer.style.overflow = 'hidden';
@@ -2784,12 +2787,16 @@ viewer.addEventListener('touchmove', e => {
     const d = dist(t), want = p.s0 * d / p.d0;
     p.s = Math.min(p.max / zoom, Math.max(MIN_Z / zoom, want));
     if (p.s !== want) p.d0 = p.s0 * d / p.s; // chạm giới hạn: đổi chiều là phóng lại ngay
-    [p.mx, p.my] = midOf(t, p.r);
+    [p.mx, p.my] = midOf(t, p.r); p.my += p.oy;
     if (!pinchRaf) pinchRaf = requestAnimationFrame(showPinch);
   } else if (lone) { // còn một ngón sau khi chụm: tự kéo trang; bỏ qua chút xê dịch lúc đang nhấc tay
     e.preventDefault();
     const t = [...e.touches].find(q => q.identifier === lone.id); if (!t) return;
-    if (performance.now() - lone.t > 120) { viewer.scrollLeft -= t.clientX - lone.x; viewer.scrollTop -= t.clientY - lone.y; }
+    const dx = t.clientX - lone.x, dy = t.clientY - lone.y;
+    if (lone.on) { viewer.scrollLeft -= dx; viewer.scrollTop -= dy; }
+    else if (performance.now() - lone.t < 120) { /* đang nhấc tay */ }
+    else if (Math.hypot(dx, dy) > 10) lone.on = true;
+    else return;
     lone.x = t.clientX; lone.y = t.clientY;
   }
 }, { passive: false });
