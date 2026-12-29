@@ -41,6 +41,7 @@ jobs:
       - name: Lấy Cohere Transcribe 2.0 Nano
         if: steps.giuco.outputs.cache-hit != 'true'
         run: python3 ios/lay-cohere.py Cohere
+      - run: python3 ios/lay-qwen.py ra
       - run: mv Cohere ra/Cohere && find ra -type f -size +0 | xargs ls -l
       - uses: actions/upload-artifact@v4
         with: { name: model, path: ra, compression-level: 0, retention-days: 3 }
@@ -59,7 +60,7 @@ jobs:
         id: truoc
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view ios-v1.4.0 --json assets --jq '.assets[].name' 2>/dev/null | grep -q DocPDF.ipa && echo "roi=1" >> "$GITHUB_OUTPUT" || true
+          gh release view ios-v1.5.0 --json assets --jq '.assets[].name' 2>/dev/null | grep -q DocPDF.ipa && echo "roi=1" >> "$GITHUB_OUTPUT" || true
           xcodebuild -version | grep -q 'Xcode 26' || sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - uses: actions/download-artifact@v4
         if: steps.truoc.outputs.roi != '1'
@@ -101,8 +102,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view ios-v1.4.0 >/dev/null 2>&1 || gh release create ios-v1.4.0 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.4" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn. Ba bộ nghe trong app: (1) TinyASR của Telegram, GPL-3.0-or-later, mã nguồn https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0, không sửa gì; (2) khanhld/chunkformer-ctc-large-vie (Khanh Le), CC BY-NC 4.0, đã chuyển sang ONNX và nén 8 bit; (3) Cohere Transcribe 2.0 Nano của Cohere Labs, Apache-2.0, bản ONNX nén 4 bit của whisperian. Mã nguồn của app: nhánh ios-app của kho này, tại đúng commit của bản phát hành."
-          gh release upload ios-v1.4.0 ios/build/DocPDF.ipa || echo 'máy khác đã đưa lên trước'
+          gh release view ios-v1.5.0 >/dev/null 2>&1 || gh release create ios-v1.5.0 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.5" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn. Các bộ nghe trong app: (1) TinyASR của Telegram, GPL-3.0-or-later, mã nguồn https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0, không sửa gì; (2) khanhld/chunkformer-ctc-large-vie (Khanh Le), CC BY-NC 4.0, đã chuyển sang ONNX và nén 8 bit; (3) Cohere Transcribe 2.0 Nano của Cohere Labs, Apache-2.0, bản ONNX nén 4 bit của whisperian; (4) Qwen3-ASR 1.7B của Alibaba Qwen, Apache-2.0, bản ONNX nén 4 bit của craigandrews, app tải thêm về máy khi người dùng chọn. Mã nguồn của app: nhánh ios-app của kho này, tại đúng commit của bản phát hành."
+          gh release upload ios-v1.5.0 ios/build/DocPDF.ipa || echo 'máy khác đã đưa lên trước'
   thu:
     needs: model
     if: ${{ !contains(github.event.head_commit.message, '[chỉ đóng gói]') }}
@@ -141,11 +142,11 @@ jobs:
         run: |
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/DocPDF.app
           xcrun simctl privacy "$SIM" grant microphone com.docpdf.reader || true
-          xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES -thuWav "$PWD/thu.wav"
+          xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES -taiQwen YES -thuWav "$PWD/thu.wav"
           F="$(xcrun simctl get_app_container "$SIM" com.docpdf.reader data)/tmp/tutest.txt"
           for t in 8 45; do
             sleep 8
-            if [ $t = 45 ]; then for i in $(seq 50); do grep -q XONG "$F" 2>/dev/null && break; sleep 5; done; fi   # máy của GitHub có lúc rất chậm
+            if [ $t = 45 ]; then for i in $(seq 180); do grep -q XONG "$F" 2>/dev/null && break; sleep 5; done; fi   # máy của GitHub có lúc rất chậm
             xcrun simctl io "$SIM" screenshot --type=jpeg a.jpg
             sips -Z 900 -s formatOptions 60 a.jpg --out b.jpg >/dev/null
             base64 -i b.jpg | fold -w 200 | awk -v v=$t '{print "ANH-" v ":" $0}'

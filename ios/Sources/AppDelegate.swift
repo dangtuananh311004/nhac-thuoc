@@ -1,7 +1,13 @@
 import UIKit
 
 @main
-final class AppDelegate: UIResponder, UIApplicationDelegate {}
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    /// iOS đánh thức app khi phần tải model chạy ngầm đã xong.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        QwenStore.shared.wokenUp(completionHandler)
+    }
+}
 
 /// iOS 27 cần app dùng vòng đời theo scene.
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {

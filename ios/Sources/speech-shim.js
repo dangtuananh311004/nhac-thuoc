@@ -119,10 +119,10 @@
     };
   }
 
-  /* ===== Bộ nghe tiếng Việt chạy ngay trong máy: TinyASR, ChunkFormer và Cohere =====
+  /* ===== Bộ nghe tiếng Việt chạy ngay trong máy: TinyASR, ChunkFormer, Cohere và Qwen =====
      Trang gọi DocPDFTiny.transcribe(âm thanh 16 kHz, từ gợi ý) hoặc DocPDFChunk, DocPDFCohere .transcribe(âm thanh 16 kHz)
      và nhận về chữ; cách dùng do trang quyết định. */
-  if (window.__docpdfChunk || window.__docpdfTiny || window.__docpdfCohere) {
+  if (window.__docpdfChunk || window.__docpdfTiny || window.__docpdfCohere || window.__docpdfQwen) {
     const waiting = new Map(); let k = 0;
     window.__chunkformer = (id, d) => { const w = waiting.get(id); if (!w) return; waiting.delete(id); if (d.error) w.no(new Error(d.error)); else w.ok(d.text || ''); };
     const ear = engine => ({ warm() { port.postMessage({ cmd: 'warm', id: 0, engine }); }, transcribe(f, hints) {
@@ -136,6 +136,20 @@
     if (window.__docpdfCohere) {
       window.DocPDFCohere = ear('cohere');
       try { if (localStorage.getItem('pdfr:ear') === 'co') window.DocPDFCohere.warm(); } catch {}
+    }
+    // Qwen 1,8 GB nên không nằm sẵn trong app: get() hỏi rồi tải về máy một lần, tải xong app gọi __qwenReady
+    if (window.__docpdfQwen) {
+      const q = window.DocPDFQwen = Object.assign(ear('qwen'), {
+        heavy: true, ready: window.__docpdfQwen === 'ready',
+        get() { port.postMessage({ cmd: 'getQwen', id: 0 }); },
+        remove() { port.postMessage({ cmd: 'removeQwen', id: 0 }); }
+      });
+      window.__qwenReady = (ready, chosen) => {
+        q.ready = ready;
+        try { if (ready && chosen) { localStorage.setItem('pdfr:ear', 'qw'); q.warm(); } } catch {}
+        dispatchEvent(new Event('docpdf-ear'));
+      };
+      try { if (q.ready && localStorage.getItem('pdfr:ear') === 'qw') q.warm(); } catch {}
     }
   }
 

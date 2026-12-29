@@ -29,7 +29,7 @@ final class WebViewController: UIViewController {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        let ears = "window.__docpdfChunk = \(ChunkFormer.available); window.__docpdfTiny = \(TinyASR.available); window.__docpdfCohere = \(Cohere.available)"
+        let ears = "window.__docpdfChunk = \(ChunkFormer.available); window.__docpdfTiny = \(TinyASR.available); window.__docpdfCohere = \(Cohere.available); window.__docpdfQwen = \(QwenStore.shared.ready ? "'ready'" : "'none'")"
         config.userContentController.addUserScript(
             WKUserScript(source: ears, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         // Chỉ nạp sẵn bộ nghe mặc định; ChunkFormer và Cohere nặng hơn nhiều nên chỉ nạp khi người dùng chọn.
@@ -56,6 +56,10 @@ final class WebViewController: UIViewController {
         speech.presenter = self
 
         buildFailureView()
+        QwenStore.shared.attach(to: view) { [weak self] ready, chosen in
+            self?.webView.callAsyncJavaScript("window.__qwenReady && window.__qwenReady(ready, chosen)",
+                                              arguments: ["ready": ready, "chosen": chosen], in: nil, in: .page, completionHandler: nil)
+        }
         loadHome()
     }
 
@@ -63,6 +67,7 @@ final class WebViewController: UIViewController {
         super.didReceiveMemoryWarning()
         ChunkFormer.shared.unload()
         Cohere.shared.unload()
+        Qwen.shared.unload()
         TinyASR.shared.unload()
     }
 
@@ -207,7 +212,7 @@ extension WebViewController: WKNavigationDelegate {
                 let t = Date()
                 Cohere.shared.transcribe(pcm) {
                     self.report(String(format: "Cohere %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0)))
-                    self.pageTest(wav)
+                    self.qwenTest(pcm, wav)
                 }
             }
             for _ in 0..<2 {
@@ -218,11 +223,30 @@ extension WebViewController: WKNavigationDelegate {
         } else { pageTest(wav) }
     }
 
+    /// -taiQwen YES: tải thật model Qwen về máy giả lập rồi nghe câu mẫu.
+    private func qwenTest(_ pcm: Data, _ wav: String) {
+        guard UserDefaults.standard.bool(forKey: "taiQwen") else { return pageTest(wav) }
+        let t0 = Date()
+        QwenStore.shared.start { why in
+            self.report(String(format: "tải Qwen %.0f giây: %@", -t0.timeIntervalSinceNow, why ?? "xong"))
+            Cohere.shared.unload(); ChunkFormer.shared.unload()
+            let t1 = Date()
+            Qwen.shared.transcribe(pcm, hints: "pump list, drawing") {
+                self.report(String(format: "Qwen (cả nạp model) %.2f giây: %@", -t1.timeIntervalSinceNow, String(describing: $0)))
+                let t = Date()
+                Qwen.shared.transcribe(pcm, hints: "pump list, drawing") {
+                    self.report(String(format: "Qwen %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0)))
+                    self.pageTest(wav)
+                }
+            }
+        }
+    }
+
     private func pageTest(_ wav: String) {
         webView.callAsyncJavaScript("""
             const lines = [], report = t => lines.push(t);
             report('trang đã mở · bộ nghe: ' + Ask.voiceSource());
-            for (const [ten, tai] of [['TinyASR', window.DocPDFTiny], ['ChunkFormer', window.DocPDFChunk], ['Cohere', window.DocPDFCohere]]) if (wav && tai) {
+            for (const [ten, tai] of [['TinyASR', window.DocPDFTiny], ['ChunkFormer', window.DocPDFChunk], ['Cohere', window.DocPDFCohere], ['Qwen', window.DocPDFQwen && DocPDFQwen.ready && DocPDFQwen]]) if (wav && tai) {
               const b = Uint8Array.from(atob(wav), c => c.charCodeAt(0)), pcm = Float32Array.from(new Int16Array(b.buffer), v => v / 32768), t = performance.now();
               report('trang nhờ ' + ten + ' nghe: ' + await tai.transcribe(pcm, 'pump list').catch(e => 'lỗi ' + e.message) + ' · ' + Math.round(performance.now() - t) + ' ms');
             }
@@ -232,6 +256,7 @@ extension WebViewController: WKNavigationDelegate {
               try { await R.ready; await new Promise(r => setTimeout(r, 1500)); R.close(); await R.ended; const p = R.snap(); out.lan.push(R.seconds().toFixed(2) + 's đỉnh ' + Math.max(...p.slice(0, 60000)).toFixed(3)); }
               catch (e) { out.lan.push('lỗi ' + e.message); }
             }
+            report('sau khi tải Qwen · bộ nghe: ' + Ask.voiceSource());
             localStorage.setItem('pdfr:ear', 'co');
             report('chọn Cohere · bộ nghe: ' + Ask.voiceSource());
             return lines.join('\\n') + '\\n' + JSON.stringify(out);
