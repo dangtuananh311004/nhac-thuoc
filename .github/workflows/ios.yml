@@ -38,13 +38,25 @@ jobs:
   build:
     needs: model
     if: ${{ !contains(github.event.head_commit.message, '[chỉ thử]') }}
-    runs-on: macos-26
+    strategy:   # máy macOS của GitHub hay hết chỗ: xếp hàng ở nhiều loại máy, máy nào xong trước thì đưa bản đó lên
+      fail-fast: false
+      matrix:
+        may: [macos-26, macos-26-intel, macos-15-intel]
+    runs-on: ${{ matrix.may }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: Đã có bản nào xong chưa, và chọn Xcode 26
+        id: truoc
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view ios-v1.3.0 --json assets --jq '.assets[].name' 2>/dev/null | grep -q DocPDF.ipa && echo "roi=1" >> "$GITHUB_OUTPUT" || true
+          xcodebuild -version | grep -q 'Xcode 26' || sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - uses: actions/download-artifact@v4
+        if: steps.truoc.outputs.roi != '1'
         with: { name: model, path: ios/Model }
       - name: Lấy ONNX Runtime và biên dịch TinyASR
+        if: steps.truoc.outputs.roi != '1'
         run: |
           mv ios/Model/cau-thu.wav ios/thu.wav && ls -l ios/Model
           curl -fsSL --retry 3 -o /tmp/ort.zip https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.30.0/microsoft.ml.onnxruntime.1.30.0.nupkg
@@ -54,12 +66,14 @@ jobs:
           unzip -q /tmp/ort/runtimes/ios/native/onnxruntime.xcframework.zip -d ios/Vendor && ls ios/Vendor ios/Vendor/onnxruntime.xcframework
           sh ios/lay-tinyasr.sh ${{ github.job == 'thu' && 'sim' || 'may' }}
       - name: Tạo project
+        if: steps.truoc.outputs.roi != '1'
         working-directory: ios
         run: |
           brew install xcodegen
           xcodegen generate
           xcodebuild -version
       - name: Đóng gói .ipa (chưa ký, Sideloadly sẽ ký bằng Apple ID của người cài)
+        if: steps.truoc.outputs.roi != '1'
         working-directory: ios
         run: |
           xcodebuild -project DocPDF.xcodeproj -scheme DocPDF -configuration Release -sdk iphoneos \
@@ -68,16 +82,18 @@ jobs:
           cp -R build/dev/Build/Products/Release-iphoneos/DocPDF.app build/Payload/
           cd build && zip -qry DocPDF.ipa Payload && ls -l DocPDF.ipa
       - uses: actions/upload-artifact@v4
+        if: steps.truoc.outputs.roi != '1'
         with:
-          name: DocPDF
+          name: DocPDF-${{ matrix.may }}
           path: |
             ios/build/DocPDF.ipa
       - name: Đưa lên Releases
+        if: steps.truoc.outputs.roi != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view ios-v1.3.0 >/dev/null 2>&1 || gh release create ios-v1.3.0 --target "$GITHUB_SHA" --title "Đọc PDF cho iPhone 1.3" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn. Hai bộ nghe tiếng Việt trong app: (1) TinyASR của Telegram, GPL-3.0-or-later, mã nguồn https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0, không sửa gì; (2) khanhld/chunkformer-ctc-large-vie (Khanh Le), CC BY-NC 4.0, đã chuyển sang ONNX và nén 8 bit. Mã nguồn của app: nhánh ios-app của kho này, tại đúng commit của bản phát hành."
-          gh release upload ios-v1.3.0 ios/build/DocPDF.ipa --clobber
+          gh release upload ios-v1.3.0 ios/build/DocPDF.ipa || echo 'máy khác đã đưa lên trước'
   thu:
     needs: model
     if: ${{ !contains(github.event.head_commit.message, '[chỉ đóng gói]') }}
