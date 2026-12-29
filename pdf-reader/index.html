@@ -5051,23 +5051,24 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   } catch {}
   // Key riêng cho micro, chỉ giữ trong bộ nhớ của trang đang mở.
   let gptVoiceKey = '';
-  // Bộ nghe có sẵn trong app (TinyASR, ChunkFormer) thì dùng luôn, tới khi người dùng chọn bộ nghe khác.
+  // Bộ nghe có sẵn trong app (TinyASR, Cohere, ChunkFormer) thì dùng luôn, tới khi người dùng chọn bộ nghe khác.
   // Chưa chọn gì thì ưu tiên TinyASR: nhẹ hơn và nghe đúng hơn ChunkFormer.
-  const EARK = 'pdfr:ear', localEar = () => {
-    const v = localStorage.getItem(EARK);
-    if (v === 'other') return '';
-    if (window.DocPDFTiny && (v !== 'cf' || !window.DocPDFChunk)) return 'TinyASR';
-    return window.DocPDFChunk ? 'ChunkFormer' : '';
+  const EARK = 'pdfr:ear';
+  const EARS = () => [['TinyASR', 'tiny', window.DocPDFTiny], ['Cohere', 'co', window.DocPDFCohere], ['ChunkFormer', 'cf', window.DocPDFChunk]].filter(x => x[2]);
+  const localEar = () => {
+    const v = localStorage.getItem(EARK), all = EARS();
+    if (v === 'other' || !all.length) return '';
+    return (all.find(x => x[1] === v) || all.find(x => x[1] === 'tiny') || all.find(x => x[1] === 'cf') || all[0])[0];
   };
-  const leaveLocal = () => { if (window.DocPDFTiny || window.DocPDFChunk) localStorage.setItem(EARK, 'other'); };
+  const leaveLocal = () => { if (EARS().length) localStorage.setItem(EARK, 'other'); };
   const voiceSource = () => localEar() ? localEar() : gptVoiceKey ? 'GPT' : soxKey() ? 'Soniox' : sellerOn() ? 'Máy chủ AI' : deviceLanguage() === 'en-US' ? 'Máy · English' : 'Máy · Tiếng Việt';
   const voiceItem = () => ({ label: 'Bộ nghe Việt – Anh · ' + voiceSource(), icon: 'mic', fn: voiceMenu });
   const refreshVoiceMode = () => { $('#voiceMode').textContent = 'Bộ nghe Việt – Anh · ' + voiceSource(); };
   function voiceMenu() {
     actionSheet('Bộ nghe Việt – Anh', [
-      ...[['TinyASR', 'tiny', window.DocPDFTiny], ['ChunkFormer', 'cf', window.DocPDFChunk]].filter(x => x[2]).map(([name, v]) => ({
-        label: (localEar() === name ? '✓ ' : '') + name + ' · trong máy, miễn phí', icon: 'mic',
-        fn: () => { localStorage.setItem(EARK, v); refreshVoiceMode(); toast('Đã chọn ' + name + ', nghe ngay trong máy, không cần mạng', 3500); } })),
+      ...EARS().map(([name, v, ear]) => ({
+        label: (localEar() === name ? '✓ ' : '') + name + (v === 'co' ? ' · trong máy, hợp câu trộn tiếng Anh' : ' · trong máy, miễn phí'), icon: 'mic',
+        fn: () => { localStorage.setItem(EARK, v); if (ear.warm) ear.warm(); refreshVoiceMode(); toast('Đã chọn ' + name + ', nghe ngay trong máy, không cần mạng', 3500); } })),
       ...(localEar() && (gptVoiceKey || soxKey() || sellerOn()) ? [{ label: 'Dùng ' + (gptVoiceKey ? 'GPT' : soxKey() ? 'Soniox' : 'Máy chủ AI') + ' thay cho ' + localEar(), icon: 'sync',
         fn: () => { leaveLocal(); refreshVoiceMode(); toast('Bộ nghe hiện tại · ' + voiceSource()); } }] : []),
       { label: 'GPT · ' + (gptVoiceKey ? 'Đổi API key' : 'Dùng API key OpenAI'), icon: 'key', fn: async () => {
@@ -5348,10 +5349,10 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     ]);
   }
   const soxItem = () => ({ label: 'Bộ nghe Soniox: ' + (soxKey() ? 'Bật (…' + soxKey().slice(-4) + ')' : 'chưa có key'), icon: 'spark', fn: () => setTimeout(soxMenu, 320) });
-  /* ----- TinyASR, ChunkFormer: bộ nghe tiếng Việt chạy ngay trong app cài trên máy, không cần mạng, không tốn tiền.
-     App cũ và trình duyệt không có window.DocPDFTiny, window.DocPDFChunk thì mục này không hiện. ----- */
+  /* ----- TinyASR, Cohere, ChunkFormer: bộ nghe tiếng Việt chạy ngay trong app cài trên máy, không cần mạng, không tốn tiền.
+     App cũ và trình duyệt không có window.DocPDFTiny, DocPDFCohere, DocPDFChunk thì mục này không hiện. ----- */
   function localLive(R, hint, show) {
-    const name = localEar(), ear = name === 'TinyASR' ? window.DocPDFTiny : window.DocPDFChunk;
+    const name = localEar(), ear = EARS().find(x => x[0] === name)[2], most = name === 'Cohere' ? 15 : 10;
     const words = SOXTERMS.join(', ') + ', ' + voiceNames(hint);   // TinyASR nghiêng về các từ này khi nghe gần giống
     let stopped = false, busy = false, heardLen = 0, text = '', failed = null;
     // nói nhỏ thì khuếch đại lên mức model quen nghe
@@ -5371,7 +5372,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       last: () => text,
       async reuse(total, pcm) {
         const t0 = performance.now();
-        let to; const late = new Promise((_, no) => { to = setTimeout(() => no(new Error('chép quá 10 giây chưa xong')), 10000); });
+        let to; const late = new Promise((_, no) => { to = setTimeout(() => no(new Error('chép quá ' + most + ' giây chưa xong')), most * 1000); });
         try { text = await Promise.race([chunk(pcm), late]); vtime = { model: name, stt: performance.now() - t0 }; return text; }
         catch (e) {
           const why = name + ' lỗi: ' + e.message;
@@ -5437,8 +5438,8 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     if (text == null) text = await transcribeWav(wav16(pcm), hint, onPart);
     text = String(text || '').trim();
     const v = vtime;
-    const src = /^(Soniox|OpenAI|TinyASR|ChunkFormer)/.test(v.model || '') ? v.model : 'người bán, ' + (v.model || 'chưa rõ model');
-    return { text, src, rough: src === 'TinyASR' || src === 'ChunkFormer', why: cfWhy, kb: v.kb };
+    const src = /^(Soniox|OpenAI|TinyASR|Cohere|ChunkFormer)/.test(v.model || '') ? v.model : 'người bán, ' + (v.model || 'chưa rõ model');
+    return { text, src, rough: ['TinyASR', 'Cohere', 'ChunkFormer'].includes(src), why: cfWhy, kb: v.kb };
   }
   async function toggleSrvVoice() {
     let v = null; try { v = (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' }); } catch {}
