@@ -2,9 +2,11 @@ package com.docpdf.reader;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -67,8 +69,23 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         openWeb(root);
+        checkWebView();
         String back = oauthFragment(getIntent());
         web.loadUrl(back == null ? HOME : HOME + "#" + back);
+    }
+
+    /** Trang cần WebView tương đối mới. Máy cũ chưa cập nhật thì trang hiện trống, nên báo rõ cách sửa. */
+    private void checkWebView() {
+        PackageInfo p = WebView.getCurrentWebViewPackage();
+        int major = 0;
+        try { major = Integer.parseInt(p.versionName.split("\\.")[0]); } catch (RuntimeException ignored) { }
+        if (major == 0 || major >= 110) return;
+        String pkg = p.packageName;
+        new AlertDialog.Builder(this)
+                .setTitle("Cần cập nhật WebView")
+                .setMessage("Android System WebView trên máy là bản " + major + ", quá cũ để chạy app. Hãy cập nhật trong CH Play rồi mở lại app.")
+                .setPositiveButton("Mở CH Play", (d, w) -> start(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + pkg)), "Máy không có CH Play"))
+                .setNegativeButton("Để sau", null).show();
     }
 
     private void openWeb(ViewGroup root) {
