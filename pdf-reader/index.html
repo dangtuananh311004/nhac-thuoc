@@ -4963,32 +4963,39 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   } catch {}
   // Key riêng cho micro, chỉ giữ trong bộ nhớ của trang đang mở.
   let gptVoiceKey = '';
-  // ChunkFormer có sẵn trong app thì dùng luôn, tới khi người dùng chọn bộ nghe khác
-  const EARK = 'pdfr:ear', cfOn = () => !!window.DocPDFChunk && localStorage.getItem(EARK) !== 'other';
-  const leaveCf = () => { if (window.DocPDFChunk) localStorage.setItem(EARK, 'other'); };
-  const voiceSource = () => cfOn() ? 'ChunkFormer' : gptVoiceKey ? 'GPT' : soxKey() ? 'Soniox' : sellerOn() ? 'Máy chủ AI' : deviceLanguage() === 'en-US' ? 'Máy · English' : 'Máy · Tiếng Việt';
+  // Bộ nghe có sẵn trong app (TinyASR, ChunkFormer) thì dùng luôn, tới khi người dùng chọn bộ nghe khác.
+  // Chưa chọn gì thì ưu tiên TinyASR: nhẹ hơn và nghe đúng hơn ChunkFormer.
+  const EARK = 'pdfr:ear', localEar = () => {
+    const v = localStorage.getItem(EARK);
+    if (v === 'other') return '';
+    if (window.DocPDFTiny && (v !== 'cf' || !window.DocPDFChunk)) return 'TinyASR';
+    return window.DocPDFChunk ? 'ChunkFormer' : '';
+  };
+  const leaveLocal = () => { if (window.DocPDFTiny || window.DocPDFChunk) localStorage.setItem(EARK, 'other'); };
+  const voiceSource = () => localEar() ? localEar() : gptVoiceKey ? 'GPT' : soxKey() ? 'Soniox' : sellerOn() ? 'Máy chủ AI' : deviceLanguage() === 'en-US' ? 'Máy · English' : 'Máy · Tiếng Việt';
   const voiceItem = () => ({ label: 'Bộ nghe Việt – Anh · ' + voiceSource(), icon: 'mic', fn: voiceMenu });
   const refreshVoiceMode = () => { $('#voiceMode').textContent = 'Bộ nghe Việt – Anh · ' + voiceSource(); };
   function voiceMenu() {
     actionSheet('Bộ nghe Việt – Anh', [
-      ...(window.DocPDFChunk ? [{ label: (cfOn() ? '✓ ' : '') + 'ChunkFormer · trong máy, miễn phí', icon: 'mic',
-        fn: () => { localStorage.setItem(EARK, 'cf'); refreshVoiceMode(); toast('Đã chọn ChunkFormer, nghe ngay trong máy, không cần mạng', 3500); } }] : []),
-      ...(cfOn() && (gptVoiceKey || soxKey() || sellerOn()) ? [{ label: 'Dùng ' + (gptVoiceKey ? 'GPT' : soxKey() ? 'Soniox' : 'Máy chủ AI') + ' thay cho ChunkFormer', icon: 'sync',
-        fn: () => { leaveCf(); refreshVoiceMode(); toast('Bộ nghe hiện tại · ' + voiceSource()); } }] : []),
+      ...[['TinyASR', 'tiny', window.DocPDFTiny], ['ChunkFormer', 'cf', window.DocPDFChunk]].filter(x => x[2]).map(([name, v]) => ({
+        label: (localEar() === name ? '✓ ' : '') + name + ' · trong máy, miễn phí', icon: 'mic',
+        fn: () => { localStorage.setItem(EARK, v); refreshVoiceMode(); toast('Đã chọn ' + name + ', nghe ngay trong máy, không cần mạng', 3500); } })),
+      ...(localEar() && (gptVoiceKey || soxKey() || sellerOn()) ? [{ label: 'Dùng ' + (gptVoiceKey ? 'GPT' : soxKey() ? 'Soniox' : 'Máy chủ AI') + ' thay cho ' + localEar(), icon: 'sync',
+        fn: () => { leaveLocal(); refreshVoiceMode(); toast('Bộ nghe hiện tại · ' + voiceSource()); } }] : []),
       { label: 'GPT · ' + (gptVoiceKey ? 'Đổi API key' : 'Dùng API key OpenAI'), icon: 'key', fn: async () => {
         const r = await askText({ title: 'GPT · Việt – Anh', placeholder: 'sk-…', secret: true, icon: 'key', ok: 'Dùng GPT',
           hint: 'Gửi âm thanh tới OpenAI khi nhả micro. API tính phí theo mức sử dụng. Key chỉ dùng cho giọng nói và sẽ mất khi tải lại trang.' });
         if (!r) return;
         const key = r.value.trim();
         if (!/^sk-[A-Za-z0-9_-]{12,}$/.test(key)) return toast('Cần API key OpenAI bắt đầu bằng sk-', 4000);
-        gptVoiceKey = key; leaveCf(); refreshVoiceMode(); toast('Đã chọn GPT cho micro Việt – Anh');
+        gptVoiceKey = key; leaveLocal(); refreshVoiceMode(); toast('Đã chọn GPT cho micro Việt – Anh');
       } },
       ...(gptVoiceKey ? [{ label: 'Tắt GPT và xoá key của phiên này', icon: 'trash', fn: () => { gptVoiceKey = ''; refreshVoiceMode(); toast('Bộ nghe hiện tại · ' + voiceSource()); } }] : []),
       { label: 'Soniox · ' + (soxKey() ? 'Đã có key' : 'Cài đặt'), icon: 'spark', fn: soxMenu },
       ...(!custom() ? [] : [{ label: 'Máy chủ AI · ' + (sellerOn() ? 'Bật' : 'Tắt'), icon: 'sync', fn: toggleSrvVoice }]),
       ...[['vi-VN', 'Tiếng Việt'], ['en-US', 'English']].map(([lang, label]) => ({
-        label: (!cfOn() && deviceLanguage() === lang ? '✓ ' : '') + 'Bộ nghe của máy · ' + label, icon: 'mic',
-        fn: () => { localStorage.setItem('pdfr:localLang', lang); if (!gptVoiceKey && !soxKey() && !sellerOn()) leaveCf(); refreshVoiceMode(); toast('Ngôn ngữ của máy · ' + label); }
+        label: (!localEar() && deviceLanguage() === lang ? '✓ ' : '') + 'Bộ nghe của máy · ' + label, icon: 'mic',
+        fn: () => { localStorage.setItem('pdfr:localLang', lang); if (!gptVoiceKey && !soxKey() && !sellerOn()) leaveLocal(); refreshVoiceMode(); toast('Ngôn ngữ của máy · ' + label); }
       }))
     ]);
   }
@@ -5241,7 +5248,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     toast('Đang thử key…', 9000);
     const e = await soxTest(key);
     if (e && (e.code === 401 || e.code === 403)) return toast('⚠️ Key không đúng, chưa lưu. Sao chép lại nguyên key ở console.soniox.com.', 6000);
-    localStorage.setItem(SOXK, key); leaveCf(); refreshVoiceMode();
+    localStorage.setItem(SOXK, key); leaveLocal(); refreshVoiceMode();
     toast(!e ? '✓ Key chạy tốt. Từ giờ giữ micro là dùng Soniox.' : '⚠️ Đã lưu key, nhưng ' + e.message + '. ' + (e.code === 402 ? 'Nạp tiền ở console.soniox.com rồi dùng được ngay.' : 'Kiểm tra mạng rồi bấm Thử lại.'), 6000);
   }
   function soxMenu() {
@@ -5253,12 +5260,14 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     ]);
   }
   const soxItem = () => ({ label: 'Bộ nghe Soniox: ' + (soxKey() ? 'Bật (…' + soxKey().slice(-4) + ')' : 'chưa có key'), icon: 'spark', fn: () => setTimeout(soxMenu, 320) });
-  /* ----- ChunkFormer: bộ nghe tiếng Việt chạy ngay trong app cài trên iPhone, không cần mạng, không tốn tiền.
-     App cũ và trình duyệt không có window.DocPDFChunk thì mục này không hiện. ----- */
-  function cfLive(R, show) {
+  /* ----- TinyASR, ChunkFormer: bộ nghe tiếng Việt chạy ngay trong app cài trên máy, không cần mạng, không tốn tiền.
+     App cũ và trình duyệt không có window.DocPDFTiny, window.DocPDFChunk thì mục này không hiện. ----- */
+  function localLive(R, hint, show) {
+    const name = localEar(), ear = name === 'TinyASR' ? window.DocPDFTiny : window.DocPDFChunk;
+    const words = SOXTERMS.join(', ') + ', ' + voiceNames(hint);   // TinyASR nghiêng về các từ này khi nghe gần giống
     let stopped = false, busy = false, heardLen = 0, text = '', failed = null;
     // nói nhỏ thì khuếch đại lên mức model quen nghe
-    const chunk = pcm => { let pk = 0; for (const v of pcm) pk = Math.max(pk, Math.abs(v)); const g = pk > 0.002 && pk < 0.3 ? 0.5 / pk : 1; return window.DocPDFChunk.transcribe(g === 1 ? pcm : pcm.map(v => v * g)); };
+    const chunk = pcm => { let pk = 0; for (const v of pcm) pk = Math.max(pk, Math.abs(v)); const g = pk > 0.002 && pk < 0.3 ? 0.5 / pk : 1; return ear.transcribe(g === 1 ? pcm : pcm.map(v => v * g), words); };
     const tick = () => {
       if (stopped || failed) return;
       const sec = R.seconds();
@@ -5275,9 +5284,9 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
       async reuse(total, pcm) {
         const t0 = performance.now();
         let to; const late = new Promise((_, no) => { to = setTimeout(() => no(new Error('chép quá 10 giây chưa xong')), 10000); });
-        try { text = await Promise.race([chunk(pcm), late]); vtime = { model: 'ChunkFormer', stt: performance.now() - t0 }; return text; }
+        try { text = await Promise.race([chunk(pcm), late]); vtime = { model: name, stt: performance.now() - t0 }; return text; }
         catch (e) {
-          const why = 'ChunkFormer lỗi: ' + e.message;
+          const why = name + ' lỗi: ' + e.message;
           if (!gptVoiceKey && !sellerOn()) throw Object.assign(new Error(why), { sox: true });
           cfWhy = why; return null;   // nhờ GPT hoặc máy chủ AI chép câu này
         } finally { clearTimeout(to); }
@@ -5285,7 +5294,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     };
   }
   let cfWhy = '';
-  /* ChunkFormer chỉ học tiếng Việt nên hay viết từ tiếng Anh theo âm ("păm lít"): nhờ AI viết lại đúng chữ.
+  /* Bộ nghe trong máy chỉ học tiếng Việt nên hay viết từ tiếng Anh theo âm ("păm lít"): nhờ AI viết lại đúng chữ.
      Chỉ sửa chỗ phiên âm, không đụng phần tiếng Việt. Lỗi hoặc quá 5 giây thì giữ chữ cũ. */
   async function fixText(text, hint) {
     if (!text || !apiKey()) return text;
@@ -5313,7 +5322,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     } catch { return text; }
     finally { clearTimeout(to); }
   }
-  const serverVoice = () => !!(cfOn() || gptVoiceKey || soxKey() || sellerOn());
+  const serverVoice = () => !!(localEar() || gptVoiceKey || soxKey() || sellerOn());
   function voiceError(e) {
     if (e.sox) return e.message;
     if (e.status === 401 || e.status === 403) return 'Key của bộ nghe bị từ chối. Kiểm tra quyền chép âm thanh.';
@@ -5324,7 +5333,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   }
   function listen(R, hint, show) {
     vtime = {}; cfWhy = '';
-    if (cfOn()) return cfLive(R, show);
+    if (localEar()) return localLive(R, hint, show);
     if (!gptVoiceKey && soxKey()) return soxLive(R, hint, show);
     // Một bản chép cho cả câu. Bản nháp của Apple không tham gia quyết định lệnh.
     return R.ended ? nativePreview(R, show) : liveStt(R, hint, show);
@@ -5340,8 +5349,8 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
     if (text == null) text = await transcribeWav(wav16(pcm), hint, onPart);
     text = String(text || '').trim();
     const v = vtime;
-    const src = /^(Soniox|OpenAI|ChunkFormer)/.test(v.model || '') ? v.model : 'người bán, ' + (v.model || 'chưa rõ model');
-    return { text, src, rough: src === 'ChunkFormer', why: cfWhy, kb: v.kb };
+    const src = /^(Soniox|OpenAI|TinyASR|ChunkFormer)/.test(v.model || '') ? v.model : 'người bán, ' + (v.model || 'chưa rõ model');
+    return { text, src, rough: src === 'TinyASR' || src === 'ChunkFormer', why: cfWhy, kb: v.kb };
   }
   async function toggleSrvVoice() {
     let v = null; try { v = (JSON.parse(localStorage.getItem('pdfr:vsrv') || 'null') || { on: true, model: 'whisper-1' }); } catch {}
