@@ -35,6 +35,8 @@ const Accounts = (() => {
     byEmail: e => list.find(a => a.email && a.email === norm(e)),
     claim(email, name) { Object.assign(this.current, { email: norm(email), name: name || '' }); save(); },
     add(email, name) { const a = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), email: norm(email), name: name || '' }; list.push(a); save(); return a; },
+    setEmail(a, email, name) { Object.assign(a, { email: norm(email), name: name || '' }); save(); },
+    getFor: (acct, k) => get.call(L, mapFor(acct, k)),
     putFor: (acct, k, v) => set.call(L, mapFor(acct, k), v),
     open,
     drop() {   // gỡ tài khoản đang mở khỏi máy
@@ -3328,7 +3330,7 @@ const Sync = (() => {
       ls('pdfr:gfull', null);
       if (!any) { needLogin = true; err = 'bạn chưa tick ô cho phép truy cập Google Drive khi đăng nhập. Bấm đồng bộ để đăng nhập lại và tick ô đó'; return; }
       if (ls('pdfr:gtok')) ls('pdfr:gtok0', ls('pdfr:gtok'));
-      tok = { t: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000, full };
+      tok = { t: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000, full, fresh: true };
       ls('pdfr:gtok', JSON.stringify(tok)); ls('pdfr:gdrive', '1'); needLogin = false;
       if (wantFull && !full) err = 'chưa có quyền xem file của người khác: khi đăng nhập Google, hãy tick ô "Xem, chỉnh sửa, tạo và xoá tất cả tệp trên Google Drive"';
     } else if (q.get('error')) { needLogin = true; if (q.get('error') === 'access_denied') err = 'bạn chưa cho phép truy cập Drive'; }
@@ -3340,18 +3342,34 @@ const Sync = (() => {
     const u = (await json(API + '/about' + qs({ fields: 'user(emailAddress,displayName)' }))).user || {};
     const email = (u.emailAddress || '').toLowerCase(), me = Accounts.current;
     if (!email) throw new Error('Google không cho biết tài khoản nào vừa đăng nhập');
-    tok.email = email;
-    const known = Accounts.byEmail(email), old = ls('pdfr:gtok0');
-    ls('pdfr:gtok0', null);
-    if (me.email ? me.email !== email : known) {
-      const to = known || Accounts.add(email, u.displayName);
+    let to = Accounts.byEmail(email), other = me.email ? me.email !== email : !!to;
+    // Kho chưa ghi Gmail (từ bản cũ, hoặc thêm file trước khi đăng nhập): phiên cũ còn hạn thì chính là chủ kho;
+    // vừa đăng nhập thì xem thư mục Drive của kho có thuộc Gmail này không, không rõ thì hỏi, không tự đưa file lên.
+    if (!other && !me.email && tok.fresh) {
+      const m = await owns(me);
+      if (m === false) other = true;
+      else if (m === null && library.length) other = !(await confirmBox('Đưa tài liệu trên máy vào ' + email + '?', 'Máy đang có ' + library.length + ' tài liệu chưa rõ của tài khoản nào. Chọn "Đưa vào" để gửi lên Drive của ' + email + '. Chọn Huỷ thì app mở thư viện riêng cho tài khoản này, các tài liệu kia vẫn giữ trên máy.', 'Đưa vào', { danger: false, icon: 'share' }));
+    }
+    const { fresh, ...t } = tok; tok = { ...t, email };
+    const old = ls('pdfr:gtok0'); ls('pdfr:gtok0', null);
+    if (other) {
+      if (!to) for (const a of Accounts.list) if (a !== me && !a.email && await owns(a)) { to = a; Accounts.setEmail(a, email, u.displayName); break; }
+      to = to || Accounts.add(email, u.displayName);
       Accounts.putFor(to.id, 'pdfr:gtok', JSON.stringify(tok)); Accounts.putFor(to.id, 'pdfr:gdrive', '1');
       const join = ls('pdfr:gjoin'); if (join) { Accounts.putFor(to.id, 'pdfr:gjoin', join); ls('pdfr:gjoin', null); }
-      ls('pdfr:gtok', old); if (!me.email) ls('pdfr:gdrive', null);
+      ls('pdfr:gtok', old); if (!me.email && !folder && !shared()) ls('pdfr:gdrive', null);
       Accounts.open(to.id); return true;
     }
     Accounts.claim(email, u.displayName); ls('pdfr:gtok', JSON.stringify(tok));
     return false;
+  }
+  // thư mục Drive mà kho a đang dùng có phải của tài khoản vừa đăng nhập không; null: kho chưa có thư mục nào
+  async function owns(a) {
+    let sh = null; try { sh = JSON.parse(Accounts.getFor(a.id, 'pdfr:gshare') || 'null'); } catch {}
+    const id = (sh && sh.id) || Accounts.getFor(a.id, 'pdfr:gfolder');
+    if (!id) return null;
+    try { const f = await json(API + '/files/' + id + qs({ fields: 'id,ownedByMe' })); return sh && sh.id ? true : f.ownedByMe !== false; }
+    catch (e) { if (/404|not found/i.test(e.message)) return false; throw e; }
   }
   async function api(url, opts = {}) {
     if (!hasToken()) { needLogin = true; throw new Error('cần đăng nhập lại Google'); }
@@ -3439,18 +3457,19 @@ const Sync = (() => {
   // nút đồng bộ: chưa kết nối thì kết nối, lỗi thì báo lý do rồi thử lại, bình thường thì đồng bộ ngay; giữ lâu để mở menu
   function tap() {
     if (!clientId()) return setupHelp();
-    if (!connected() || needLogin) return login(false);
+    if (!connected()) return login(false, true);
+    if (needLogin) return Accounts.current.email ? menu() : login(false);   // hết phiên: cho chọn đăng nhập lại hay đổi tài khoản
     if (err && !busy) { toast('Lỗi đồng bộ: ' + err + '. Đang thử lại…', 4000); err = ''; return syncNow(); }
     syncNow();
   }
   function menu() {
     if (!clientId()) return setupHelp();
     const email = Accounts.current.email, on = connected() && !needLogin;
-    if (!on && !email && Accounts.list.length < 2) return login(false);
+    if (!on && !email && Accounts.list.length < 2) return login(false, true);
     actionSheet(email || 'Google Drive', [
       on ? { label: 'Đồng bộ ngay', sub: err ? 'Lần trước lỗi: ' + err : 'Gửi thay đổi lên và lấy dữ liệu mới về', icon: 'sync', fn: () => { err = ''; syncNow(); } }
-        : { label: email ? 'Đăng nhập lại' : 'Kết nối Google Drive', sub: email || 'Chọn tài khoản Google của bạn', icon: 'sync', fn: () => login(false) },
-      { label: 'Đổi tài khoản Google', sub: 'Mỗi tài khoản có thư viện và thư mục Drive riêng', icon: 'reset', fn: () => setTimeout(accountMenu, 320) },
+        : { label: email ? 'Đăng nhập lại ' + email : 'Kết nối Google Drive', sub: email ? 'Tiếp tục đồng bộ tài khoản này' : 'Chọn tài khoản Google của bạn', icon: 'sync', fn: () => login(false) },
+      { label: 'Đổi tài khoản Google', sub: Accounts.list.length > 1 ? 'Đang có ' + Accounts.list.length + ' thư viện riêng trên máy' : 'Mỗi tài khoản có thư viện và thư mục Drive riêng', icon: 'reset', fn: () => setTimeout(accountMenu, 320) },
       ...(shared() ? [{ label: 'Rời thư mục dùng chung', sub: 'Quay về thư mục "Đọc PDF" của riêng bạn', icon: 'reset', danger: true, fn: () => setTimeout(leave, 320) }]
         : !on ? [] : [{ label: 'Chia sẻ cho người khác', sub: 'Người khác đăng nhập Google của họ để xem và sửa cùng', icon: 'share', fn: () => setTimeout(shareMenu, 320) }]),
       ...(connected() ? [{ label: 'Ngắt kết nối trên máy này', sub: 'File vẫn còn trên máy và trong Drive', icon: 'trash', danger: true, fn: disconnect }] : []),
@@ -3460,7 +3479,7 @@ const Sync = (() => {
   function accountMenu() {
     const me = Accounts.current;
     actionSheet('Tài khoản Google', [
-      ...Accounts.list.map(a => ({ label: (a === me ? '✓ ' : '') + (a.email || 'Chưa đăng nhập'), sub: a === me ? 'Đang dùng' : a.name || 'Mở thư viện của tài khoản này', icon: 'book', fn: () => { if (a !== me) Accounts.open(a.id); } })),
+      ...Accounts.list.map(a => ({ label: (a === me ? '✓ ' : '') + (a.email || 'Tài liệu trên máy, chưa đăng nhập'), sub: a === me ? 'Đang dùng' : a.name || 'Mở thư viện của tài khoản này', icon: 'book', fn: () => { if (a !== me) Accounts.open(a.id); } })),
       { label: me.email ? 'Thêm tài khoản khác' : 'Đăng nhập Google', sub: 'Đăng nhập xong app mở thư viện riêng của tài khoản đó', icon: 'plus', fn: () => login(false, true) },
       ...(me.email ? [{ label: 'Gỡ ' + me.email + ' khỏi máy này', sub: 'Xoá dữ liệu của tài khoản này trên máy, trong Drive vẫn còn', icon: 'trash', danger: true, fn: () => setTimeout(dropAccount, 320) }] : []),
     ], { subs: true });
