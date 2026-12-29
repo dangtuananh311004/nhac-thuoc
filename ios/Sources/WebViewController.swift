@@ -205,14 +205,20 @@ extension WebViewController: WKNavigationDelegate {
             Cohere.shared.transcribe(pcm) {
                 self.report(String(format: "Cohere (cả nạp model) %.2f giây: %@", -t0.timeIntervalSinceNow, String(describing: $0)))
                 let t = Date()
-                Cohere.shared.transcribe(pcm) { self.report(String(format: "Cohere %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0))) }
+                Cohere.shared.transcribe(pcm) {
+                    self.report(String(format: "Cohere %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0)))
+                    self.pageTest(wav)
+                }
             }
             for _ in 0..<2 {
                 let t = Date()
                 TinyASR.shared.transcribe(d.subdata(in: 44..<d.count), hints: "pump list, drawing") { self.report(String(format: "TinyASR %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0))) }
                 ChunkFormer.shared.transcribe(d.subdata(in: 44..<d.count)) { self.report(String(format: "ChunkFormer %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0))) }
             }
-        }
+        } else { pageTest(wav) }
+    }
+
+    private func pageTest(_ wav: String) {
         webView.callAsyncJavaScript("""
             const lines = [], report = t => lines.push(t);
             report('trang đã mở · bộ nghe: ' + Ask.voiceSource());
@@ -226,8 +232,10 @@ extension WebViewController: WKNavigationDelegate {
               try { await R.ready; await new Promise(r => setTimeout(r, 1500)); R.close(); await R.ended; const p = R.snap(); out.lan.push(R.seconds().toFixed(2) + 's đỉnh ' + Math.max(...p.slice(0, 60000)).toFixed(3)); }
               catch (e) { out.lan.push('lỗi ' + e.message); }
             }
+            localStorage.setItem('pdfr:ear', 'co');
+            report('chọn Cohere · bộ nghe: ' + Ask.voiceSource());
             return lines.join('\\n') + '\\n' + JSON.stringify(out);
-            """, arguments: ["wav": wav], in: nil, in: .page) { self.report(String(describing: $0)) }
+            """, arguments: ["wav": wav], in: nil, in: .page) { self.report(String(describing: $0) + "\nXONG") }
     }
 
     /// Ghi kết quả ra file trong app để workflow đọc, vì "log show" trên máy giả lập iOS 27 không trả dòng nào.
