@@ -783,6 +783,7 @@ body.night .fhl i{mix-blend-mode:screen}
 .tsel i{position:absolute;background:rgba(56,132,255,.34);border-radius:1px}
 .tsel u{position:absolute;background:#2f7bff;min-width:2px;min-height:2px;transform:translate(-1px,0)}
 .tsel b{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#2f7bff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+html,body{touch-action:pan-x pan-y} /* chụm hai ngón chỉ phóng trang PDF, không phóng cả giao diện */
 #pages.zooming .tsel b,#pages.zooming .tsel u{visibility:hidden}
 #tmenu{pointer-events:none;position:absolute;left:0;top:0;z-index:6;display:flex;align-items:center;padding:4px;border-radius:16px;background:rgba(18,21,48,.94);border:1px solid rgba(255,255,255,.16);box-shadow:0 12px 30px -10px rgba(0,0,0,.7);opacity:0;visibility:hidden;transition:opacity .16s,visibility .16s;white-space:nowrap}
 #tmenu.show{pointer-events:auto;opacity:1;visibility:visible}
@@ -2820,7 +2821,15 @@ function liftFinger(e) {
 }
 viewer.addEventListener('touchend', liftFinger);
 viewer.addEventListener('touchcancel', liftFinger);
-document.addEventListener('gesturestart', e => e.preventDefault());
+for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, e => e.preventDefault(), { passive: false });
+// iPhone lỡ phóng cả giao diện (các nút bị đẩy ra ngoài mép màn hình): đặt lại khung nhìn để trở về cỡ thật
+if (window.visualViewport) {
+  let t = 0; const meta = $('meta[name=viewport]'), base = meta.content;
+  visualViewport.addEventListener('resize', () => {
+    clearTimeout(t); if (visualViewport.scale < 1.01) return;
+    t = setTimeout(() => { if (visualViewport.scale < 1.01) return; meta.content = base + ',minimum-scale=1'; setTimeout(() => { meta.content = base; }, 60); }, 250);
+  });
+}
 
 /* Chạm 1 lần: ẩn/hiện thanh. Chạm 2 lần: phóng to / vừa khung */
 let lastTap = 0, tapT, suppressTap = 0, downAt = null;
@@ -3502,7 +3511,7 @@ const Find = (() => {
 const Sel = (() => {
   const PG = 1e7, reader = $('#reader');
   const menu = document.createElement('div'); menu.id = 'tmenu'; menu.setAttribute('role', 'toolbar');
-  menu.innerHTML = '<button data-k="copy">Sao chép</button><button data-k="hl">Tô sáng</button><button data-k="ask">Hỏi AI</button><button data-k="all">Cả trang</button>';
+  menu.innerHTML = '<button data-k="copy">Sao chép</button><button data-k="hl">Tô sáng</button><button data-k="ask">Hỏi AI</button>';
   const loupe = document.createElement('canvas'); loupe.id = 'tloupe';
   reader.append(menu, loupe);
   const cache = new WeakMap();   // trang -> chữ và vị trí
@@ -3676,6 +3685,7 @@ const Sel = (() => {
       t = Math.min(t, q.top); b = Math.max(b, q.bottom); l = Math.min(l, q.left); r = Math.max(r, q.right);
     }
     if (t === Infinity) return menu.classList.remove('show');
+    menu.querySelector('[data-k=hl]').textContent = marked() ? 'Bỏ tô sáng' : 'Tô sáng';
     const w = menu.offsetWidth, h = menu.offsetHeight, hi = R.top + padTop() + 4, lo = R.bottom - 150;
     let y = t - h - 20; if (y < hi) y = b + 20; if (y + h > lo) y = Math.max(hi, Math.min(lo - h, (t + b) / 2));
     const x = Math.min(R.right - w - 8, Math.max(R.left + 8, (Math.max(l, V.left) + Math.min(r, V.right)) / 2 - w / 2));
@@ -3698,15 +3708,64 @@ const Sel = (() => {
     toast(ok ? 'Đã sao chép' : 'Máy không cho sao chép. Bạn thử lại nhé.');
     if (ok) clear();
   }
+  /* Tô sáng là nét dày (a.t === 'hl'), do nút này hoặc bút tô vẽ ra. Đổi nét về hệ của dòng chữ (u dọc theo dòng, v lên trên)
+     để biết nó phủ tới đâu và cắt đúng phần đang chọn. */
+  const local = (l, a) => { const q = []; for (let i = 0; i < a.p.length; i += 2) { const x = a.p[i] - l.e, y = a.p[i + 1] - l.f; q.push([x * l.ux + y * l.uy, y * l.ux - x * l.uy]); } return q; };
+  function marked() {   // phần lớn chỗ đang chọn đã được tô
+    let all = 0, on = 0;
+    for (const [d, T, s, e] of parts()) {
+      const hl = (cur.edits.ann[d._idx] || []).filter(a => a.t === 'hl');
+      for (const l of linesOf(T, s, e)) {
+        const qs = hl.map(a => [local(l, a), a.w / 2 * 1.05]), n = Math.max(1, Math.round((l.x1 - l.x0) / l.H * 3));
+        for (let i = 0; i < n; i++) {
+          const u = l.x0 + (l.x1 - l.x0) * (i + 0.5) / n, v = 0.36 * l.H; all++;
+          if (qs.some(([q, r]) => q.some((b, k) => { const a = q[Math.max(0, k - 1)]; return segDist(u, v, a[0], a[1], b[0], b[1]) <= r; }))) on++;
+        }
+      }
+    }
+    return all > 0 && on / all >= 0.7;
+  }
+  function cut(list, l) {   // bỏ phần tô nằm trên dòng l, giữ phần còn lại hai bên
+    const out = [];
+    for (const a of list) {
+      if (a.t !== 'hl') { out.push(a); continue; }
+      const q = local(l, a), r = a.w / 2 - 0.05, box = [[l.x0 - r, l.x1 + r], [-0.25 * l.H, l.H]];
+      const keep = []; let run = null, hitAny = false;
+      const add = (i, t) => { const A = i ? i - 1 : 0, B = i, x = a.p[A * 2] + (a.p[B * 2] - a.p[A * 2]) * t, y = a.p[A * 2 + 1] + (a.p[B * 2 + 1] - a.p[A * 2 + 1]) * t; run.push(round(x), round(y)); };
+      const end = () => { if (run && run.length) keep.push(run); run = null; };
+      for (let i = q.length > 1 ? 1 : 0; i < q.length; i++) {
+        const A = q[Math.max(0, i - 1)], B = q[i]; let t0 = 0, t1 = 1;   // đoạn [t0, t1] nằm trong vùng chọn
+        for (const k of [0, 1]) {
+          const D = B[k] - A[k], [lo, hi] = box[k];
+          if (Math.abs(D) < 1e-6) { if (A[k] < lo || A[k] > hi) t1 = -1; continue; }
+          const x = (lo - A[k]) / D, y = (hi - A[k]) / D; t0 = Math.max(t0, Math.min(x, y)); t1 = Math.min(t1, Math.max(x, y));
+        }
+        if (t1 < t0) { if (!run) { run = []; add(i, 0); } add(i, 1); continue; }
+        hitAny = true;
+        if (t0 > 0) { if (!run) { run = []; add(i, 0); } add(i, t0); }
+        end();
+        if (t1 < 1) { run = []; add(i, t1); add(i, 1); }
+      }
+      end();
+      if (hitAny) out.push(...keep.map(p => ({ ...a, p }))); else out.push(a);
+    }
+    return out;
+  }
+  function cutAll(ps) { for (const [d, T, s, e] of ps) for (const l of linesOf(T, s, e)) cur.edits.ann[d._idx] = cut(cur.edits.ann[d._idx] || [], l); }
+  function unmark() {
+    const ps = parts(); if (!ps.length) return;
+    pushUndo(); cutAll(ps); clear(); commit();
+    toast('Đã bỏ tô sáng');
+  }
   function highlight() {
     const ps = parts(); if (!ps.length) return;
-    pushUndo();
+    pushUndo(); cutAll(ps);   // chỗ đã tô thì thay màu mới, không chồng hai lớp
     for (const [d, T, s, e] of ps) for (const l of linesOf(T, s, e)) {
       const w = l.H * 1.1, pad = Math.min(w / 2, (l.x1 - l.x0) / 2), a = spot(l, l.x0 + pad, 0.36), b = spot(l, l.x1 - pad, 0.36);
       (cur.edits.ann[d._idx] = cur.edits.ann[d._idx] || []).push({ t: 'hl', c: COLORS.hl[cfg.hl.c], w: round(w), p: [...a, ...b].map(round) });
     }
     clear(); commit();
-    toast('Đã tô sáng. Muốn bỏ thì vào Sửa, bấm Hoàn tác hoặc dùng Tẩy.', 3000);
+    toast('Đã tô sáng. Muốn bỏ thì bôi lại chữ đó rồi bấm Bỏ tô sáng.', 3000);
   }
   function ask() {
     const t = quote(), ps = parts(); if (!t) return;
@@ -3719,11 +3778,7 @@ const Sel = (() => {
     q.dispatchEvent(new Event('input'));
     q.focus(); q.setSelectionRange(q.value.length, q.value.length); q.scrollTop = q.scrollHeight;
   }
-  function all() {
-    const d = ends ? ends[0].d : els[curPage - 1], T = textOf(d); if (!T) return;
-    const p = els.indexOf(d); from = p * PG; to = p * PG + T.text.length; paint(); place();
-  }
-  menu.addEventListener('click', e => { const b = e.target.closest('button'); if (b) ({ copy, hl: highlight, ask, all })[b.dataset.k](); });
+  menu.addEventListener('click', e => { const b = e.target.closest('button'); if (b) ({ copy, hl: marked() ? unmark : highlight, ask })[b.dataset.k](); });
 
   /* ----- kéo để chọn ----- */
   // lo, hi: phần luôn được giữ (từ đầu tiên, hoặc đầu còn lại khi kéo một tay cầm)
