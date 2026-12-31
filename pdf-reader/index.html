@@ -1816,7 +1816,8 @@ const Sky = (() => {
   const seenBottom = () => { const v = window.visualViewport; return v && v.scale < 1.01 && document.activeElement === $('#q') && innerHeight - v.height > 80 ? v.offsetTop + v.height - 8 : innerHeight; };
   function layout() {
     if (!active() || $('#home').classList.contains('hidden')) return;
-    const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 3);
+    // đo theo khung thật của nền: lúc đang xoay, iPhone có thể đã đổi innerWidth mà khung chưa đổi, vẽ lệch cỡ là hình bị kéo méo
+    const w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight, d = Math.min(devicePixelRatio || 1, 3);
     if (w !== W || h !== H || d !== dpr) { W = w; H = h; dpr = d; cv.width = W * dpr; cv.height = H * dpr; makeBg(); }
     const fbar = $('#fbar'), meta = $('.topline');
     const fb = fbar.classList.contains('hidden') ? meta.getBoundingClientRect() : fbar.getBoundingClientRect();
@@ -2088,13 +2089,32 @@ const Sky = (() => {
     cam.s = clampS(cam.s * Math.exp(-e.deltaY * 0.0015));
     cam.x = ax - (e.clientX - W / 2) / cam.s; cam.y = ay - (e.clientY - vc) / cam.s; redraw();
   }, { passive: false });
-  addEventListener('resize', () => {
-    if (!active()) return;
-    const w = W; layout();
-    if (w && w !== W) { const c = findC(lastSel); c ? focusCluster(c, 0) : fitAll(0); Folders.reveal(true); setTimeout(() => Folders.reveal(true), 350); setTimeout(() => Folders.reveal(true), 900); } // iPhone chỉnh lại chỗ cuộn sau khi xoay xong nên làm lại vài lần; xoay máy: canh lại chòm sao và thư mục đang xem
-  });
+  // Xoay máy: tính lại vùng trời rồi canh chòm sao đang xem vào giữa. Số đo trên iPhone đổi làm nhiều đợt và sự kiện nào
+  // tới trước cũng không chắc, nên so với khung của lần canh gần nhất, và đo lại vài lần cho tới khi máy xoay xong.
+  let fitted = null, settle = 0;
+  const near = (a, b) => Math.abs(a - b) < 2;
+  const mark = () => { fitted = { W, H, vt, vb }; };
+  function sync() {
+    if (!active() || !built || $('#home').classList.contains('hidden')) return;
+    layout();
+    const f = fitted, turned = !f || f.W !== W || f.H !== H;
+    if (!turned && !(performance.now() < settle && !(near(f.vt, vt) && near(f.vb, vb)))) return;
+    if (turned) { clearTimeout(lp); pts.clear(); gest = null; drag = null; } // ngón tay đang đặt từ trước khi xoay: bỏ, kẻo trời bị kéo lệch
+    mark(); refit(); Folders.reveal(true);
+  }
+  function refit() {
+    const m = query ? stars.filter(hit) : [], c = findC(lastSel);
+    if (m.length) fitStars(m, 0); else if (c) focusCluster(c, 0); else fitAll(0);
+  }
+  let again = [];
+  function turning() {
+    settle = performance.now() + 1500; sync(); again.forEach(clearTimeout);
+    again = [60, 200, 400, 800, 1300].map(t => setTimeout(() => { sync(); if (active()) Folders.reveal(true); }, t));
+  }
+  addEventListener('resize', turning); addEventListener('orientationchange', turning);
   if (window.visualViewport) visualViewport.addEventListener('resize', () => {
     if (!active() || !built || $('#home').classList.contains('hidden')) return;
+    if (fitted && (cv.clientWidth !== fitted.W || cv.clientHeight !== fitted.H)) return turning();
     const b = vb; layout(); if (b === vb) return;
     const m = query ? stars.filter(hit) : []; if (m.length) fitStars(m, 260); // sao tìm thấy nằm trên bàn phím
   });
@@ -2103,7 +2123,7 @@ const Sky = (() => {
     const probe = document.createElement('div');
     probe.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none';
     document.body.appendChild(probe);
-    new ResizeObserver(() => layout()).observe(probe);
+    const ro = new ResizeObserver(turning); ro.observe(probe); ro.observe(cv);
   }
 
   // gọi từ renderLibrary
@@ -2113,9 +2133,9 @@ const Sky = (() => {
     if (!active()) return;
     if ($('#home').scrollTop) $('#home').scrollTop = 0;
     const first = !built;
-    build(); layout();
+    build(); if (first) layout(); else sync();
     query = q;
-    if (first) { lastSel = fsel; lastQ = q; const c = findC(fsel); c ? focusCluster(c, 0) : fitAll(0); return; }
+    if (first) { mark(); lastSel = fsel; lastQ = q; const c = findC(fsel); c ? focusCluster(c, 0) : fitAll(0); return; }
     if (q !== lastQ) {
       lastQ = q; const m = stars.filter(hit);
       if (q && m.length) fitStars(m); else if (!q) { const c = findC(fsel); c ? focusCluster(c) : fitAll(); }
@@ -2135,7 +2155,7 @@ const Sky = (() => {
   }
   // toạ độ trên màn hình của các sao và cụm (dùng cho kiểm thử)
   const peek = () => ({ stars: stars.map(s => ({ id: s.r.id, f: s.r.folder || "", X: sx(s.x), Y: sy(s.y) })), clusters: clusters.map(c => ({ id: c.id, X: sx(c.x), Y: sy(c.y), R: c.R * cam.s })) });
-  return { get on() { return active(); }, render, color, target, setOn, selectIn, layout, peek };
+  return { get on() { return active(); }, render, color, target, setOn, selectIn, layout: sync, peek };
 })();
 
 function fileMenu(r) {
@@ -3337,7 +3357,7 @@ const Gap = (() => {
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
-  const size = () => { capCache.clear(); dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = cv.clientHeight || innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  const size = () => { capCache.clear(); dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
   const fill = () => { const e = fx(), n = Math.round(Math.min(e.max, W * H / e.n)); parts = Array.from({ length: n }, () => e.make(false)); };
   // hiệu ứng trôi chậm nên 30 khung hình/giây là đủ: màn 120 Hz của iPhone đỡ tốn pin một nửa trở lên
   const frame = t => {
@@ -3361,7 +3381,19 @@ const Gap = (() => {
   let wasReading = false;
   new MutationObserver(() => { const r = document.body.classList.contains('in-reader'); if (r !== wasReading) { wasReading = r; apply(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   size(); fill();
-  addEventListener('resize', () => { size(); fill(); });
+  // xoay máy: đổi cỡ nền và dời các hạt theo khung mới, không xoá rồi thả lại từ đầu. Theo dõi chính khung nền vì trên iPhone
+  // sự kiện resize tới trước khi khung đổi xong, tính lúc đó thì nền bị kéo méo cho tới lần xoay sau.
+  const refresh = () => {
+    if ((cv.clientWidth || innerWidth) === W && (cv.clientHeight || innerHeight) === H) return;
+    const kx = W, ky = H; size(); boxCache = null;
+    const e = fx(), n = Math.round(Math.min(e.max, W * H / e.n)), mx = W / kx, my = H / ky;
+    for (const f of parts) { f.x *= mx; f.y *= my; if (f.dust) f.dust.length = 0; }
+    parts.length = Math.min(parts.length, n); while (parts.length < n) parts.push(e.make(false));
+  };
+  let later = [];
+  const turned = () => { refresh(); later.forEach(clearTimeout); later = [60, 200, 400, 800, 1300].map(t => setTimeout(refresh, t)); };
+  addEventListener('resize', turned);
+  if (window.ResizeObserver) new ResizeObserver(turned).observe(cv);
   document.addEventListener('visibilitychange', apply);
   // chạm icon app: icon nảy và xoay một vòng, đổi sang hiệu ứng kế tiếp
   logo.setAttribute('role', 'button'); logo.setAttribute('aria-label', 'Đổi hiệu ứng nền'); logo.removeAttribute('aria-hidden');
