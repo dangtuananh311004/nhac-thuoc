@@ -2690,7 +2690,7 @@ viewer.addEventListener('scroll', () => {
     if (!pdf) return;
     scheduleRender();
     // vừa xoay máy, trang chưa xếp lại theo bề ngang mới: số trang tính lúc này sẽ sai, chờ xếp xong
-    const n = Math.abs(fitWidth() - baseW) < 1e-6 ? currentFromScroll() : curPage;
+    const n = viewer.clientWidth === laidW ? currentFromScroll() : curPage;
     if (n !== curPage) { curPage = n; updateUI(); save(); }
     const y = viewer.scrollTop;
     if (!editMode && barDrag && Date.now() - barDrag < 1200 && y - barY0 > 24 && y > 80) document.body.classList.add('hidebars');
