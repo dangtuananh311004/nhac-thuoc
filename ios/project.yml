@@ -44,7 +44,7 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Đọc PDF
+        CFBundleDisplayName: PDF
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: vi

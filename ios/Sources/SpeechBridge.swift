@@ -300,7 +300,7 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
     private func denied(_ s: Session) {
         fail(s, "aborted")
         let a = UIAlertController(title: "App chưa được phép nghe",
-                                  message: "Mở Cài đặt rồi bật Micrô và Nhận dạng giọng nói cho Đọc PDF.",
+                                  message: "Mở Cài đặt rồi bật Micrô và Nhận dạng giọng nói cho app PDF.",
                                   preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "Để sau", style: .cancel))
         a.addAction(UIAlertAction(title: "Mở Cài đặt", style: .default) { _ in

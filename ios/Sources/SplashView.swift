@@ -43,7 +43,7 @@ final class SplashView: UIView {
         draw()
 
         let title = UILabel(), note = UILabel()
-        title.text = "Đọc PDF"
+        title.text = "PDF"
         title.font = .systemFont(ofSize: 26, weight: .bold)
         title.textColor = .white
         note.text = "Đang mở thư viện…"
