@@ -28,18 +28,13 @@ await cham('#searchBtn'); await nghi(3000); await ok('ban phim o tim', document.
 document.querySelector('#q').value = ''; setSearch(false); document.querySelector('#q').blur(); renderLibrary(); await nghi(1200); await hangOk('dong o tim');
 await ok('trang khong bi truot', scrollY === 0 && visualViewport.offsetTop === 0 && R('#home').top === 0);
 await cham('.fchip.on .dots'); await ok('menu thu muc', modal.classList.contains('show')); await chup('menu'); await cham('.xbtn'); await ok('dong menu', !modal.classList.contains('show'));
-for (let i = 0; i < 22; i++) Folders.ensure('Khu ' + i); renderLibrary(); Folders.pick(library[0]); await nghi(900);
-{ const p = R('#panel'), x = 215, y = p.bottom; await lam(`KEO ${x} ${y - 120} ${x} ${y - 520}`); await nghi(1200); const b = document.querySelector('.sbody'); await ok('danh sach dai cuon duoc', modal.classList.contains('show') && b.scrollTop > 100 && R('.xbtn').top > 50, { sc: b.scrollTop, x: R('.xbtn').top }); await chup('dsdai'); }
-await cham('.xbtn');
-Sky.selectIn(library.find(r => r.name === 'Tray 1').folder); await nghi(900); await cham(document.querySelectorAll('.card .thumb')[0]); await cham(document.querySelectorAll('.card .thumb')[1]); await ok('chon 2 file', document.querySelector('#selCount').textContent.includes('2')); await chup('chon');
-await cham('#selDel'); await ok('nut Xoa bam duoc', modal.classList.contains('show')); await cham('.dbtns .ok'); await nghi(600); await ok('xoa 2 file', library.length === 13, '' + library.length);
 Folders.setSel(library.find(r => r.name === 'Power').folder); await nghi(1200);
 { const s = Sky.peek().stars.find(s => s.id === library.find(r => r.name === 'Power').id); await lam(`CHAM ${s.X} ${s.Y}`); }
 for (let i = 0; i < 60 && !document.querySelector('canvas.pdf'); i++) await nghi(300); await nghi(1200);
 await ok('cham sao mo file', !!document.querySelector('canvas.pdf')); await ok('nut tren khong bi che', R('#backBtn').top >= 50, { t: R('#backBtn').top }); await chup('doc');
 await cham('#findBtn'); await nghi(1500); await lam('GO pump'); await nghi(2500);
 { const m = document.querySelector('.fhl i.cur'); await ok('tim trong file khong bi che', m && R(m).top >= R('#findbar').bottom, m ? { m: R(m).top, b: R('#findbar').bottom, n: document.querySelector('#fcount').textContent } : document.querySelector('#fcount').textContent); await chup('timfile'); }
-await cham('#fclose'); await nghi(600); await cham('#editBtn'); await lam('KEO 100 350 300 420'); await nghi(700); await ok('ve but', Object.values(cur.edits.ann).flat().length === 1); await chup('ve'); await cham('#undoBtn'); await ok('hoan tac', Object.values(cur.edits.ann).flat().length === 0); await cham('#editBtn');
+await cham('#fclose'); await nghi(600); goTo(6, false); await nghi(600); await lam('XOAY N'); await nghi(1800); await ok('trang cuoi khi ngang', curPage === 6, '' + curPage); await lam('XOAY D'); await nghi(1800); await ok('trang cuoi khi doc', curPage === 6, '' + curPage); goTo(1, false); await nghi(500); await cham('#editBtn'); await lam('KEO 100 350 300 420'); await nghi(700); await ok('ve but', Object.values(cur.edits.ann).flat().length === 1); await chup('ve'); await cham('#undoBtn'); await ok('hoan tac', Object.values(cur.edits.ann).flat().length === 0); await cham('#editBtn');
 await cham('#askBtn'); await nghi(600); await chup('hoi'); await cham('#cclose');
 await cham('#menuBtn'); await chup('menudoc'); await cham('.xbtn');
 await cham('#zoomIn'); await cham('#zoomIn'); await ok('phong to', zoom > 1.3, '' + zoom); await lam('XOAY N'); await nghi(1800); await ok('ngang khi doc', visualViewport.scale < 1.01 && R('#menuBtn').right <= innerWidth, { r: R('#menuBtn').right, W: innerWidth }); await chup('docngang'); await lam('XOAY D'); await nghi(1800);

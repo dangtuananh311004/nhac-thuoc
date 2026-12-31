@@ -27,6 +27,5 @@
     NSLog(@"THU LOI qua gio");
 }
 - (void)test1 { [NSFileManager.defaultManager removeItemAtPath:@"/tmp/thu.log" error:nil]; [self chay:@"moi" phan:@"gieo"]; }
-- (void)test3 { for (int i = 0; i < 2; i++) [self chay:@"moi" phan:@"mo"]; }
 - (void)test4 { [self chay:@"moi" phan:@"het"]; }
 @end

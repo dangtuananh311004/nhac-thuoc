@@ -2039,7 +2039,7 @@ const Sky = (() => {
   addEventListener('resize', () => {
     if (!active()) return;
     const w = W; layout();
-    if (w && w !== W) { const c = findC(lastSel); c ? focusCluster(c, 0) : fitAll(0); Folders.reveal(true); } // xoay máy: canh lại chòm sao và thư mục đang xem
+    if (w && w !== W) { const c = findC(lastSel); c ? focusCluster(c, 0) : fitAll(0); Folders.reveal(true); setTimeout(() => Folders.reveal(true), 350); setTimeout(() => Folders.reveal(true), 900); } // iPhone chỉnh lại chỗ cuộn sau khi xoay xong nên làm lại vài lần; xoay máy: canh lại chòm sao và thư mục đang xem
   });
   // iPhone có lúc báo chiều cao tai thỏ sau khi trang đã vẽ xong mà không phát sự kiện resize: theo dõi riêng để tính lại vùng trời
   if (window.ResizeObserver) {
@@ -3990,7 +3990,9 @@ window.addEventListener('resize', () => {
     const w = fitWidth();
     if (Math.abs(w - baseW) < 1e-6) return scheduleRender(); // chỉ đổi chiều cao (thanh địa chỉ, bàn phím): giữ nguyên chỗ đang xem
     const a = anchorAt(laidW / 2, padTop()); // điểm đang ở giữa mép trên trước khi xoay máy
-    baseW = w; zoom = Math.min(zoom, maxZoom()); layout(); restoreAnchor(a, viewer.clientWidth / 2, padTop());
+    const last = curPage === els.length && els.length > 1;
+    baseW = w; zoom = Math.min(zoom, maxZoom()); layout();
+    if (last) goTo(els.length, false); else restoreAnchor(a, viewer.clientWidth / 2, padTop()); // đang ở trang cuối thì vẫn ở trang cuối
   }, 200);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && cur) { saveMeta(); touch(cur); persist(cur).catch(() => {}); } });
