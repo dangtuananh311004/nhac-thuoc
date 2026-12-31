@@ -324,6 +324,11 @@ body.hidebars #bottom{transform:translateY(calc(100% + 30px));opacity:0}
 .panel.sheet{width:min(calc(100% - 16px),500px);padding:6px 12px 12px;border-radius:34px;transform:translateY(calc(100% + 40px));transition:transform .5s cubic-bezier(.32,.72,0,1)}
 #modal.show .panel.sheet{transform:none;transition:transform .55s cubic-bezier(.3,1.25,.4,1)}
 .panel.dragging{transition:none!important}
+/* danh sách dài hơn màn hình (nhiều thư mục, xoay ngang): tiêu đề và nút đóng đứng yên, danh sách tự cuộn */
+.panel.sheet{display:flex;flex-direction:column;max-height:calc(100dvh - env(safe-area-inset-top) - max(8px,env(safe-area-inset-bottom)) - 8px)}
+.panel.sheet>*{flex:none}
+.panel.sheet>.sbody{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:20px}
+.sbody>:last-child{margin-bottom:0}
 .grab{height:22px;display:grid;place-items:center;margin:0 -12px;cursor:grab;touch-action:none}
 .grab i{width:38px;height:5px;border-radius:9px;background:rgba(127,120,110,.35)}
 .shd{display:flex;align-items:center;gap:12px;padding:2px 4px 14px;touch-action:none}
@@ -367,6 +372,7 @@ body.hidebars #bottom{transform:translateY(calc(100% + 30px));opacity:0}
 .dlg textarea,.dlg input{width:100%;border:1.5px solid transparent;background:var(--grp);border-radius:14px;padding:13px 14px;font-size:17px;outline:none;resize:none;box-shadow:inset 0 1px 2px rgba(0,0,0,.06);transition:border-color .2s,box-shadow .2s}
 .dlg textarea:focus,.dlg input:focus{border-color:var(--acc);box-shadow:0 0 0 4px rgba(224,72,43,.15)}
 .clr{position:absolute;right:10px;top:50%;width:24px;height:24px;margin-top:-12px;border-radius:50%;display:grid;place-items:center;background:rgba(127,120,110,.35);color:var(--card)}
+.inp input:placeholder-shown~.clr{display:none}
 .clr svg{width:14px;height:14px;transform:rotate(45deg);stroke-width:3}
 .dbtns{display:flex;gap:10px;margin-top:18px}
 .dbtns button{flex:1;padding:14px;border-radius:16px;font-weight:600;font-size:16px;background:var(--grp);box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
@@ -500,7 +506,9 @@ body.sky .lhd2{margin:0;max-width:560px;margin:0 auto}
 body.sky #searchBox{display:flex!important;max-width:none;flex:1 1 100%;height:46px;border-radius:23px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);color:#c9cdf0;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
 body.sky #searchBox input{color:#fff}
 body.sky #searchBox input::placeholder{color:rgba(220,225,255,.55)}
-body.sky .fbar{position:fixed;left:0;right:0;top:120px;padding:2px 16px;margin:0;z-index:3}
+/* đáy của hàng icon + nút; tính thẳng bằng CSS để luôn đúng dù iPhone báo chiều cao tai thỏ trễ hay xoay máy */
+body.sky{--hdr:calc(max(8px,env(safe-area-inset-top)*1.4) + 70px)}
+body.sky .fbar{position:fixed;left:0;right:0;top:var(--hdr);padding:2px max(16px,env(safe-area-inset-right)) 2px max(16px,env(safe-area-inset-left));margin:0;z-index:3}
 body.sky .fchip{background:rgba(255,255,255,.08);color:#e9ecff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 body.sky .fchip[data-fid] svg.i:first-child{color:var(--c,#fff)}
 body.sky .fchip.on{background:var(--c,#ffd166);color:#11142e;box-shadow:none}
@@ -523,7 +531,7 @@ body.sky #topShade{background:linear-gradient(180deg,#0b0d20 0,#0b0d20 70%,rgba(
 .hmeta{display:none!important}
 #searchBtn.on{background:#fff;color:#1d1b19}
 body.sky #searchBox{display:none!important}
-body.sky.searching #searchBox{display:flex!important;position:fixed;left:16px;right:16px;top:var(--srchTop,130px);z-index:4;width:auto;max-width:560px;margin:0 auto}
+body.sky.searching #searchBox{display:flex!important;position:fixed;left:16px;right:16px;top:var(--hdr);z-index:4;width:auto;max-width:560px;margin:0 auto}
 body.sky.searching .fbar{visibility:hidden}
 body.sky #cont{bottom:calc(env(safe-area-inset-bottom) + 16px)}
 .fchip.add{width:38px;padding:0;justify-content:center}.fchip.add span{display:none}.fchip.add svg{width:20px;height:20px}
@@ -603,7 +611,7 @@ body.sky #home{overflow:hidden!important}
 #chat.kb .csheet{padding-bottom:0;border-radius:28px}
 /* bảng hỏi không che trang: phần trang phía trên vẫn kéo, zoom được */
 #chat{pointer-events:none}#chat .cback{display:none}#chat.show .csheet{pointer-events:auto}
-.csheet{height:var(--ch,62dvh);max-height:calc(100dvh - env(safe-area-inset-top) - 8px);overflow:hidden}
+.csheet{height:max(var(--ch,62dvh),min(100dvh,360px));max-height:calc(100dvh - env(safe-area-inset-top) - 8px);overflow:hidden}
 #chat.drag .csheet{transition:none}
 #chat .cgrab{height:22px;width:100%;cursor:pointer;touch-action:none}
 #chat .chead,#chat .cbar,#cup{touch-action:none}
@@ -665,7 +673,7 @@ body:has(#chat.show) #bottom{opacity:0;pointer-events:none}
 .cm.me .bt{white-space:pre-wrap}
 .cm.me img{display:block;max-width:100%;max-height:150px;border-radius:12px;margin:4px 0 6px;background:#fff}
 .cm.bot{align-self:flex-start;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);border-bottom-left-radius:6px}
-.cmeta{margin-top:6px;font-size:11.5px;color:rgba(233,236,255,.45);font-variant-numeric:tabular-nums}
+.cm .cmeta{display:block;margin-top:6px;font-size:11.5px;color:rgba(233,236,255,.45);font-variant-numeric:tabular-nums}
 .cm.err{background:rgba(255,69,58,.16);border-color:rgba(255,69,58,.3);color:#ffb4ad}
 .cm p{margin:0 0 8px}.cm p:last-child{margin:0}
 .cm ul,.cm ol{margin:4px 0 8px;padding-left:20px}.cm li{margin:2px 0}
@@ -770,6 +778,7 @@ body.sky .pform .ptest{color:rgba(255,255,255,.86)}body.sky .pform .ptest.ok{col
 #findbar button{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff}
 #findbar button:disabled{opacity:.35}
 #findbar button svg{width:20px;height:20px}
+body.finding #viewer{padding-top:calc(116px + env(safe-area-inset-top))}
 body.finding #pill{top:calc(env(safe-area-inset-top) + 118px)}
 body.finding #zhud{top:calc(env(safe-area-inset-top) + 176px)}
 #findBtn.on{background:#ffd166!important;color:#11142e!important;border-color:#ffd166!important}
@@ -835,7 +844,7 @@ body.night #tloupe{filter:invert(.92) hue-rotate(180deg)}
 #ptt svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;pointer-events:none}
 #ptt.on{transform:scale(1.14);background:#ff5a6a;color:#fff;border-color:#ff5a6a;animation:cmicP 1.1s ease-in-out infinite alternate}
 #ptt.on.far{background:#5b5f78;border-color:#5b5f78;animation:none;transform:scale(1)}
-body:has(#chat.show) #ptt,body:has(#modal.show) #ptt{opacity:0;pointer-events:none}
+body:has(#chat.show) #ptt,body:has(#modal.show) #ptt,body.selecting #ptt{opacity:0;pointer-events:none}
 body:has(#reader:not(.hidden)) #ptt{width:48px;height:48px;bottom:calc(env(safe-area-inset-bottom) + 8px)}
 body:has(#reader:not(.hidden)) #ptt svg{width:22px;height:22px}
 /* đang sửa: đưa micro lên trên thanh công cụ để không che nút */
@@ -1159,6 +1168,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.clas
   let d = null;
   panel.addEventListener('pointerdown', e => {
     if (!panel.classList.contains('sheet') || e.target.closest('input,textarea')) return;
+    const sb = e.target.closest('.sbody'); if (sb && sb.scrollHeight > sb.clientHeight + 1) return; // đang cuộn danh sách
     d = { y: e.clientY, t: Date.now(), dy: 0, moved: false, id: e.pointerId };
   });
   window.addEventListener('pointermove', e => {
@@ -1198,6 +1208,7 @@ function actionSheet(title, items, opt = {}) {
     p.querySelector('.xbtn').onclick = () => hidePanel();
     const run = it => () => { hidePanel(); if (it.now) it.fn(); else setTimeout(it.fn, 180); }; // it.now: chạy ngay để iPhone cho mở bảng chia sẻ
     const quick = items.filter(i => i.quick), list = items.filter(i => !i.quick && !i.danger), danger = items.filter(i => i.danger);
+    const body = document.createElement('div'); body.className = 'sbody'; p.appendChild(body);
     if (quick.length) {
       const q = document.createElement('div'); q.className = 'quick';
       for (const it of quick) {
@@ -1205,7 +1216,7 @@ function actionSheet(title, items, opt = {}) {
         b.innerHTML = `<span class="qi" style="--t:${TINT[it.icon] || '#8e8e93'}">${icon(it.icon)}</span><span></span>`;
         b.lastChild.textContent = it.label; b.onclick = run(it); q.appendChild(b);
       }
-      p.appendChild(q);
+      body.appendChild(q);
     }
     for (const group of [list, danger]) {
       if (!group.length) continue;
@@ -1218,7 +1229,7 @@ function actionSheet(title, items, opt = {}) {
         if (opt.subs && it.sub) { const sm = document.createElement('small'); sm.className = 'asub'; sm.textContent = it.sub; b.querySelector('.al').appendChild(sm); }
         b.onclick = run(it); g.appendChild(b);
       }
-      p.appendChild(g);
+      body.appendChild(g);
     }
   });
 }
@@ -1531,7 +1542,20 @@ const Folders = (() => {
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
   const bar_ = () => bar();
+  // vẽ lại hàng thư mục: giữ chỗ đang cuộn; vừa đổi thư mục thì cuộn cho thấy trọn thư mục đang mở
+  let shownSel = null;
   function bar() {
+    const el = $('#fbar'), x = el.scrollLeft;
+    drawBar();
+    el.scrollLeft = x; reveal();
+  }
+  function reveal(force) {
+    const el = $('#fbar'), on = el.querySelector('.fchip.on'); if (!el.clientWidth || (shownSel === sel && !force)) return;
+    shownSel = sel; if (!on) { el.scrollLeft = 0; return; }
+    const b = on.getBoundingClientRect(), r = el.getBoundingClientRect(), pad = 24;
+    if (b.right > r.right - pad) el.scrollLeft += b.right - r.right + pad; else if (b.left < r.left + pad) el.scrollLeft -= r.left + pad - b.left;
+  }
+  function drawBar() {
     const el = $('#fbar'); el.innerHTML = '';
     el.classList.toggle('hidden', !library.length && !list.length);
     const chip = (label, n, on, ic, fn, cls = '') => {
@@ -1561,7 +1585,7 @@ const Folders = (() => {
     else if (sel === LOOSE && !nl) sel = '';
     chip('', null, false, 'plus', async () => { const f = await create(); if (f) setSel(f.id); }, ' add').setAttribute('aria-label', 'Tạo thư mục mới');
   }
-  return { get list() { return list; }, get sel() { return sel; }, replace, byId, find, count, fresh, ensure, adopt, normalize, setSel, create, rename, remove, move, menu, pick, bar, parentOf, kids, tops, chain, within, pathOf, label };
+  return { get list() { return list; }, get sel() { return sel; }, replace, byId, find, count, fresh, ensure, adopt, normalize, setSel, create, rename, remove, move, menu, pick, bar, reveal, parentOf, kids, tops, chain, within, pathOf, label };
 })();
 
 function renderLibrary() {
@@ -1621,7 +1645,7 @@ $('#q').addEventListener('input', renderLibrary);
 // kính lúp: chạm để mở ô tìm, chạm lại để đóng và xoá chữ
 function setSearch(v) {
   document.body.classList.toggle('searching', v); $('#searchBtn').classList.toggle('on', v);
-  if (v) { if (!Sky.on) { $('#home').scrollTo({ top: $('.lib').offsetTop - 20, behavior: 'smooth' }); } setTimeout(() => $('#q').focus(), 30); }
+  if (v) { if (!Sky.on) { $('#home').scrollTo({ top: $('.lib').offsetTop - 20, behavior: 'smooth' }); } $('#q').focus(); }
   else if ($('#q').value) { $('#q').value = ''; renderLibrary(); }
 }
 $('#searchBtn').onclick = () => setSearch(!document.body.classList.contains('searching'));
@@ -1738,14 +1762,15 @@ const Sky = (() => {
   }
   // vùng trời nhìn thấy: giữa hàng thư mục ở trên và thẻ Đọc tiếp / ô tìm ở dưới
   function Sky_contVisible() { const c = $('#cont .cont'); return c && c.offsetParent ? c : null; }
+  // mép dưới của phần không bị bàn phím che khi đang gõ tìm (iPhone không đổi innerHeight khi bàn phím hiện)
+  const seenBottom = () => { const v = window.visualViewport; return v && v.scale < 1.01 && document.activeElement === $('#q') && innerHeight - v.height > 80 ? v.offsetTop + v.height - 8 : innerHeight; };
   function layout() {
     if (!active() || $('#home').classList.contains('hidden')) return;
     const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 3);
     if (w !== W || h !== H || d !== dpr) { W = w; H = h; dpr = d; cv.width = W * dpr; cv.height = H * dpr; makeBg(); }
-    const fbar = $('#fbar'), meta = $('.topline'), mb = Math.round(meta.getBoundingClientRect().bottom + 10);
-    fbar.style.top = mb + 'px'; document.documentElement.style.setProperty('--srchTop', mb + 'px');
+    const fbar = $('#fbar'), meta = $('.topline');
     const fb = fbar.classList.contains('hidden') ? meta.getBoundingClientRect() : fbar.getBoundingClientRect();
-    const contB = Sky_contVisible(), low = contB ? contB.getBoundingClientRect() : { top: innerHeight - 24 };
+    const contB = Sky_contVisible(), low = contB ? contB.getBoundingClientRect() : { top: Math.min(innerHeight - 24, seenBottom()) };
     vt = fb.bottom + 8; vb = Math.max(vt + 120, low.top - 8); vc = (vt + vb) / 2;
     redraw();
   }
@@ -1845,6 +1870,8 @@ const Sky = (() => {
       const t = c.name.toUpperCase().slice(0, 28), n = ' · ' + total(c);
       const w = ctx.measureText(t).width, w2 = (ctx.font = '600 11px -apple-system,system-ui,sans-serif', ctx.measureText(n).width);
       const lb = c.kids.length ? leafBounds(c) : null, X = sx(c.x) - (w + w2) / 2, Y = Math.max(vt + 12, lb ? sy(lb[1]) - 4 : sy(c.y) - c.R * cam.s - 12);
+      // cụm nằm hẳn phía trên vùng nhìn thấy: đừng ghim tên nó ở mép trên, trông như tên của cụm đang xem
+      if ((lb ? sy(lb[3]) : sy(c.y) + c.R * cam.s) < vt + 30) continue;
       if (!free(X - 2, Y - 9, w + w2 + 4, 18)) continue;
       ctx.font = '800 12px -apple-system,system-ui,sans-serif'; ctx.textAlign = 'left'; text(t, X, Y, c.color);
       ctx.font = '600 11px -apple-system,system-ui,sans-serif'; text(n, X + w, Y, 'rgba(220,225,255,.6)');
@@ -2011,7 +2038,23 @@ const Sky = (() => {
     cam.s = clampS(cam.s * Math.exp(-e.deltaY * 0.0015));
     cam.x = ax - (e.clientX - W / 2) / cam.s; cam.y = ay - (e.clientY - vc) / cam.s; redraw();
   }, { passive: false });
-  addEventListener('resize', () => { if (active()) { layout(); } });
+  addEventListener('resize', () => {
+    if (!active()) return;
+    const w = W; layout();
+    if (w && w !== W) { const c = findC(lastSel); c ? focusCluster(c, 0) : fitAll(0); Folders.reveal(true); setTimeout(() => Folders.reveal(true), 350); setTimeout(() => Folders.reveal(true), 900); } // iPhone chỉnh lại chỗ cuộn sau khi xoay xong nên làm lại vài lần; xoay máy: canh lại chòm sao và thư mục đang xem
+  });
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+    if (!active() || !built || $('#home').classList.contains('hidden')) return;
+    const b = vb; layout(); if (b === vb) return;
+    const m = query ? stars.filter(hit) : []; if (m.length) fitStars(m, 260); // sao tìm thấy nằm trên bàn phím
+  });
+  // iPhone có lúc báo chiều cao tai thỏ sau khi trang đã vẽ xong mà không phát sự kiện resize: theo dõi riêng để tính lại vùng trời
+  if (window.ResizeObserver) {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+    new ResizeObserver(() => layout()).observe(probe);
+  }
 
   // gọi từ renderLibrary
   const findC = fsel => fsel ? clusters.find(x => x.id === (fsel === LOOSE ? '' : fsel)) : null;
@@ -3481,15 +3524,21 @@ const Find = (() => {
     show();
   }
   function step(k) { if (!hits.length) return; at = (at + k + hits.length) % hits.length; show(); }
+  // thanh tìm chiếm một hàng phía trên: chừa thêm chỗ để không che dòng đầu trang, và giữ yên chỗ đang đọc
+  function room(on) {
+    const d = els[curPage - 1], y = d && d.getBoundingClientRect().top;
+    document.body.classList.toggle('finding', on);
+    if (d && viewer.scrollTop > 0) viewer.scrollTop += d.getBoundingClientRect().top - y;
+  }
   function openBar() {
     if (!pdf) return;
-    open = true; bar.classList.add('show'); bar.setAttribute('aria-hidden', 'false'); document.body.classList.add('finding'); btn.classList.add('on');
+    open = true; bar.classList.add('show'); bar.setAttribute('aria-hidden', 'false'); room(true); btn.classList.add('on');
     inp.focus(); inp.select();
     if (forRec !== cur) { forRec = null; building = null; hits = []; at = -1; cnt.textContent = ''; }
     build();
   }
   function close() {
-    open = false; token++; bar.classList.remove('show'); bar.setAttribute('aria-hidden', 'true'); document.body.classList.remove('finding'); btn.classList.remove('on');
+    open = false; token++; bar.classList.remove('show'); bar.setAttribute('aria-hidden', 'true'); room(false); btn.classList.remove('on');
     inp.blur(); clear(); hits = []; at = -1;
   }
   btn.onclick = () => open ? close() : openBar();
@@ -3948,7 +3997,9 @@ window.addEventListener('resize', () => {
     const w = fitWidth();
     if (Math.abs(w - baseW) < 1e-6) return scheduleRender(); // chỉ đổi chiều cao (thanh địa chỉ, bàn phím): giữ nguyên chỗ đang xem
     const a = anchorAt(laidW / 2, padTop()); // điểm đang ở giữa mép trên trước khi xoay máy
-    baseW = w; zoom = Math.min(zoom, maxZoom()); layout(); restoreAnchor(a, viewer.clientWidth / 2, padTop());
+    const last = curPage === els.length && els.length > 1;
+    baseW = w; zoom = Math.min(zoom, maxZoom()); layout();
+    if (last) goTo(els.length, false); else restoreAnchor(a, viewer.clientWidth / 2, padTop()); // đang ở trang cuối thì vẫn ở trang cuối
   }, 200);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && cur) { saveMeta(); touch(cur); persist(cur).catch(() => {}); } });
@@ -5514,7 +5565,7 @@ Khi nhắc tới nội dung cụ thể, ghi số trang theo dạng "trang 12" đ
   function pickModel() {
     showPanel(false, p => {
       p.innerHTML = `<div class="grab"><i></i></div><div class="shd"><button class="xbtn" aria-label="Đóng">${icon('plus')}</button><div class="mtitle">Mô hình</div><span style="width:32px"></span></div>
-        <div class="mlist"></div>${effOK() ? '<div class="mlab">Mức suy luận</div><div class="meff"></div>' : ''}<div class="mnote"></div>`;
+        <div class="mlist sbody"></div>${effOK() ? '<div class="mlab">Mức suy luận</div><div class="meff"></div>' : ''}<div class="mnote"></div>`;
       p.querySelector('.xbtn').onclick = () => hidePanel();
       const L = p.querySelector('.mlist'), note = p.querySelector('.mnote');
       const ck = '<svg class="ck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
