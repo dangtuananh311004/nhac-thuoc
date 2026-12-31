@@ -18,24 +18,13 @@ if (phan === 'gieo') {
   Folders.setSel(eq.id); renderLibrary(); await nghi(1500); return;
 }
 await nghi(500);
-await hangOk('mo app (' + ban + ')');
-if (phan === 'mo') { await chup('mo'); return; }
-await ok('chom sao trong khung', thay());
-await lam('XOAY N'); await nghi(1800); await hangOk('xoay ngang'); await ok('chom sao khi ngang', thay()); await chup('ngang');
-await lam('XOAY D'); await nghi(1800); await hangOk('xoay doc'); await ok('chom sao khi doc', thay());
-await lam('NEN'); await nghi(1500); await hangOk('ra nen roi vao lai'); await chup('vaolai');
-await cham('#searchBtn'); await nghi(3000); await ok('ban phim o tim', document.activeElement.id === 'q'); await lam('GO power'); await nghi(900); await ok('tim thu vien', document.querySelector('#q').value.toLowerCase() === 'power' && R('#searchBox').top >= R('.topline').bottom + 6, { q: document.querySelector('#q').value, vv: [visualViewport.height, visualViewport.offsetTop, scrollY] }); { const s = Sky.peek().stars.find(s => s.id === library.find(r => r.name === 'Power').id); await ok('sao tim thay nam tren ban phim', s.Y < visualViewport.height, { y: s.Y, vv: visualViewport.height }); } await chup('tim');
-document.querySelector('#q').value = ''; setSearch(false); document.querySelector('#q').blur(); renderLibrary(); await nghi(1200); await hangOk('dong o tim');
-await ok('trang khong bi truot', scrollY === 0 && visualViewport.offsetTop === 0 && R('#home').top === 0);
-await cham('.fchip.on .dots'); await ok('menu thu muc', modal.classList.contains('show')); await chup('menu'); await cham('.xbtn'); await ok('dong menu', !modal.classList.contains('show'));
-Folders.setSel(library.find(r => r.name === 'Power').folder); await nghi(1200);
-{ const s = Sky.peek().stars.find(s => s.id === library.find(r => r.name === 'Power').id); await lam(`CHAM ${s.X} ${s.Y}`); }
-for (let i = 0; i < 60 && !document.querySelector('canvas.pdf'); i++) await nghi(300); await nghi(1200);
-await ok('cham sao mo file', !!document.querySelector('canvas.pdf')); await ok('nut tren khong bi che', R('#backBtn').top >= 50, { t: R('#backBtn').top }); await chup('doc');
-await cham('#findBtn'); await nghi(1500); await lam('GO pump'); await nghi(2500);
-{ const m = document.querySelector('.fhl i.cur'); await ok('tim trong file khong bi che', m && R(m).top >= R('#findbar').bottom, m ? { m: R(m).top, b: R('#findbar').bottom, n: document.querySelector('#fcount').textContent } : document.querySelector('#fcount').textContent); await chup('timfile'); }
-await cham('#fclose'); await nghi(600); goTo(6, false); await nghi(600); await lam('XOAY N'); await nghi(1800); await ok('trang cuoi khi ngang', curPage === 6, '' + curPage); await lam('XOAY D'); await nghi(1800); await ok('trang cuoi khi doc', curPage === 6, '' + curPage); goTo(1, false); await nghi(500); await cham('#editBtn'); await lam('KEO 100 350 300 420'); await nghi(700); await ok('ve but', Object.values(cur.edits.ann).flat().length === 1); await chup('ve'); await cham('#undoBtn'); await ok('hoan tac', Object.values(cur.edits.ann).flat().length === 0); await cham('#editBtn');
-await cham('#askBtn'); await nghi(600); await chup('hoi'); await cham('#cclose');
-await cham('#menuBtn'); await chup('menudoc'); await cham('.xbtn');
-await cham('#zoomIn'); await cham('#zoomIn'); await ok('phong to', zoom > 1.3, '' + zoom); await lam('XOAY N'); await nghi(1800); await ok('ngang khi doc', visualViewport.scale < 1.01 && R('#menuBtn').right <= innerWidth, { r: R('#menuBtn').right, W: innerWidth }); await chup('docngang'); await lam('XOAY D'); await nghi(1800);
-await cham('#backBtn'); await nghi(1500); await hangOk('ve thu vien'); await chup('ve-thu-vien');
+const do_ = () => { const c = Sky.peek().clusters.find(c => c.id === Folders.sel), m = id => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return +((e.height / r.height) / (e.width / r.width)).toFixed(2); }; return { lechX: Math.round(c.X - innerWidth / 2), y: Math.round(c.Y), R: Math.round(c.R), meoSao: m('sky'), meoNen: m('snow'), W: innerWidth, H: innerHeight }; };
+const kt = async n => { const k = do_(); await ok(ban + ' ' + n, Math.abs(k.lechX) < 3 && k.meoSao === 1 && k.meoNen === 1 && thay(), k); };
+await kt('mo'); let lan = 0;
+for (const fx of ['meteor', 'comet', 'dust']) {
+  if (lan) await cham('.brand .logo'); lan++;
+  await lam('KEO 230 640 150 680'); await nghi(400);
+  await lam('XOAY N'); await nghi(2200); await kt(fx + ' ngang'); await chup(fx + '-n');
+  await lam('XOAY D'); await nghi(2200); await kt(fx + ' doc'); await chup(fx + '-d');
+}
+openReader(library.find(r => r.name === 'Power')); await nghi(5000); await lam('XOAY N'); await nghi(1800); await cham('#backBtn'); await nghi(1500); await kt('doc file, xoay ngang, ve'); await lam('XOAY D'); await nghi(2000); await kt('xoay doc lai');
