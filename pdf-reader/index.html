@@ -509,6 +509,9 @@ body.sky #searchBox input::placeholder{color:rgba(220,225,255,.55)}
 body.sky{--hdr:max(8px,calc(env(safe-area-inset-top) + 6px));--sl:max(16px,env(safe-area-inset-left));--sr:max(16px,env(safe-area-inset-right))}
 /* hàng thư mục nằm bên phải icon, cùng hàng; chip cuộn tới sát icon thì mờ dần chứ không đè lên */
 body.sky .fbar{position:fixed;left:calc(var(--sl) + 44px);right:0;top:calc(var(--hdr) - 2px);padding:2px var(--sr) 2px 10px;margin:0;z-index:3;-webkit-mask:linear-gradient(90deg,transparent,#000 10px);mask:linear-gradient(90deg,transparent,#000 10px)}
+/* đang ở trong thư mục: nút trở về đứng yên cạnh icon, chỉ các thư mục cuộn */
+body.sky .fbar.hasback{left:calc(var(--sl) + 96px)}
+body.sky.searching .brand .fchip.back{visibility:hidden}
 body.sky .fchip{height:44px}
 body.sky .fchip.add{width:44px}
 body.sky .fchip{background:rgba(255,255,255,.08);color:#e9ecff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
@@ -1599,7 +1602,7 @@ const Folders = (() => {
     if (b.right > r.right - pad) el.scrollLeft += b.right - r.right + pad; else if (b.left < r.left + pad) el.scrollLeft -= r.left + pad - b.left;
   }
   function drawBar() {
-    const el = $('#fbar'); el.innerHTML = '';
+    const el = $('#fbar'); el.innerHTML = ''; $('.brand .fchip.back')?.remove(); el.classList.remove('hasback');
     el.classList.toggle('hidden', !library.length && !list.length);
     const chip = (label, n, on, ic, fn, cls = '') => {
       const b = document.createElement('button'); b.className = 'fchip' + (on ? ' on' : '') + cls;
@@ -1612,7 +1615,8 @@ const Folders = (() => {
     const dots = (b, f) => { const d = b.querySelector('.dots'); if (d) d.addEventListener('click', e => { e.stopPropagation(); menu(f); }); };
     if (ctx) {
       const up = parentOf(ctx);
-      chip('', null, false, 'back', () => setSel(up ? up.id : ''), ' add back').setAttribute('aria-label', 'Lên một cấp');
+      const back = chip('', null, false, 'back', () => setSel(up ? up.id : ''), ' add back'); back.setAttribute('aria-label', 'Lên một cấp');
+      if (Sky.on) { $('.brand').appendChild(back); el.classList.add('hasback'); }
       const b = chip(ctx.name, count(ctx.id), sel === ctx.id, 'folder', () => setSel(sel === ctx.id ? (up ? up.id : '') : ctx.id), ' parent');
       if (!b.querySelector('.dots')) b.insertAdjacentHTML('beforeend', '<svg class="i dots"><use href="#i-more"/></svg>');
       b.style.setProperty('--c', Sky.color(ctx.id)); dots(b, ctx);
