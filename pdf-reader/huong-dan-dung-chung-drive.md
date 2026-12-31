@@ -1,4 +1,4 @@
-# Dùng chung thư mục Drive trong app Đọc PDF
+# Dùng chung thư mục Drive trong app PDF
 
 ## 1. Việc cần làm trên Google Cloud (một lần)
 
