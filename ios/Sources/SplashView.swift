@@ -1,20 +1,29 @@
 import UIKit
 import WebKit
 
-/// Màn chờ lúc mở app: chòm sao chữ P tự vẽ ra, hiện ngay cả khi trang web chưa tải xong.
+/// Màn chờ lúc mở app: chòm sao hình trang giấy tự vẽ ra, hiện ngay cả khi trang web chưa tải xong.
 /// Hình, màu và vị trí khớp với #splash của pdf-reader/index.html. Sửa bên đó thì sửa cả ở đây.
 final class SplashView: UIView {
-    private static let stars: [(x: CGFloat, y: CGFloat, big: Bool)] = [
-        (18, 16, false), (30, 12, true), (44, 18, false), (46, 30, true), (34, 36, false), (20, 32, false), (22, 50, false),
+    /// Sao, theo thứ tự hiện ra: turn × 0,14 giây.
+    private static let stars: [(x: CGFloat, y: CGFloat, big: Bool, turn: Double)] = [
+        (17, 53, true, 0), (17, 11, false, 2), (37, 11, false, 3), (48, 22, true, 3.6), (37, 22, false, 4.6),
+        (25, 32, false, 4.8), (48, 53, false, 5), (25, 42, false, 5.4), (40, 32, false, 5.6), (35, 42, false, 6),
     ]
-    private static let box = CGRect(x: 12, y: 8, width: 40, height: 46)
+    /// Nét nối, theo giây bắt đầu và độ dài: viền trang, góc gấp, hai dòng chữ.
+    private static let lines: [(points: [(x: CGFloat, y: CGFloat)], begin: Double, length: Double)] = [
+        ([(17, 53), (17, 11), (37, 11), (48, 22), (48, 53), (17, 53)], 0.1, 0.9),
+        ([(37, 11), (37, 22), (48, 22)], 0.6, 0.3),
+        ([(25, 32), (40, 32)], 0.75, 0.25),
+        ([(25, 42), (35, 42)], 0.85, 0.25),
+    ]
+    private static let box = CGRect(x: 11, y: 7, width: 43, height: 50)
     private static let gap: CGFloat = 14
     private static let shortest: TimeInterval = 1.2     // đủ để chòm sao vẽ xong
 
     override class var layerClass: AnyClass { CAGradientLayer.self }
 
     private let shown = Date()
-    private let sky = CALayer()     // toạ độ bên trong là toạ độ của hình gốc 40 × 46
+    private let sky = CALayer()     // toạ độ bên trong là toạ độ của hình gốc trong khung box
     private let texts = UIStackView()
     private var leaving = false
 
@@ -85,15 +94,14 @@ final class SplashView: UIView {
     private func draw() {
         let still = UIAccessibility.isReduceMotionEnabled
         let now = CACurrentMediaTime()
-        let points = Self.stars.map { CGPoint(x: $0.x - Self.box.minX, y: $0.y - Self.box.minY) }
-        let path = CGMutablePath()
-        path.addLines(between: points)
-
-        let line = stroke(path, Self.color(0xFFD166).withAlphaComponent(0.6), 0.9)
+        let place = { (x: CGFloat, y: CGFloat) in CGPoint(x: x - Self.box.minX, y: y - Self.box.minY) }
+        for l in Self.lines {
+            let line = stroke(l.points.map { place($0.x, $0.y) }, Self.color(0xFFD166).withAlphaComponent(0.6), 0.9)
+            if !still { line.add(Self.animation("strokeEnd", 0, 1, begin: now + l.begin, length: l.length), forKey: nil) }
+        }
         if !still {
-            line.add(Self.animation("strokeEnd", 0, 1, begin: now + 0.1, length: 0.9), forKey: nil)
-            // vệt sáng chạy dọc chòm sao trong lúc còn chờ
-            let run = stroke(path, Self.color(0xFFF3CF), 1.1)
+            // vệt sáng chạy dọc viền trang trong lúc còn chờ
+            let run = stroke(Self.lines[0].points.map { place($0.x, $0.y) }, Self.color(0xFFF3CF), 1.1)
             run.strokeStart = 0
             run.strokeEnd = 0
             let head = CAKeyframeAnimation(keyPath: "strokeEnd"), tail = CAKeyframeAnimation(keyPath: "strokeStart")
@@ -108,9 +116,9 @@ final class SplashView: UIView {
             loop.beginTime = now + 1.1
             run.add(loop, forKey: nil)
         }
-        for (i, star) in Self.stars.enumerated() {
+        for star in Self.stars {
             let group = CALayer()
-            group.position = points[i]
+            group.position = place(star.x, star.y)
             sky.addSublayer(group)
             for (radius, color) in [(star.big ? 3.2 : 2, Self.color(0xFFD166).withAlphaComponent(0.25)), (star.big ? 1.6 : 1.1, .white)] as [(CGFloat, UIColor)] {
                 let dot = CAShapeLayer()
@@ -119,15 +127,17 @@ final class SplashView: UIView {
                 group.addSublayer(dot)
             }
             if !still {
-                let begin = now + 0.05 + 0.14 * Double(i)
+                let begin = now + 0.05 + 0.14 * star.turn
                 group.add(Self.animation("opacity", 0, 1, begin: begin, length: 0.4), forKey: nil)
                 group.add(Self.animation("transform.scale", 0.2, 1, begin: begin, length: 0.4), forKey: nil)
             }
         }
     }
 
-    private func stroke(_ path: CGPath, _ color: UIColor, _ width: CGFloat) -> CAShapeLayer {
+    private func stroke(_ points: [CGPoint], _ color: UIColor, _ width: CGFloat) -> CAShapeLayer {
         let l = CAShapeLayer()
+        let path = CGMutablePath()
+        path.addLines(between: points)
         l.path = path
         l.fillColor = nil
         l.strokeColor = color.cgColor
