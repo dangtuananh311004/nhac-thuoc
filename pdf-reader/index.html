@@ -887,7 +887,10 @@ const Splash = (() => {
   let min = 1200, gone = false;
   if (window.__docpdfApp) el.classList.add('app');
   try { if (sessionStorage.getItem('pdfr:booted')) min = 0; sessionStorage.setItem('pdfr:booted', '1'); } catch {}
-  const hide = () => { if (gone) return; gone = true; el.classList.add('out'); setTimeout(() => el.remove(), 500); };
+  // App iPhone 1.6 trở lên tự vẽ màn chờ này ngay khi mở: trang bỏ màn của mình, chỉ báo khi thư viện đã sẵn sàng.
+  if (window.__docpdfSplash && min) { min = 0; el.remove(); }
+  const tell = () => { try { window.webkit.messageHandlers.splash.postMessage('done'); } catch {} };
+  const hide = () => { if (gone) return; gone = true; tell(); el.classList.add('out'); setTimeout(() => el.remove(), 500); };
   addEventListener('DOMContentLoaded', () => setTimeout(hide, 6000));
   return { done: () => setTimeout(hide, Math.max(0, min - (performance.now() - t0))) };
 })();
