@@ -14,7 +14,8 @@ final class WebViewController: UIViewController {
     private var downloads: [ObjectIdentifier: URL] = [:]
     private let failure = UIStackView()
     private let failureLabel = UILabel()
-    private let spinner = UIActivityIndicatorView(style: .large)
+    private let splashBridge = SplashBridge()
+    private weak var splash: SplashView?
     private var triedCache = false
     private var watchdog: Timer?
     private var crashes: [Date] = []
@@ -40,6 +41,11 @@ final class WebViewController: UIViewController {
                 WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
         config.userContentController.add(speech, contentWorld: .page, name: "speech")
+        // App tự vẽ màn chờ, nên trang bỏ màn chờ của mình và chỉ báo khi thư viện đã sẵn sàng.
+        config.userContentController.addUserScript(
+            WKUserScript(source: "window.__docpdfSplash = true", injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        config.userContentController.add(splashBridge, contentWorld: .page, name: "splash")
+        splashBridge.done = { [weak self] in self?.splash?.finish() }
 
         webView = WKWebView(frame: view.bounds, configuration: config)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -78,9 +84,16 @@ final class WebViewController: UIViewController {
 
     private func loadHome(cache: URLRequest.CachePolicy = .useProtocolCachePolicy) {
         failure.isHidden = true
-        spinner.startAnimating()
+        showSplash()
         watch()
         webView.load(URLRequest(url: Self.home, cachePolicy: cache, timeoutInterval: 20))
+    }
+
+    private func showSplash() {
+        if splash != nil { return }     // đang hiện sẵn, ví dụ khi thử lại bằng bản đã lưu
+        let s = SplashView(frame: view.bounds)
+        view.addSubview(s)
+        splash = s
     }
 
     /// Quá 25 giây mà trang chưa hiện thì báo rõ, không để màn hình trống.
@@ -95,7 +108,7 @@ final class WebViewController: UIViewController {
     private func showFailure(_ detail: String) {
         NSLog("DocPDF lỗi: %@", detail)
         watchdog?.invalidate()
-        spinner.stopAnimating()
+        splash?.removeFromSuperview()
         failureLabel.text = "Không tải được app.\nKiểm tra mạng rồi thử lại.\n\nChi tiết: \(detail)\niOS \(UIDevice.current.systemVersion)"
         failure.isHidden = false
     }
@@ -116,13 +129,8 @@ final class WebViewController: UIViewController {
         failure.isHidden = true
         failure.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(failure)
-        spinner.color = .white
-        spinner.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(spinner)
         NSLayoutConstraint.activate([
             failure.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
-            spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             failure.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             failure.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
@@ -191,8 +199,11 @@ extension WebViewController: WKNavigationDelegate {
         NSLog("DocPDF đã tải xong trang")
         triedCache = false
         watchdog?.invalidate()
-        spinner.stopAnimating()
         failure.isHidden = true
+        // Trang bản cũ trong bộ nhớ đệm không biết báo, hoặc trang gặp lỗi: màn chờ vẫn tự tắt.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self, weak old = splash] in
+            if let old, old === self?.splash { old.finish() }
+        }
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "skipPermissions") { selfTest() }
         #endif
