@@ -1,5 +1,5 @@
-name: Thử chụm zoom trên iPhone giả lập
-on: { push: { branches: [thu-zoom] } }
+name: Thử giao diện trên iPhone giả lập
+on: { push: { branches: [thu-giao-dien] } }
 permissions: { contents: read }
 jobs:
   thu:
@@ -10,6 +10,8 @@ jobs:
       - run: |
           brew install xcodegen >/dev/null; xcodegen generate -q
           SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'Pro Max' in x['name']][-1])")
+          xcrun simctl list devices available | grep "$SIM"
           xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" -b | tail -1
           xcodebuild test -project Thu.xcodeproj -scheme Thu -destination "id=$SIM" -derivedDataPath build -parallel-testing-enabled NO 2>&1 | grep -E "error:|THU LOI|Test Case|TEST|failed" || true
-          for b in moi; do sed "s/^/KQ-$b: /" /tmp/thu-$b.log; sips -Z 700 -s format jpeg -s formatOptions 55 /tmp/thu-$b.png --out b.jpg >/dev/null && base64 -i b.jpg | fold -w 200 | sed "s/^/ANH-$b:/"; done
+          sed "s/^/KQ: /" /tmp/thu.log
+          for f in /tmp/thu-*.png; do n=$(basename "$f" .png); sips -Z 900 -s format jpeg -s formatOptions 50 "$f" --out b.jpg >/dev/null && base64 -i b.jpg | fold -w 200 | sed "s/^/ANH-$n:/"; done
