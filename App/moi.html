@@ -1762,13 +1762,15 @@ const Sky = (() => {
   }
   // vùng trời nhìn thấy: giữa hàng thư mục ở trên và thẻ Đọc tiếp / ô tìm ở dưới
   function Sky_contVisible() { const c = $('#cont .cont'); return c && c.offsetParent ? c : null; }
+  // mép dưới của phần không bị bàn phím che khi đang gõ tìm (iPhone không đổi innerHeight khi bàn phím hiện)
+  const seenBottom = () => { const v = window.visualViewport; return v && v.scale < 1.01 && document.activeElement === $('#q') && innerHeight - v.height > 80 ? v.offsetTop + v.height - 8 : innerHeight; };
   function layout() {
     if (!active() || $('#home').classList.contains('hidden')) return;
     const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 3);
     if (w !== W || h !== H || d !== dpr) { W = w; H = h; dpr = d; cv.width = W * dpr; cv.height = H * dpr; makeBg(); }
     const fbar = $('#fbar'), meta = $('.topline');
     const fb = fbar.classList.contains('hidden') ? meta.getBoundingClientRect() : fbar.getBoundingClientRect();
-    const contB = Sky_contVisible(), low = contB ? contB.getBoundingClientRect() : { top: innerHeight - 24 };
+    const contB = Sky_contVisible(), low = contB ? contB.getBoundingClientRect() : { top: Math.min(innerHeight - 24, seenBottom()) };
     vt = fb.bottom + 8; vb = Math.max(vt + 120, low.top - 8); vc = (vt + vb) / 2;
     redraw();
   }
@@ -2040,6 +2042,11 @@ const Sky = (() => {
     if (!active()) return;
     const w = W; layout();
     if (w && w !== W) { const c = findC(lastSel); c ? focusCluster(c, 0) : fitAll(0); Folders.reveal(true); setTimeout(() => Folders.reveal(true), 350); setTimeout(() => Folders.reveal(true), 900); } // iPhone chỉnh lại chỗ cuộn sau khi xoay xong nên làm lại vài lần; xoay máy: canh lại chòm sao và thư mục đang xem
+  });
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+    if (!active() || !built || $('#home').classList.contains('hidden')) return;
+    const b = vb; layout(); if (b === vb) return;
+    const m = query ? stars.filter(hit) : []; if (m.length) fitStars(m, 260); // sao tìm thấy nằm trên bàn phím
   });
   // iPhone có lúc báo chiều cao tai thỏ sau khi trang đã vẽ xong mà không phát sự kiện resize: theo dõi riêng để tính lại vùng trời
   if (window.ResizeObserver) {
