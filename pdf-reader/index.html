@@ -608,8 +608,6 @@ body.sky #topShade{display:none}
 
 /* thư mục con */
 .fchip.back svg{transform:none}
-body.sky .fchip.parent{box-shadow:inset 0 0 0 1.5px var(--c,#fff)}
-body.sky .fchip.parent.on{background:var(--c,#ffd166);color:#14121f}
 .fchip.haskids small::after{content:" ›";opacity:.8}
 
 body.sky #home{overflow:hidden!important}
@@ -1615,18 +1613,16 @@ const Folders = (() => {
     const dots = (b, f) => { const d = b.querySelector('.dots'); if (d) d.addEventListener('click', e => { e.stopPropagation(); menu(f); }); };
     if (ctx) {
       const up = parentOf(ctx);
-      const back = chip('', null, false, 'back', () => setSel(up ? up.id : ''), ' add back'); back.setAttribute('aria-label', 'Lên một cấp');
+      const back = chip('', null, false, 'back', () => setSel(sel !== ctx.id ? ctx.id : up ? up.id : ''), ' add back'); back.setAttribute('aria-label', 'Lên một cấp');
       if (Sky.on) { $('.brand').appendChild(back); el.classList.add('hasback'); }
-      const b = chip(ctx.name, count(ctx.id), sel === ctx.id, 'folder', () => setSel(sel === ctx.id ? (up ? up.id : '') : ctx.id), ' parent');
-      if (!b.querySelector('.dots')) b.insertAdjacentHTML('beforeend', '<svg class="i dots"><use href="#i-more"/></svg>');
-      b.style.setProperty('--c', Sky.color(ctx.id)); dots(b, ctx);
     }
     for (const f of ctx ? kids(ctx.id) : tops()) {
       const b = chip(f.name, count(f.id), sel === f.id, 'folder', () => { if (Date.now() - dragEnd < 400) return; setSel(sel === f.id ? (ctx ? ctx.id : '') : f.id); });
       b.dataset.fid = f.id; b.style.setProperty('--c', Sky.color(f.id)); dragChip(b); dots(b, f);
       if (kids(f.id).length) b.classList.add('haskids');
     }
-    if (ctx) { chip('', null, false, 'folderplus', async () => { const f = await create(null, ctx.id); if (f) setSel(f.id); }, ' add').setAttribute('aria-label', 'Tạo thư mục con'); return; }
+    // thao tác của chính thư mục đang mở (đổi tên, chuyển, xoá...) nằm ở nút ba chấm cuối hàng
+    if (ctx) { chip('', null, false, 'more', () => menu(ctx), ' add').setAttribute('aria-label', 'Tuỳ chọn thư mục ' + ctx.name); chip('', null, false, 'folderplus', async () => { const f = await create(null, ctx.id); if (f) setSel(f.id); }, ' add').setAttribute('aria-label', 'Tạo thư mục con'); return; }
     const nl = library.filter(isLoose).length;
     if (nl && list.length) { const b = chip('Chưa xếp', nl, sel === LOOSE, 'folder', () => setSel(sel === LOOSE ? '' : LOOSE), ' loose'); b.querySelector('.dots')?.remove(); b.style.setProperty('--c', '#b8c0d8'); }
     else if (sel === LOOSE && !nl) sel = '';
