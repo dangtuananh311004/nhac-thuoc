@@ -18,7 +18,12 @@ final class SplashView: UIView {
     ]
     private static let box = CGRect(x: 11, y: 7, width: 43, height: 50)
     private static let gap: CGFloat = 14
+    #if DEBUG
+    /// -manCho <giây>: giữ màn chờ lâu hơn để chụp ảnh trên máy giả lập
+    private static let shortest = max(1.2, UserDefaults.standard.double(forKey: "manCho"))
+    #else
     private static let shortest: TimeInterval = 1.2     // đủ để chòm sao vẽ xong
+    #endif
 
     override class var layerClass: AnyClass { CAGradientLayer.self }
 
