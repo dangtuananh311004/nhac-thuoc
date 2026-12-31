@@ -151,11 +151,12 @@ jobs:
           # quay lúc mở app như người dùng thấy, để soi từng khung hình: lần đầu, rồi lần hai khi trang đã có trong bộ nhớ
           for l in 1 2; do
             xcrun simctl io "$SIM" recordVideo --codec h264 --force mo$l.mov & Q=$!
-            sleep 4; xcrun simctl launch "$SIM" com.docpdf.reader >/dev/null; sleep 12
+            sleep 4; xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES >/dev/null; sleep 12
             kill -INT $Q; wait $Q || true
             xcrun simctl terminate "$SIM" com.docpdf.reader; sleep 2
             ls -l mo$l.mov; base64 -i mo$l.mov | fold -w 2000 | awk -v v=$l '{print "PHIM-" v ":" $0}'
           done
+          rm -f "$(xcrun simctl get_app_container "$SIM" com.docpdf.reader data)/tmp/tutest.txt"
           xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES -manCho 60 -thuWav "$PWD/thu.wav"
           F="$(xcrun simctl get_app_container "$SIM" com.docpdf.reader data)/tmp/tutest.txt"
           for t in 1 2 3 8 45; do   # ba ảnh đầu để xem màn chờ
