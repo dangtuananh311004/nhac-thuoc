@@ -1547,8 +1547,10 @@ const Folders = (() => {
   function bar() {
     const el = $('#fbar'), x = el.scrollLeft;
     drawBar();
-    el.scrollLeft = x;
-    const on = el.querySelector('.fchip.on'); if (!el.clientWidth || shownSel === sel) return;
+    el.scrollLeft = x; reveal();
+  }
+  function reveal(force) {
+    const el = $('#fbar'), on = el.querySelector('.fchip.on'); if (!el.clientWidth || (shownSel === sel && !force)) return;
     shownSel = sel; if (!on) { el.scrollLeft = 0; return; }
     const b = on.getBoundingClientRect(), r = el.getBoundingClientRect(), pad = 24;
     if (b.right > r.right - pad) el.scrollLeft += b.right - r.right + pad; else if (b.left < r.left + pad) el.scrollLeft -= r.left + pad - b.left;
@@ -1583,7 +1585,7 @@ const Folders = (() => {
     else if (sel === LOOSE && !nl) sel = '';
     chip('', null, false, 'plus', async () => { const f = await create(); if (f) setSel(f.id); }, ' add').setAttribute('aria-label', 'Tạo thư mục mới');
   }
-  return { get list() { return list; }, get sel() { return sel; }, replace, byId, find, count, fresh, ensure, adopt, normalize, setSel, create, rename, remove, move, menu, pick, bar, parentOf, kids, tops, chain, within, pathOf, label };
+  return { get list() { return list; }, get sel() { return sel; }, replace, byId, find, count, fresh, ensure, adopt, normalize, setSel, create, rename, remove, move, menu, pick, bar, reveal, parentOf, kids, tops, chain, within, pathOf, label };
 })();
 
 function renderLibrary() {
@@ -1643,7 +1645,7 @@ $('#q').addEventListener('input', renderLibrary);
 // kính lúp: chạm để mở ô tìm, chạm lại để đóng và xoá chữ
 function setSearch(v) {
   document.body.classList.toggle('searching', v); $('#searchBtn').classList.toggle('on', v);
-  if (v) { if (!Sky.on) { $('#home').scrollTo({ top: $('.lib').offsetTop - 20, behavior: 'smooth' }); } setTimeout(() => $('#q').focus(), 30); }
+  if (v) { if (!Sky.on) { $('#home').scrollTo({ top: $('.lib').offsetTop - 20, behavior: 'smooth' }); } $('#q').focus(); }
   else if ($('#q').value) { $('#q').value = ''; renderLibrary(); }
 }
 $('#searchBtn').onclick = () => setSearch(!document.body.classList.contains('searching'));
@@ -2037,7 +2039,7 @@ const Sky = (() => {
   addEventListener('resize', () => {
     if (!active()) return;
     const w = W; layout();
-    if (w && w !== W) { const c = findC(lastSel); c ? focusCluster(c, 0) : fitAll(0); } // xoay máy: canh lại chòm sao đang xem
+    if (w && w !== W) { const c = findC(lastSel); c ? focusCluster(c, 0) : fitAll(0); Folders.reveal(true); } // xoay máy: canh lại chòm sao và thư mục đang xem
   });
   // iPhone có lúc báo chiều cao tai thỏ sau khi trang đã vẽ xong mà không phát sự kiện resize: theo dõi riêng để tính lại vùng trời
   if (window.ResizeObserver) {
