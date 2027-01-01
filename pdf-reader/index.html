@@ -863,29 +863,53 @@ body:has(#reader:not(.hidden)) #navRow .row{padding-right:110px;gap:6px}
 @media (max-width:400px){#reader #navRow .sb{width:27px}#reader #navRow .sb svg{width:18px;height:18px}#reader #navRow .pgbtn b{font-size:15px}#reader #navRow .pgbtn span{font-size:12px}#reader #navRow .zl{min-width:40px;font-size:12.5px}}
 body.sky #cont{right:86px}
 #voice .cin{padding-right:84px!important}
-/* ===== Micro bung ra từ Dynamic Island =====
-   --it: khoảng trống trên cùng của màn hình. Đảo rộng 126, cao 37, mép trên cách đỉnh --it trừ 48. */
-body.isle{--iy:calc(var(--it) - 48px)}
-body.isle .vsheet,body.isle #chat.live.mini .csheet{top:var(--iy);bottom:auto;width:min(calc(100% - 22px),420px);background:#000;border:0;border-radius:44px;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
-body.isle .vsheet{gap:10px;padding:46px 0 14px;max-height:calc(100dvh - var(--it));transform:none;clip-path:inset(0 calc(50% - 63px) calc(100% - 37px) calc(50% - 63px) round 19px);transition:clip-path .42s cubic-bezier(.3,1.15,.4,1)}
-body.isle .vsheet>*{opacity:0;transform:translateY(-10px) scale(.96);transition:opacity .18s,transform .35s cubic-bezier(.2,.9,.25,1)}
-body.isle #voice.show .vsheet{clip-path:inset(0 0 0 0 round 44px)}
-body.isle #voice.show .vsheet>*{opacity:1;transform:none;transition-delay:.1s}
-body.isle .vsheet::after,body.isle #chat.live.mini .csheet::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(255,209,102,.28)}
-body.isle #vclose{top:50px;right:14px}
-body.isle .vorb{width:58px;height:58px}
-body.isle .vorb svg{width:26px;height:26px}
-body.isle #vsay{min-height:0}
-body.isle #voice .cin{border-top:0;padding-right:14px!important}
-/* đang nghe hoặc đang làm: gọn như đảo, phần chọn bộ nghe và ô gõ chỉ hiện khi rảnh */
+/* ===== Micro liền khối với Dynamic Island =====
+   Đảo rộng 126, cao 36,67, mép trên cách đỉnh --it trừ 47,67 (đo trên ảnh chụp iPhone thật). Khung là một khối đen do Isle cắt hình:
+   hai bên đảo là quả cầu và sóng âm, cùng hàng với camera; có chữ thì khối chảy xuống dưới, chừa giờ và pin. */
+body.isle :is(.vsheet,#chat.live.mini .csheet){top:calc(var(--it) - 47.67px);bottom:auto;left:0;right:0;width:100%;height:auto;max-height:calc(100dvh - var(--it));padding:55px calc(50% - min(50% - 12px,178px)) 14px;gap:8px;background:#000;border:0;border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;transform:none;transition:clip-path .45s cubic-bezier(.3,1.2,.4,1)}
+body.isle #voice .vback{background:none}
+body.isle #voice.show:not(.on,.busy) .vback{background:rgba(3,4,14,.25)}
+body.isle .vsheet>*{transition:opacity .2s}
+body.isle #voice:not(.show) .vsheet>*{opacity:0}
+/* hàng của đảo: bên trái quả cầu, bên phải sóng âm, lúc rảnh là nút đóng */
+body.isle :is(.vorb,#vclose,#vwave,.lvorb,.lvbars){position:absolute;top:0;height:36.67px;width:var(--side);margin:0;padding:0;display:grid;place-items:center;background:none;border:0;box-shadow:none;border-radius:0;animation:none!important}
+body.isle :is(.vorb,.lvorb){left:calc(50% - 63px - var(--side) + 3px)}
+body.isle :is(#vclose,#vwave,.lvbars){left:auto;right:calc(50% - 63px - var(--side) + 3px)}
+body.isle .vorb::before{content:"";width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#ffd166 55%,#e8a93c)}
+body.isle .vorb svg{display:none}
+body.isle #voice.on .vorb::before{animation:isleP .7s ease-in-out infinite alternate}
+body.isle #voice.busy .vorb::before{animation:lvth .6s ease-in-out infinite alternate}
+@keyframes isleP{from{transform:scale(.86)}to{transform:scale(1.08)}}
+body.isle :is(.vorb,#vclose)::after{content:"";position:absolute;inset:-8px}
+body.isle #vclose svg{width:16px;height:16px}
+body.isle #voice:is(.on,.busy) #vclose,body.isle #vwave:not(.on){display:none}
+body.isle #vwave .wtime,body.isle #vwave .wbars i:nth-last-child(n+5){display:none}
+body.isle :is(#vwave .wbars,.lvbars){gap:2px;justify-content:center}
+body.isle #vwave .wbars{flex:none;height:18px;overflow:visible}
+body.isle #vwave .wbars i{flex:none;width:3px;min-height:0}
+body.isle #vsay{min-height:0;max-width:100%;padding:0 18px;font-size:16px;font-weight:600;color:#fff}
+body.isle #voice .cin{border-top:0;padding:4px 14px 0!important}
 body.isle #voice:is(.on,.busy) :is(.voptions,.cin){display:none}
-body.isle #chat.live.mini .csheet{padding:40px 0 4px;transition:none;animation:isleIn .42s cubic-bezier(.3,1.15,.4,1)}
-body.isle #chat.live.mini .cbox{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
-body.isle #chat.live.mini .cbar::before{display:none}
-body.isle #chat.live.mini[data-live=think] .csheet::after{box-shadow:inset 0 0 0 1px rgba(185,165,255,.4)}
-body.isle #chat.live.mini[data-live=speak] .csheet::after{box-shadow:inset 0 0 0 1px rgba(98,198,255,.4)}
-@keyframes isleIn{from{clip-path:inset(0 calc(50% - 63px) calc(100% - 37px) calc(50% - 63px) round 19px)}to{clip-path:inset(0 0 0 0 round 44px)}}
-@media (prefers-reduced-motion:reduce){body.isle .vsheet,body.isle .vsheet>*{transition-duration:.01s}body.isle #chat.live.mini .csheet{animation:none}}
+.lvbars{display:none}
+body.isle #chat.live.mini .csheet :is(.ccomp,.cbox,#lvbox,.crow){position:static;background:none;box-shadow:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.isle #chat.live.mini .csheet .ccomp{padding:0 14px 0 18px!important}
+body.isle #chat.live.mini .cbox{display:flex;align-items:center;gap:10px;padding:0}
+body.isle #chat.live.mini .crow{flex:none;padding:0;margin:0;width:auto}
+body.isle #chat.live.mini :is(.cbar,#cmchip,.lvstop){display:none!important}
+body.isle #chat.live.mini #lvbox{flex:1;min-width:0;padding:0}
+body.isle #chat.live.mini #clive{width:42px;height:42px}
+body.isle #chat.live.mini :is(.lvorb,.lvbars){display:flex;align-items:center;justify-content:center}
+body.isle #chat.live.mini .lvorb i{width:18px;height:18px;box-shadow:none}
+body.isle #chat.live.mini[data-live=listen] .lvorb i{transform:scale(calc(.9 + var(--lv,0)*.25))}
+body.isle #chat.live.mini[data-live=speak] .lvorb i{animation-name:isleP}
+body.isle #chat.live.mini:is([data-live=speak],[data-live=think]) .lvt b::after{content:" · chạm để ngắt";font-weight:500;opacity:.6}
+.lvbars i{width:3px;height:18px;border-radius:3px;background:#ffd166;transform:scaleY(calc(.2 + var(--lv,0)*var(--k)));transition:transform .09s linear}
+.lvbars i:nth-child(1){--k:.45}.lvbars i:nth-child(2){--k:.8}.lvbars i:nth-child(3){--k:.6}.lvbars i:nth-child(4){--k:.35}
+#chat[data-live=think] .lvbars i{animation:lvb 1s ease-in-out infinite alternate}
+#chat[data-live=speak] .lvbars i{background:#62c6ff;animation:lvb .36s ease-in-out infinite alternate}
+.lvbars i:nth-child(2){animation-delay:-.5s!important}.lvbars i:nth-child(3){animation-delay:-.2s!important}.lvbars i:nth-child(4){animation-delay:-.8s!important}
+@keyframes lvb{from{transform:scaleY(.2)}to{transform:scaleY(.85)}}
+@media (prefers-reduced-motion:reduce){body.isle :is(.vsheet,#chat.live.mini .csheet){transition-duration:.01s}}
 /* ===== Màn đăng nhập ===== */
 #noDocs{position:fixed;left:32px;right:32px;top:46%;z-index:2;transform:translateY(-50%);text-align:center;color:#cfd3ee;font-size:15px;pointer-events:none}
 #noDocs b{display:block;margin-bottom:4px;color:#fff;font-size:19px}
@@ -1108,7 +1132,7 @@ const Splash = (() => {
     </header>
     <div class="cseg"><button data-s="view">Màn hình</button><button data-s="page" class="on">Trang này</button><button data-s="doc">Cả tài liệu</button></div>
     <div id="clist"></div>
-    <div class="cin ccomp"><div class="cbox"><div class="cbar"><button id="cup" aria-label="Mở đoạn chat"><svg class="i"><use href="#i-up"/></svg><span></span></button><button id="cbarx" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div><button id="lvbox" type="button"><span class="lvorb"><i></i></span><span class="lvt"><b></b><small></small></span><span class="lvstop">Dừng</span></button><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="clive" aria-label="Trò chuyện bằng giọng nói"><svg class="i"><use href="#i-live"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
+    <div class="cin ccomp"><div class="cbox"><div class="cbar"><button id="cup" aria-label="Mở đoạn chat"><svg class="i"><use href="#i-up"/></svg><span></span></button><button id="cbarx" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div><button id="lvbox" type="button"><span class="lvorb"><i></i></span><span class="lvt"><b></b><small></small></span><span class="lvbars"><i></i><i></i><i></i><i></i></span><span class="lvstop">Dừng</span></button><div class="wave" id="cwave"></div><textarea id="cinput" rows="1" placeholder="Hỏi về tài liệu…" enterkeyhint="send"></textarea><div class="crow"><button id="cmchip" aria-label="Chọn mô hình và mức suy luận"><span id="cmchipT"></span><svg class="i"><use href="#i-down"/></svg></button><button id="clive" aria-label="Trò chuyện bằng giọng nói"><svg class="i"><use href="#i-live"/></svg></button><button id="cmic" aria-label="Nói câu hỏi"><svg class="i"><use href="#i-mic"/></svg></button><button id="csend" aria-label="Gửi"><svg class="i"><use href="#i-send"/></svg></button></div></div>
   </section>
 </div>
 <script>
@@ -3243,16 +3267,53 @@ function toggleNight(enabled) {
 }
 if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
 
-// iPhone có Dynamic Island, màn hình dọc: khung micro bung ra từ đảo. Máy tai thỏ có khoảng trống trên cùng tối đa 50, máy có đảo từ 59.
+// iPhone có Dynamic Island, màn hình dọc: khung micro liền khối với đảo. Máy tai thỏ có khoảng trống trên cùng tối đa 50, máy có đảo từ 59.
 (() => {
-  const p = document.createElement('div');
+  const p = document.createElement('div'), root = document.documentElement;
   p.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top)';
-  document.documentElement.append(p);
+  root.append(p);
+  const voice = $('#voice'), chat = $('#chat'), vs = voice.querySelector('.vsheet'), cs = chat.querySelector('.csheet'), say = $('#vsay');
+  const H = 36.67, R = H / 2;
+  // App từ 1.7 ẩn được giờ và pin nên hai bên rộng hơn; bản cũ và Safari thì phải nép giữa giờ và cột sóng.
+  const bar = window.DocPDFIsland && DocPDFIsland.bar, side = bar ? 42 : 24;
+  root.style.setProperty('--side', side + 'px');
+  const open = new WeakMap(); let barOff = false;
+  /* Một khối duy nhất: cổ (n: nửa bề ngang hàng của đảo) và thân bên dưới (w: nửa bề ngang, h: đáy). Số lệnh vẽ luôn như nhau nên chuyển hình được. */
+  function shape(c, n, w, h) {
+    const f = v => v.toFixed(2), body = h > H + 1, yb = body ? 46 : R, s = body ? 9 : 0.01, rt = body ? 22 : 0.01, rb = body ? Math.min(30, (h - yb) / 2) : R;
+    if (!body) { w = n + 0.02; h = H; }
+    const A = (r, sw, x, y) => `A${f(r)} ${f(r)} 0 0 ${sw} ${f(x)} ${f(y)}`, L = (x, y) => `L${f(x)} ${f(y)}`;
+    return 'path("' + [`M${f(c - n)} ${f(R)}`, A(R, 1, c - n + R, 0), L(c + n - R, 0), A(R, 1, c + n, R), L(c + n, yb - s), A(s, 0, c + n + s, yb), L(c + w - rt, yb), A(rt, 1, c + w, yb + rt),
+      L(c + w, h - rb), A(rb, 1, c + w - rb, h), L(c - w + rb, h), A(rb, 1, c - w, h - rb), L(c - w, yb + rt), A(rt, 1, c - w + rt, yb), L(c - n - s, yb), A(s, 0, c - n, yb - s)].join('') + 'Z")';
+  }
+  function put(el, on, body) {
+    const c = innerWidth / 2, w = Math.min(c - 12, 178), shut = shape(c, 63, 63, H);
+    if (!on) { open.delete(el); el.style.clipPath = shut; return; }
+    if (!open.has(el)) { open.set(el, 1); el.style.transition = 'none'; el.style.clipPath = shut; el.getBoundingClientRect(); el.style.transition = ''; }
+    el.style.clipPath = shape(c, 63 + side, w, body ? el.offsetHeight : H);
+  }
+  // câu nhắc lúc vừa bấm thì không cần bung: quả cầu và sóng âm hai bên đảo đã cho biết là đang nghe
+  const hint = /^(Nhả tay để chạy lệnh|Đang nghe|Nói xong ngừng|Cứ nói|$)/;
+  function draw() {
+    const isle = document.body.classList.contains('isle'), vOn = voice.classList.contains('show'), cOn = chat.matches('.show.live.mini');
+    if (!isle) { vs.style.clipPath = cs.style.clipPath = ''; open.delete(vs); open.delete(cs); }
+    else {
+      put(vs, vOn, !(voice.matches('.on,.busy') && hint.test(say.textContent.trim())));
+      if (cOn) put(cs, true, true); else { open.delete(cs); cs.style.clipPath = ''; }
+    }
+    const off = isle && (vOn || cOn);
+    if (bar && off !== barOff) { barOff = off; DocPDFIsland.bar(!off); }
+  }
   const fit = () => {
     const t = parseFloat(getComputedStyle(p).paddingTop) || 0;
-    document.documentElement.style.setProperty('--it', t + 'px');
+    root.style.setProperty('--it', t + 'px');
     document.body.classList.toggle('isle', /iPhone/.test(navigator.userAgent) && t >= 55 && t <= 72 && innerHeight > innerWidth);
+    draw();
   };
+  const mo = new MutationObserver(draw);
+  mo.observe(voice, { attributes: true, attributeFilter: ['class'] }); mo.observe(chat, { attributes: true, attributeFilter: ['class'] });
+  mo.observe(say, { childList: true, characterData: true, subtree: true });
+  const ro = new ResizeObserver(draw); ro.observe(vs); ro.observe(cs);
   fit(); addEventListener('resize', fit); addEventListener('load', fit); addEventListener('orientationchange', () => setTimeout(fit, 400));
 })();
 // Đo phần màn hình bị hụt ở đáy khi chạy như app trên màn hình chính (lỗi của iOS)
