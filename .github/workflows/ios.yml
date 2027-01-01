@@ -143,7 +143,23 @@ jobs:
           xcodebuild -project DocPDF.xcodeproj -scheme DocPDF -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
           xcrun simctl bootstatus "$SIM" -b | tail -2
+      - name: Dynamic Island khi rời app
+        working-directory: ios
+        run: |
+          xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/DocPDF.app
+          xcrun simctl privacy "$SIM" grant microphone com.docpdf.reader || true
+          D="$(xcrun simctl get_app_container "$SIM" com.docpdf.reader data)/tmp/tutest.txt"; rm -f "$D"
+          xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES -thuDao YES
+          doi() { for i in $(seq 120); do grep -q "$1" "$D" 2>/dev/null && return; sleep 1; done; }
+          chup() { xcrun simctl io "$SIM" screenshot --type=jpeg a.jpg; sips -Z 1400 a.jpg --out b.jpg >/dev/null; sips -c 420 650 --cropOffset 0 0 -s formatOptions 80 b.jpg --out c.jpg >/dev/null; base64 -i c.jpg | fold -w 200 | awk -v v=$1 '{print "ANH-" v ":" $0}'; }
+          doi DAO-SAN; sleep 5; chup 200
+          xcrun simctl launch "$SIM" com.apple.Preferences
+          sleep 4; chup 201; sleep 9; chup 202; sleep 9; chup 203
+          doi DAO-BUNG; sleep 2; chup 204
+          doi DAO-XONG; sleep 1; chup 205
+          sed 's/^/LOG: /' "$D"; grep -q DAO-XONG "$D"
       - name: Mở thử và in ảnh
+        if: ${{ !cancelled() }}
         working-directory: ios
         run: |
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/DocPDF.app
@@ -171,17 +187,3 @@ jobs:
           xcrun simctl io "$SIM" screenshot --type=jpeg a.jpg && sips -Z 900 -s formatOptions 70 a.jpg --out b.jpg >/dev/null
           base64 -i b.jpg | fold -w 200 | awk '{print "ANH-99:" $0}'
           sed 's/^/LOG: /' "$F"; grep -q XONG "$F"
-      - name: Dynamic Island khi rời app
-        if: ${{ !cancelled() }}
-        working-directory: ios
-        run: |
-          D="$(xcrun simctl get_app_container "$SIM" com.docpdf.reader data)/tmp/tutest.txt"; rm -f "$D"
-          xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES -thuDao YES
-          doi() { for i in $(seq 120); do grep -q "$1" "$D" 2>/dev/null && return; sleep 1; done; }
-          chup() { xcrun simctl io "$SIM" screenshot --type=jpeg a.jpg; sips -Z 1400 a.jpg --out b.jpg >/dev/null; sips -c 420 650 --cropOffset 0 0 -s formatOptions 80 b.jpg --out c.jpg >/dev/null; base64 -i c.jpg | fold -w 200 | awk -v v=$1 '{print "ANH-" v ":" $0}'; }
-          doi DAO-SAN; sleep 5; chup 200
-          xcrun simctl launch "$SIM" com.apple.Preferences
-          sleep 7; chup 201; sleep 14; chup 202; sleep 13; chup 203
-          doi DAO-BUNG; sleep 2; chup 204
-          doi DAO-XONG; sleep 1; chup 205
-          sed 's/^/LOG: /' "$D"; grep -q DAO-XONG "$D"

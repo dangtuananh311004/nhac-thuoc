@@ -198,20 +198,26 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
 
     private func begin(_ s: Session, lang: String, hints: [String]) {
         if s.stopping { return fail(s, "no-speech") }   // đã nhả tay trước khi micro kịp mở
-        if liveOn, s.record {
+        let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang))
+        if !s.record {
+            guard let recognizer else { return fail(s, "iPhone chưa hỗ trợ nghe tiếng Việt") }
+            guard recognizer.isAvailable else { return fail(s, "network") }
+        }
+        if liveOn {
             do { if !mic.running { try mic.start() } } catch { return fail(s, "audio-capture", error.localizedDescription) }
             // Nói chen cần khử tiếng loa; không có thì báo lỗi để trang bỏ qua phần nói chen.
             if s.duplex && !mic.cancelsEcho { return fail(s, "audio-capture") }
             s.shared = true
             s.audioOn = true
-            send(s, "start")
-            send(s, "audiostart")
+            if !s.record, let recognizer {   // bộ nghe của Apple: nhận âm thanh từ micro chung
+                s.request.shouldReportPartialResults = true
+                s.request.taskHint = .dictation
+                s.request.contextualStrings = hints
+                mic.feed(s.request)
+                recognize(s, recognizer)
+            }
+            began(s)
             return
-        }
-        let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang))
-        if !s.record {
-            guard let recognizer else { return fail(s, "iPhone chưa hỗ trợ nghe tiếng Việt") }
-            guard recognizer.isAvailable else { return fail(s, "network") }
         }
         do {
             let audio = AVAudioSession.sharedInstance()
@@ -252,13 +258,21 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         } catch {
             return fail(s, "audio-capture", error.localizedDescription)
         }
-        if s.canDraft, let recognizer, recognizer.isAvailable { s.task = recognizer.recognitionTask(with: s.request) { [weak self, weak s] result, error in
+        if s.canDraft, let recognizer, recognizer.isAvailable { recognize(s, recognizer) }
+        began(s)
+    }
+
+    private func recognize(_ s: Session, _ recognizer: SFSpeechRecognizer) {
+        s.task = recognizer.recognitionTask(with: s.request) { [weak self, weak s] result, error in
             DispatchQueue.main.async {
                 guard let self, let s, self.session === s else { return }
                 if let result { self.received(s, result) }
                 if let error, self.session === s { self.failed(s, error as NSError) }
             }
-        } }
+        }
+    }
+
+    private func began(_ s: Session) {
         send(s, "start")
         send(s, "audiostart")
         armSilence(s)
@@ -367,7 +381,7 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
     private func stopAudio(_ s: Session) {
         guard s.audioOn else { return }
         s.audioOn = false
-        if s.shared { return }
+        if s.shared { mic.feed(nil); return }
         s.engine.inputNode.removeTap(onBus: 0)
         s.engine.stop()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -490,7 +504,13 @@ final class PCMConverter {
         self.output = output
     }
 
-    func convert(_ buffer: AVAudioPCMBuffer) -> String? {
+    func convert(_ buffer: AVAudioPCMBuffer) -> String? { mono(buffer).flatMap(Self.base64) }
+
+    static func base64(_ b: AVAudioPCMBuffer) -> String? {
+        b.int16ChannelData.map { Data(bytes: $0[0], count: Int(b.frameLength) * 2).base64EncodedString() }
+    }
+
+    func mono(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * 16000 / buffer.format.sampleRate) + 32
         guard let out = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return nil }
         var used = false
@@ -501,7 +521,6 @@ final class PCMConverter {
             status.pointee = .haveData
             return buffer
         }
-        guard error == nil, out.frameLength > 0, let data = out.int16ChannelData else { return nil }
-        return Data(bytes: data[0], count: Int(out.frameLength) * 2).base64EncodedString()
+        return error == nil && out.frameLength > 0 ? out : nil
     }
 }

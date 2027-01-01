@@ -1,5 +1,6 @@
 import ActivityKit
 import AVFoundation
+import Speech
 import UIKit
 
 /// Micro mở suốt một cuộc live chat. iOS không cho app đang ở nền mở micro mới, nên các lượt nghe và nói chen
@@ -10,12 +11,17 @@ final class LiveMic {
     /// Có khử tiếng loa hay không. Không khử được thì chỉ nghe khi AI không nói.
     private(set) var cancelsEcho = true
     private var heard = false
+    private let lock = NSLock()
+    private var request: SFSpeechAudioBufferRecognitionRequest?   // đọc ở luồng âm thanh, ghi ở luồng chính
     private var check: Timer?
     private var watcher: NSObjectProtocol?
     private let onPCM: (String) -> Void
     private let onLost: () -> Void
 
     init(onPCM: @escaping (String) -> Void, onLost: @escaping () -> Void) { self.onPCM = onPCM; self.onLost = onLost }
+
+    /// Bộ nghe của Apple đang cần âm thanh, hoặc nil khi xong câu.
+    func feed(_ r: SFSpeechAudioBufferRecognitionRequest?) { lock.lock(); request = r; lock.unlock() }
 
     func start() throws {
         do { try open(echo: cancelsEcho) } catch {
@@ -47,8 +53,11 @@ final class LiveMic {
         heard = false
         let current = engine
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
-            guard let chunk = pcm.convert(buffer) else { return }
-            DispatchQueue.main.async {
+            guard let self, let mono = pcm.mono(buffer) else { return }
+            self.lock.lock(); let r = self.request; self.lock.unlock()
+            r?.append(mono)
+            guard let chunk = PCMConverter.base64(mono) else { return }
+            DispatchQueue.main.async { [weak self] in
                 guard let self, self.running, self.engine === current else { return }
                 self.heard = true
                 self.onPCM(chunk)

@@ -270,9 +270,12 @@ extension WebViewController: WKNavigationDelegate {
               const R = pcmRec(); try { await R.ready; __dao.mic = 'mở'; } catch (e) { __dao.mic = 'lỗi ' + e.message; }
               (async () => { while (!__dao.dung) { await ngu(60); if (document.hidden) __dao.nhip++; __dao.giay = R.seconds().toFixed(1); } })();
               (function f() { if (document.hidden) __dao.khung++; if (!__dao.dung) requestAnimationFrame(f); })();
+              DocPDFIsland.state('speak', 'Câu này đang đọc dở thì rời app.');
+              const t0 = performance.now(), cau = DocPDFSpeak.say('Câu này khá dài, đang đọc dở thì người dùng thoát ra màn hình chính. '.repeat(6), 'vi-VN').then(ok => __dao.doc.push('đọc dở rồi rời app: ' + ok + ' · ' + Math.round(performance.now() - t0) + ' ms'));
               while (!document.hidden) await ngu(100);
-              await ngu(14000); DocPDFIsland.state('think', 'Van này dùng để làm gì?');
-              await ngu(14000); DocPDFIsland.state('speak', 'Đây là van xả của bơm, dùng để xả nước khi bảo trì.');
+              await ngu(9000); DocPDFIsland.state('listen', '');
+              await ngu(9000); DocPDFIsland.state('think', 'Van này dùng để làm gì?');
+              await ngu(10000); DocPDFIsland.state('speak', 'Đây là van xả của bơm, dùng để xả nước khi bảo trì.');
               __dao.doc.push(await Promise.race([DocPDFSpeak.say('Đây là van xả của bơm.', 'vi-VN'), ngu(15000).then(() => 'quá giờ')]));
             })(); 0
             """)
