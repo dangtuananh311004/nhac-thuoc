@@ -3249,7 +3249,7 @@ const Gap = (() => {
 // mỗi quỹ đạo có một hành tinh tròn, mỗi hành tinh lại có một mặt trăng tròn. Chỉ vẽ khi màn này đang hiện.
 const Orbit3D = (() => {
   const cv = $('#wart'), ctx = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion:reduce)');
-  const TAU = Math.PI * 2, CAM = 620, GOLD = '255,209,102';
+  const TAU = Math.PI * 2, CAM = 620, GOLD = '255,209,102', SILVER = '150,172,235';
   const PW = 64, PH = 87, FOLD = 45.5, TH = 20;   // nửa rộng, nửa cao, góc gấp, nửa độ dày của khung
   const EDGE = [[-PW, PH], [-PW, -PH], [PW - FOLD, -PH], [PW, FOLD - PH], [PW, PH]];
   let W = 0, H = 0, K = 1, raf = 0, prev = 0, T = 3.4, spin = -.5, dy = 0, dx = 0, drag = null, yaw = 0, pitch = 0, cap = 3, slow = 0;
@@ -3266,9 +3266,10 @@ const Orbit3D = (() => {
   const star = (p, r, a = 1) => { glow(p, r * 2.4, .75 * a); disc(p[0], p[1], r * K * p[3], `rgba(255,255,255,${a})`); };
 
   // R: bán kính, inc: độ nghiêng, v: tốc độ và chiều chạy; r: cỡ hành tinh; mr, mR, mv: cỡ, quỹ đạo và tốc độ của mặt trăng
-  const ROT = -.384, ORB = [
-    { R: 124, inc: .36, v: .55, at: 1.1, r: 11, mR: 25, mr: 3.6, mv: 1.9, mi: -1.05, mg: -.95, skin: ['#fff3cf', '#ffc65a', '#a8641c', '#3a1d0c'], pit: '120,66,16' },
-    { R: 161, inc: .43, v: -.36, at: 2.5, r: 13.5, mR: 30, mr: 4.4, mv: -1.5, mi: 1.15, mg: .5, skin: ['#eef4ff', '#9dbcf7', '#4561b8', '#111a48'], pit: '40,60,140' },
+  // hai hành tinh chạy cùng tốc độ và lệch nhau nửa vòng nên không bao giờ đè lên nhau
+  const ROT = -.22, ORB = [
+    { R: 122, inc: .2, v: .42, at: 1.1, r: 11, mR: 25, mr: 3.6, mv: 1.9, mi: -1.05, mg: -.95, skin: ['#fff3cf', '#ffc65a', '#a8641c', '#3a1d0c'], pit: '120,66,16' },
+    { R: 163, inc: .2, v: .42, at: 1.1 + Math.PI, r: 13.5, mR: 30, mr: 4.4, mv: -1.5, mi: 1.15, mg: .5, skin: ['#eef4ff', '#9dbcf7', '#4561b8', '#111a48'], pit: '40,60,140' },
   ];
   const MOON = ['#ffffff', '#dfe3ee', '#8d93ad', '#262a45'];
   // vài vết lõm cố định trên mặt cầu: [vĩ độ, kinh độ, cỡ]
@@ -3305,8 +3306,8 @@ const Orbit3D = (() => {
       const N = 120, head = o.at + o.v * T, dir = Math.sign(o.v), gap = o.r / o.R * .9, step = (TAU - 2 * gap) / N; ctx.lineCap = 'butt';
       for (let i = 0; i < N; i++) {
         const u = gap + i * step, t = head - dir * u, p = at(o, t), q = at(o, t - dir * (step + .0012)); if ((p[2] + q[2] > 0) !== front) continue;
-        const tail = u < 1.3 ? 1 - u / 1.3 : 0, near = .62 + .38 * Math.max(-1, Math.min(1, p[2] / o.R));
-        line([p, q], 1.8 * p[3] * (1 + tail * 1.1), `rgba(${GOLD},${Math.min(1, .62 * near + tail * .6)})`);
+        const tail = u < 1.3 ? 1 - u / 1.3 : 0, near = .6 + .4 * Math.max(-1, Math.min(1, p[2] / o.R));
+        line([p, q], 1.7 * p[3] * (1 + tail * .7), `rgba(${SILVER},${Math.min(1, .6 * near + tail * .35 * near)})`);
       }
       if (at(o, head)[2] > 0 === front) planet(o);
     }
