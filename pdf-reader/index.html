@@ -896,12 +896,17 @@ body.isle #lvisle .lvorb i{width:18px;height:18px;box-shadow:none;animation:isle
 body.isle #chat.live.mini .csheet :is(.ccomp,.cbox,#lvbox,.crow){position:static;background:none;box-shadow:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none}
 body.isle #chat.live.mini .csheet .ccomp{padding:0!important}
 body.isle #chat.live.mini .cbox{display:block;padding:0}
-body.isle #chat.live.mini .crow{display:flex;justify-content:center;padding:6px 0 0;margin:0;width:auto}
+body.isle #chat.live.mini .crow{padding:0;margin:0;min-height:0;height:0}
 body.isle #chat.live.mini :is(.cbar,#cmchip,.lvstop,.lvorb,.lvbars){display:none!important}
 body.isle #chat.live.mini #lvbox{padding:0;text-align:center}
 body.isle #chat.live.mini .lvt b{font-size:18px}body.isle #chat.live.mini .lvt small{font-size:15px;color:rgba(233,236,255,.86)}
 body.isle #chat.live.mini .lvt{text-shadow:0 1px 10px rgba(5,7,24,.9)}
-body.isle #chat.live.mini #clive{width:42px;height:42px}
+/* tắt live chat: dấu x nhỏ ở góc, cùng chỗ với nút đóng của khung micro; vuốt khung lên cũng tắt */
+body.isle #chat.live.mini #clive{position:absolute;right:18px;top:calc(var(--it) + 6px);width:36px;height:36px;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.14)}
+body.isle #chat.live.mini #clive svg{display:none}
+body.isle #chat.live.mini #clive::before{content:"";width:14px;height:14px;background:linear-gradient(45deg,transparent 45%,#fff 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#fff 45% 55%,transparent 55%)}
+body.isle #chat.live.mini #clive::after{content:"";position:absolute;inset:-6px}
+body.isle #chat.live.mini #lvbox{touch-action:none}
 body.isle #chat.live.mini:is([data-live=speak],[data-live=think],[data-live=none]) .lvt b::after{content:" · chạm để ngắt";font-weight:500;opacity:.6}
 .lvbars i{width:3px;height:18px;border-radius:3px;background:#ffd166;transform:scaleY(calc(.2 + var(--lv,0)*var(--k)));transition:transform .09s linear}
 .lvbars i:nth-child(1){--k:.45}.lvbars i:nth-child(2){--k:.8}.lvbars i:nth-child(3){--k:.6}.lvbars i:nth-child(4){--k:.35}
@@ -7066,7 +7071,12 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
     } catch (e) { if (my === lid) liveStop('⚠️ ' + e.message); }
   }
   $('#clive').onclick = liveStart;
-  lvBox.onclick = () => { if (liveCut) liveCut(); };
+  // khung ở dưới đảo: vuốt lên là cất về đảo, tức là tắt live chat; chạm thì chỉ ngắt câu đang đọc
+  let sw = null, swiped = 0;
+  lvBox.addEventListener('pointerdown', e => { sw = e.isPrimary && document.body.classList.contains('isle') && root.matches('.live.mini') ? { id: e.pointerId, y: e.clientY } : null; });
+  addEventListener('pointermove', e => { if (sw && e.pointerId === sw.id && sw.y - e.clientY > 36) { sw = null; swiped = performance.now(); liveStop(); } });
+  for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { sw = null; });
+  lvBox.onclick = () => { if (performance.now() - swiped > 500 && liveCut) liveCut(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden && !(isle && isle.on)) liveStop(); });
   $('#cup').onclick = expand;
   /* Kéo thanh lên thành cửa sổ, kéo tiếp để cao thấp tuỳ ý; kéo xuống thấp quá thì về lại thanh. Độ cao được nhớ cho lần sau. */
