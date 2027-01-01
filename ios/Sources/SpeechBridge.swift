@@ -24,6 +24,7 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         var stopping = false
         var canDraft = false
         var audioOn = false
+        var shared = false      // dùng micro chung của live chat, không tự mở tắt
         var silence: Timer?
         var deadline: Timer?
         var text: String { [committed, current].filter { !$0.isEmpty }.joined(separator: " ") }
@@ -34,13 +35,64 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
     private var session: Session?
     private lazy var speaker = Speaker { [weak self] id, ok in self?.spoken(id, ok) }
 
+    // Live chat trên Dynamic Island: micro mở suốt cuộc nói chuyện, kể cả khi app ở nền
+    let island = Island()
+    private(set) var liveOn = false
+    private var tick: Timer?
+    private var waiting = 0             // số nhịp trang chưa trả lời
+    private var answered = Date()
+    private lazy var mic = LiveMic(onPCM: { [weak self] chunk in
+        guard let self, let s = self.session, s.shared, s.audioOn else { return }
+        self.send(s, "pcm", ["b64": chunk])
+    }, onLost: { [weak self] in self?.stopLive(tell: "Micro bị ngắt nên live chat đã dừng.") })
+
     init(allowedHost: String) {
         self.allowedHost = allowedHost
         super.init()
+        island.clean()
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(interrupted), name: UIApplication.didEnterBackgroundNotification, object: nil)
         nc.addObserver(self, selector: #selector(audioInterrupted), name: AVAudioSession.interruptionNotification, object: nil)
+        nc.addObserver(self, selector: #selector(foreground), name: UIApplication.willEnterForegroundNotification, object: nil)
+        nc.addObserver(self, selector: #selector(stoppedOnIsland), name: .stopMic, object: nil)
     }
+
+    // MARK: - Live chat và Dynamic Island
+
+    /// tell khác nil: báo trang tắt live chat theo.
+    func stopLive(tell: String?) {
+        guard liveOn else { return }
+        liveOn = false
+        tick?.invalidate(); tick = nil
+        if let tell {
+            speaker.stop()
+            webView?.callAsyncJavaScript("window.__islandStop && window.__islandStop(msg)", arguments: ["msg": tell], in: nil, in: .page, completionHandler: nil)
+        }
+        if let s = session, s.shared { end(s) }
+        mic.stop()
+        island.end()
+    }
+
+    @objc private func stoppedOnIsland() { stopLive(tell: "Đã tắt live chat.") }
+
+    /// App ở nền thì iOS làm chậm đồng hồ của trang web. App gõ nhịp thay, để trang vẫn nghe và trả lời kịp.
+    private func startTicking() {
+        waiting = 0; answered = Date()
+        tick?.invalidate()
+        tick = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { [weak self] _ in
+            guard let self, self.liveOn else { return }
+            // Trang bị iOS cho ngủ: tắt micro và đảo, không để micro mở mà không ai nghe.
+            if -self.answered.timeIntervalSinceNow > 15 { return self.stopLive(tell: "iPhone đã tạm dừng app nên live chat tắt.") }
+            guard self.waiting < 4 else { return }
+            self.waiting += 1
+            self.webView?.callAsyncJavaScript("window.__docpdfTick && window.__docpdfTick()", arguments: [:], in: nil, in: .page) { [weak self] _ in
+                guard let self else { return }
+                self.waiting = max(0, self.waiting - 1); self.answered = Date()
+            }
+        }
+    }
+
+    @objc private func foreground() { tick?.invalidate(); tick = nil }
 
     /// Xin quyền ngay lần mở đầu, để hộp hỏi quyền không cắt ngang thao tác giữ nút.
     static func requestPermissions(_ done: @escaping (_ mic: Bool, _ speech: Bool) -> Void) {
@@ -75,6 +127,15 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             }
             return
         }
+        if cmd == "live" {           // trang bật hoặc tắt live chat
+            stopLive(tell: nil)
+            if body["on"] as? Bool == true { liveOn = true; island.start(doc: body["doc"] as? String ?? "") }
+            return
+        }
+        if cmd == "state" {          // nghe, nghĩ, trả lời
+            if liveOn { island.update(body["phase"] as? String ?? "listen", body["line"] as? String ?? "") }
+            return
+        }
         if cmd == "warm" {           // trang vừa chọn bộ nghe này: nạp sẵn để câu đầu không phải chờ
             switch body["engine"] as? String {
             case "cohere": ChunkFormer.shared.unload(); Qwen.shared.unload(); Cohere.shared.warm()
@@ -84,14 +145,14 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             return
         }
         if cmd == "speak" {          // live chat: đọc to một câu trả lời
-            let duplex = session?.duplex == true     // micro đang mở kèm khử tiếng loa: để yên, đọc luôn
+            let duplex = session?.duplex == true || mic.running     // micro đang mở kèm khử tiếng loa: để yên, đọc luôn
             if let s = session, !duplex { end(s) }
             speaker.say(id, body["text"] as? String ?? "", lang: body["lang"] as? String ?? "vi-VN", keepSession: duplex)
             return
         }
         if cmd == "hush" {           // người dùng ngắt lời hoặc tắt live chat
             speaker.stop()
-            if session == nil { speaker.release() }
+            if session == nil && !mic.running { speaker.release() }
             return
         }
         if cmd == "getQwen" { return QwenStore.shared.ask(from: presenter) }
@@ -133,6 +194,16 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
 
     private func begin(_ s: Session, lang: String, hints: [String]) {
         if s.stopping { return fail(s, "no-speech") }   // đã nhả tay trước khi micro kịp mở
+        if liveOn, s.record {
+            do { if !mic.running { try mic.start() } } catch { return fail(s, "audio-capture", error.localizedDescription) }
+            // Nói chen cần khử tiếng loa; không có thì báo lỗi để trang bỏ qua phần nói chen.
+            if s.duplex && !mic.cancelsEcho { return fail(s, "audio-capture") }
+            s.shared = true
+            s.audioOn = true
+            send(s, "start")
+            send(s, "audiostart")
+            return
+        }
         let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang))
         if !s.record {
             guard let recognizer else { return fail(s, "iPhone chưa hỗ trợ nghe tiếng Việt") }
@@ -292,6 +363,7 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
     private func stopAudio(_ s: Session) {
         guard s.audioOn else { return }
         s.audioOn = false
+        if s.shared { return }
         s.engine.inputNode.removeTap(onBus: 0)
         s.engine.stop()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -310,6 +382,10 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
     }
 
     @objc private func interrupted() {
+        if liveOn {
+            if mic.running { return startTicking() }   // rời app giữa cuộc live chat: nghe và trả lời tiếp
+            stopLive(tell: "Đã tắt live chat.")
+        }
         speaker.stop()
         if let s = session { finish(s) }
     }
@@ -317,7 +393,10 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
     @objc private func audioInterrupted(_ n: Notification) {
         guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
-        DispatchQueue.main.async { self.interrupted() }
+        DispatchQueue.main.async {       // cuộc gọi đến, Siri…
+            self.stopLive(tell: "Live chat đã dừng vì app khác cần micro.")
+            self.interrupted()
+        }
     }
 
     private func reply(_ id: Int, _ data: [String: Any]) {
@@ -395,7 +474,7 @@ private final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
 }
 
 /// Đổi âm thanh micro về 16 kHz, một kênh, 16 bit cho máy chủ AI.
-private final class PCMConverter {
+final class PCMConverter {
     private let converter: AVAudioConverter
     private let output: AVAudioFormat
 

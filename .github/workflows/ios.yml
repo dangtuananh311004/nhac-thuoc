@@ -60,7 +60,7 @@ jobs:
         id: truoc
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view ios-v1.6.1 --json assets --jq '.assets[].name' 2>/dev/null | grep -q DocPDF.ipa && echo "roi=1" >> "$GITHUB_OUTPUT" || true
+          gh release view ios-v1.7.0 --json assets --jq '.assets[].name' 2>/dev/null | grep -q DocPDF.ipa && echo "roi=1" >> "$GITHUB_OUTPUT" || true
           xcodebuild -version | grep -q 'Xcode 26' || sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - uses: actions/download-artifact@v4
         if: steps.truoc.outputs.roi != '1'
@@ -90,7 +90,7 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO -quiet build
           mkdir -p build/Payload
           cp -R build/dev/Build/Products/Release-iphoneos/DocPDF.app build/Payload/
-          cd build && zip -qry DocPDF.ipa Payload && ls -l DocPDF.ipa && unzip -l DocPDF.ipa | grep -c 'Cohere/.*onnx'
+          cd build && zip -qry DocPDF.ipa Payload && ls -l DocPDF.ipa && unzip -l DocPDF.ipa | grep -c 'Cohere/.*onnx' && unzip -l DocPDF.ipa | grep 'PlugIns/DocPDFIsland.appex/DocPDFIsland'
       - uses: actions/upload-artifact@v4
         if: steps.truoc.outputs.roi != '1'
         with:
@@ -103,11 +103,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # GitHub chỉ cho tạo bản phát hành khi commit này còn là mới nhất của nhánh: đừng đẩy thêm commit sửa workflow lúc đang đóng gói
         run: |
-          gh release view ios-v1.6.1 >/dev/null 2>&1 || gh release create ios-v1.6.1 --target "$GITHUB_SHA" --title "PDF cho iPhone 1.6.1" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn. Các bộ nghe trong app: (1) TinyASR của Telegram, GPL-3.0-or-later, mã nguồn https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0, không sửa gì; (2) khanhld/chunkformer-ctc-large-vie (Khanh Le), CC BY-NC 4.0, đã chuyển sang ONNX và nén 8 bit; (3) Cohere Transcribe 2.0 Nano của Cohere Labs, Apache-2.0, bản ONNX nén 4 bit của whisperian; (4) Qwen3-ASR 1.7B của Alibaba Qwen, Apache-2.0, bản ONNX nén 4 bit của craigandrews, app tải thêm về máy khi người dùng chọn. Mã nguồn của app: nhánh ios-app của kho này, tại đúng commit của bản phát hành."
-          co() { gh release view ios-v1.6.1 --json assets --jq '.assets[].name' | grep -qx DocPDF.ipa; }
+          gh release view ios-v1.7.0 >/dev/null 2>&1 || gh release create ios-v1.7.0 --target "$GITHUB_SHA" --title "PDF cho iPhone 1.7.0" --notes "File cài cho iPhone, cần ký bằng Sideloadly và Apple ID của bạn. Các bộ nghe trong app: (1) TinyASR của Telegram, GPL-3.0-or-later, mã nguồn https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0, không sửa gì; (2) khanhld/chunkformer-ctc-large-vie (Khanh Le), CC BY-NC 4.0, đã chuyển sang ONNX và nén 8 bit; (3) Cohere Transcribe 2.0 Nano của Cohere Labs, Apache-2.0, bản ONNX nén 4 bit của whisperian; (4) Qwen3-ASR 1.7B của Alibaba Qwen, Apache-2.0, bản ONNX nén 4 bit của craigandrews, app tải thêm về máy khi người dùng chọn. Mã nguồn của app: nhánh ios-app của kho này, tại đúng commit của bản phát hành."
+          co() { gh release view ios-v1.7.0 --json assets --jq '.assets[].name' | grep -qx DocPDF.ipa; }
           for i in 1 2 3 4 5; do   # GitHub có lúc báo 404 ngay sau khi tạo bản phát hành
             co && break
-            gh release upload ios-v1.6.1 ios/build/DocPDF.ipa || sleep 20
+            gh release upload ios-v1.7.0 ios/build/DocPDF.ipa || sleep 20
           done
           co
   thu:
@@ -171,3 +171,17 @@ jobs:
           xcrun simctl io "$SIM" screenshot --type=jpeg a.jpg && sips -Z 900 -s formatOptions 70 a.jpg --out b.jpg >/dev/null
           base64 -i b.jpg | fold -w 200 | awk '{print "ANH-99:" $0}'
           sed 's/^/LOG: /' "$F"; grep -q XONG "$F"
+      - name: Dynamic Island khi rời app
+        if: ${{ !cancelled() }}
+        working-directory: ios
+        run: |
+          D="$(xcrun simctl get_app_container "$SIM" com.docpdf.reader data)/tmp/tutest.txt"; rm -f "$D"
+          xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES -thuDao YES
+          doi() { for i in $(seq 120); do grep -q "$1" "$D" 2>/dev/null && return; sleep 1; done; }
+          chup() { xcrun simctl io "$SIM" screenshot --type=jpeg a.jpg; sips -Z 1400 a.jpg --out b.jpg >/dev/null; sips -c 420 650 --cropOffset 0 0 -s formatOptions 80 b.jpg --out c.jpg >/dev/null; base64 -i c.jpg | fold -w 200 | awk -v v=$1 '{print "ANH-" v ":" $0}'; }
+          doi DAO-SAN; sleep 5; chup 200
+          xcrun simctl launch "$SIM" com.apple.Preferences
+          sleep 7; chup 201; sleep 14; chup 202; sleep 13; chup 203
+          doi DAO-BUNG; sleep 2; chup 204
+          doi DAO-XONG; sleep 1; chup 205
+          sed 's/^/LOG: /' "$D"; grep -q DAO-XONG "$D"

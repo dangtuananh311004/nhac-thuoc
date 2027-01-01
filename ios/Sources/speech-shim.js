@@ -164,6 +164,39 @@
     stop() { port.postMessage({ cmd: 'hush', id: 0 }); }
   };
 
+  /* ===== Live chat trên Dynamic Island =====
+     Trang gọi start, state, end theo trạng thái micro; bấm Dừng trên đảo thì app gọi onstop.
+     Lúc app ở nền, iOS làm chậm setTimeout và dừng requestAnimationFrame, nên hai hàm này chạy theo nhịp app gõ. */
+  if (window.__docpdfIsland) {
+    const post = (cmd, d) => port.postMessage({ cmd, id: 0, ...d });
+    let on = false, last = '';
+    const later = window.setTimeout.bind(window), drop = window.clearTimeout.bind(window);
+    const paint = window.requestAnimationFrame.bind(window), unpaint = window.cancelAnimationFrame.bind(window);
+    const due = new Map(); let n = 0;
+    const away = () => on && document.hidden;
+    const add = (f, at) => { due.set(--n, { f, at }); return n; };   // số âm, không trùng với số của trình duyệt
+    window.setTimeout = (f, ms, ...a) => away() && typeof f === 'function' ? add(() => f(...a), performance.now() + (+ms || 0)) : later(f, ms, ...a);
+    window.clearTimeout = id => { if (id < 0) due.delete(id); else drop(id); };
+    window.requestAnimationFrame = f => away() ? add(() => f(performance.now()), 0) : paint(f);
+    window.cancelAnimationFrame = id => { if (id < 0) due.delete(id); else unpaint(id); };
+    window.__docpdfTick = () => {
+      const now = performance.now();
+      for (const [id, e] of [...due]) if (e.at <= now && due.delete(id)) try { e.f(); } catch (err) { console.error(err); }
+    };
+    // về lại app hoặc tắt live chat: trả các việc còn chờ cho đồng hồ của trình duyệt
+    const giveBack = () => { const now = performance.now(); for (const [id, e] of [...due]) later(() => { if (due.delete(id)) e.f(); }, Math.max(0, e.at - now)); };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) giveBack(); });
+    const isle = window.DocPDFIsland = {
+      onstop: null,
+      get on() { return on; },
+      start(doc) { on = true; last = ''; post('live', { on: true, doc: String(doc || '') }); },
+      state(phase, line) { const k = phase + '|' + (line || ''); if (!on || k === last) return; last = k; post('state', { phase, line: String(line || '') }); },
+      end() { if (!on) return; on = false; giveBack(); post('live', { on: false }); }
+    };
+    window.__islandStop = msg => { if (!on) return; on = false; giveBack(); if (isle.onstop) isle.onstop(msg); };
+    post('live', { on: false });   // trang vừa tải lại: tắt micro và đảo của lần trước
+  }
+
   const words = t => t.split(/\s+/).filter(Boolean);
   const peak = (a, from = 0) => { let p = 0; for (let i = from; i < a.length; i++) p = Math.max(p, Math.abs(a[i])); return p; };
   const deaf = e => {

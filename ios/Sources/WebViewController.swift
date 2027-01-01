@@ -30,7 +30,7 @@ final class WebViewController: UIViewController {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        let ears = "window.__docpdfChunk = \(ChunkFormer.available); window.__docpdfTiny = \(TinyASR.available); window.__docpdfCohere = \(Cohere.available); window.__docpdfQwen = \(QwenStore.shared.ready ? "'ready'" : "'none'")"
+        let ears = "window.__docpdfIsland = \(Island.supported); window.__docpdfChunk = \(ChunkFormer.available); window.__docpdfTiny = \(TinyASR.available); window.__docpdfCohere = \(Cohere.available); window.__docpdfQwen = \(QwenStore.shared.ready ? "'ready'" : "'none'")"
         config.userContentController.addUserScript(
             WKUserScript(source: ears, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         // Chỉ nạp sẵn bộ nghe mặc định; ChunkFormer và Cohere nặng hơn nhiều nên chỉ nạp khi người dùng chọn.
@@ -71,6 +71,7 @@ final class WebViewController: UIViewController {
 
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
+        if speech.liveOn { return }   // đang live chat: giữ bộ nghe, dỡ ra là câu đang nói bị mất
         ChunkFormer.shared.unload()
         Cohere.shared.unload()
         Qwen.shared.unload()
@@ -205,7 +206,7 @@ extension WebViewController: WKNavigationDelegate {
             if let old, old === self?.splash { old.finish() }
         }
         #if DEBUG
-        if UserDefaults.standard.bool(forKey: "skipPermissions") { selfTest() }
+        if UserDefaults.standard.bool(forKey: "skipPermissions") { UserDefaults.standard.bool(forKey: "thuDao") ? islandTest() : selfTest() }
         #endif
     }
 
@@ -248,6 +249,46 @@ extension WebViewController: WKNavigationDelegate {
                 Qwen.shared.transcribe(pcm, hints: "pump list, drawing") {
                     self.report(String(format: "Qwen %.2f giây: %@", -t.timeIntervalSinceNow, String(describing: $0)))
                     self.pageTest(wav)
+                }
+            }
+        }
+    }
+
+    /// -thuDao YES: mở live chat giả, để workflow chuyển sang app khác rồi xem đảo và trang còn chạy không.
+    private func islandTest() {
+        webView.evaluateJavaScript("""
+            window.__dao = { nhip: 0, khung: 0, doc: [], dung: '' };
+            (async () => {
+              const ngu = ms => new Promise(r => setTimeout(r, ms));
+              DocPDFIsland.onstop = m => { __dao.dung = m || 'có'; };
+              DocPDFIsland.start('KMDD-P-001.pdf'); DocPDFIsland.state('listen', '');
+              const R = pcmRec(); try { await R.ready; __dao.mic = 'mở'; } catch (e) { __dao.mic = 'lỗi ' + e.message; }
+              (async () => { while (!__dao.dung) { await ngu(60); if (document.hidden) __dao.nhip++; __dao.giay = R.seconds().toFixed(1); } })();
+              (function f() { if (document.hidden) __dao.khung++; if (!__dao.dung) requestAnimationFrame(f); })();
+              while (!document.hidden) await ngu(100);
+              await ngu(14000); DocPDFIsland.state('think', 'Van này dùng để làm gì?');
+              await ngu(14000); DocPDFIsland.state('speak', 'Đây là van xả của bơm, dùng để xả nước khi bảo trì.');
+              __dao.doc.push(await Promise.race([DocPDFSpeak.say('Đây là van xả của bơm.', 'vi-VN'), ngu(15000).then(() => 'quá giờ')]));
+            })(); 0
+            """)
+        report("DAO-SAN")
+        let t0 = Date()
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 48) {   // bung đảo ra để chụp
+                self.report("DAO-BUNG")
+                self.speech.island.update("speak", "Đây là van xả của bơm, dùng để xả nước khi bảo trì.", alert: true)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 75) {
+                self.webView.evaluateJavaScript("JSON.stringify(__dao)") { r, e in
+                    self.report(String(format: "sau %.0f giây ở nền: ", -t0.timeIntervalSinceNow) + String(describing: r ?? e))
+                    guard #available(iOS 17.0, *) else { return self.report("DAO-XONG") }
+                    Task { @MainActor in   // đúng việc nút Dừng trên đảo làm
+                        _ = try? await StopMicIntent().perform()
+                        try? await Task.sleep(for: .seconds(2))
+                        self.webView.evaluateJavaScript("JSON.stringify(__dao)") { r, e in
+                            self.report("bấm Dừng: \(String(describing: r ?? e)) · live còn bật: \(self.speech.liveOn)\nDAO-XONG")
+                        }
+                    }
                 }
             }
         }
@@ -318,6 +359,7 @@ extension WebViewController: WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         NSLog("DocPDF: tiến trình trang web bị tắt")
+        speech.stopLive(tell: nil)
         crashes = crashes.filter { $0.timeIntervalSinceNow > -60 } + [Date()]
         // Tắt liên tục thì dừng và báo, không tải lại mãi.
         if crashes.count > 2 { return showFailure("trang web bị iPhone tắt \(crashes.count) lần liên tiếp") }

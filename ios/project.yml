@@ -5,14 +5,15 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.6.1"
-    CURRENT_PROJECT_VERSION: "11"
+    MARKETING_VERSION: "1.7.0"
+    CURRENT_PROJECT_VERSION: "12"
 targets:
   DocPDF:
     type: application
     platform: iOS
     sources:
       - Sources
+      - Shared
       - Assets.xcassets
       # model nghe tiếng Việt và giấy phép, workflow tải lúc đóng gói (xem .github/workflows/ios.yml)
       - path: Model
@@ -24,6 +25,7 @@ targets:
         optional: true
         buildPhase: resources
     dependencies:
+      - target: DocPDFIsland
       # thư viện tĩnh chính thức của ONNX Runtime, workflow tải về lúc đóng gói
       - framework: Vendor/onnxruntime.xcframework
         embed: false
@@ -49,6 +51,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: vi
         LSRequiresIPhoneOS: true
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [audio]   # live chat nghe và trả lời tiếp khi rời app
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
           UISceneConfigurations:
@@ -60,3 +64,21 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSMicrophoneUsageDescription: App dùng micro khi bạn giữ nút để ra lệnh hoặc đọc câu hỏi.
         NSSpeechRecognitionUsageDescription: App dùng bộ nhận giọng nói của Apple để chuyển lời bạn nói thành chữ.
+  # Giao diện live chat trên Dynamic Island và màn hình khoá
+  DocPDFIsland:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Island, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.docpdf.reader.island
+        TARGETED_DEVICE_FAMILY: "1,2"
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+    info:
+      path: Island/Info.plist
+      properties:
+        CFBundleDisplayName: PDF
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
