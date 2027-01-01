@@ -12,7 +12,7 @@ extension Notification.Name {
 @available(iOS 17.0, *)
 struct MicAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
-        var phase: String   // listen, think, speak
+        var phase: String   // listen, think, speak, none
         var line: String    // câu bạn hỏi hoặc câu đang đọc
     }
     var doc: String

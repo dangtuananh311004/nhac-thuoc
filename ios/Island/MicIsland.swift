@@ -10,36 +10,37 @@ struct IslandBundle: WidgetBundle {
 
 private struct Look {
     let color: Color, dark: Color, icon: String, short: String, title: String
+    var turn = 0.0   // hành tinh đứng ở đâu trên quỹ đạo: đổi trạng thái là nó chạy sang chỗ mới
 
     init(_ c: ActivityViewContext<MicAttributes>) {
         // App bị iPhone tắt giữa chừng thì đảo không còn được cập nhật: nói thật là đã dừng.
-        if c.isStale { self.init(.gray, .black, "pause.fill", "Dừng", "Đã tạm dừng, chạm để mở app"); return }
+        if c.isStale { self.init(.gray, .black, "pause.fill", "Dừng", "Đã tạm dừng, chạm để mở app", 130); return }
         switch c.state.phase {
-        case "think": self.init(Color(red: 0.73, green: 0.65, blue: 1), Color(red: 0.42, green: 0.33, blue: 0.8), "ellipsis", "Nghĩ", "Đang nghĩ…")
-        case "speak": self.init(Color(red: 0.38, green: 0.78, blue: 1), Color(red: 0.16, green: 0.5, blue: 0.85), "speaker.wave.2.fill", "Nói", "Đang trả lời")
-        default: self.init(Color(red: 1, green: 0.82, blue: 0.4), Color(red: 0.85, green: 0.6, blue: 0.17), "waveform", "Nghe", "Đang nghe, bạn nói đi")
+        case "think": self.init(Color(red: 0.73, green: 0.65, blue: 1), Color(red: 0.42, green: 0.33, blue: 0.8), "ellipsis", "Nghĩ", "Đang nghĩ…", 200)
+        case "speak": self.init(Color(red: 0.38, green: 0.78, blue: 1), Color(red: 0.16, green: 0.5, blue: 0.85), "speaker.wave.2.fill", "Nói", "Đang trả lời", 335)
+        case "none": self.init(Color(red: 0.95, green: 0.45, blue: 0.36), Color(red: 0.5, green: 0.17, blue: 0.13), "questionmark", "Chưa có", "Không có câu trả lời", 130)
+        default: self.init(Color(red: 1, green: 0.82, blue: 0.4), Color(red: 0.85, green: 0.6, blue: 0.17), "waveform", "Nghe", "Đang nghe, bạn nói đi", 40)
         }
     }
-    private init(_ c: Color, _ d: Color, _ i: String, _ s: String, _ t: String) { color = c; dark = d; icon = i; short = s; title = t }
+    private init(_ c: Color, _ d: Color, _ i: String, _ s: String, _ t: String, _ a: Double) { color = c; dark = d; icon = i; short = s; title = t; turn = a }
 }
 
-/// Hành tinh có vành, đổi màu theo trạng thái như quả cầu live chat trong app.
+/// Mặt trời và hành tinh bay quanh, cùng kiểu với hệ mặt trời trong app.
 private struct Planet: View {
     let look: Look
     let size: CGFloat
-    private func ring(_ from: CGFloat, _ to: CGFloat, _ c: Color) -> some View {
-        Ellipse().trim(from: from, to: to).stroke(c, style: StrokeStyle(lineWidth: size * 0.07, lineCap: .round))
-            .frame(width: size * 1.1, height: size * 0.36)
-    }
     var body: some View {
+        let w = size * 1.16, h = size * 0.52, a = look.turn * .pi / 180
         ZStack {
-            ring(0.5, 1, look.color.opacity(0.55))
-            Circle().fill(RadialGradient(colors: [.white, look.color, look.dark], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: size * 0.5))
-                .frame(width: size * 0.66, height: size * 0.66)
-            ring(0, 0.5, .white)
+            Ellipse().stroke(look.color.opacity(0.6), lineWidth: max(1, size * 0.045)).frame(width: w, height: h)
+            Circle().fill(RadialGradient(colors: [.white, look.color, look.dark], center: UnitPoint(x: 0.42, y: 0.38), startRadius: 0, endRadius: size * 0.36))
+                .frame(width: size * 0.56, height: size * 0.56)
+                .shadow(color: look.color.opacity(0.9), radius: size * 0.12)
+            Circle().fill(.white).frame(width: size * 0.2, height: size * 0.2)
+                .offset(x: cos(a) * w / 2, y: sin(a) * h / 2)
         }
-        .rotationEffect(.degrees(-20))
-        .frame(width: size * 1.14, height: size)
+        .rotationEffect(.degrees(-16))
+        .frame(width: size * 1.3, height: size)
         .accessibilityLabel(look.title)
     }
 }

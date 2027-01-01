@@ -272,33 +272,28 @@ extension WebViewController: WKNavigationDelegate {
               (function f() { if (document.hidden) __dao.khung++; if (!__dao.dung) requestAnimationFrame(f); })();
               DocPDFIsland.state('speak', 'Câu này đang đọc dở thì rời app.');
               const t0 = performance.now(), cau = DocPDFSpeak.say('Câu này khá dài, đang đọc dở thì người dùng thoát ra màn hình chính. '.repeat(6), 'vi-VN').then(ok => __dao.doc.push('đọc dở rồi rời app: ' + ok + ' · ' + Math.round(performance.now() - t0) + ' ms'));
-              while (!document.hidden) await ngu(100);
-              await ngu(9000); DocPDFIsland.state('listen', '');
-              await ngu(9000); DocPDFIsland.state('think', 'Van này dùng để làm gì?');
-              await ngu(10000); DocPDFIsland.state('speak', 'Đây là van xả của bơm, dùng để xả nước khi bảo trì.');
-              __dao.doc.push(await Promise.race([DocPDFSpeak.say('Đây là van xả của bơm.', 'vi-VN'), ngu(15000).then(() => 'quá giờ')]));
             })(); 0
             """)
         report("DAO-SAN")
-        let t0 = Date()
-        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 48) {   // bung đảo ra để chụp
-                self.report("DAO-BUNG")
-                self.speech.island.update("speak", "Đây là van xả của bơm, dùng để xả nước khi bảo trì.", alert: true)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 75) {
-                self.webView.evaluateJavaScript("JSON.stringify(__dao)") { r, e in
-                    self.report(String(format: "sau %.0f giây ở nền: ", -t0.timeIntervalSinceNow) + String(describing: r ?? e))
-                    guard #available(iOS 17.0, *) else { return self.report("DAO-XONG") }
-                    Task { @MainActor in   // đúng việc nút Dừng trên đảo làm
-                        _ = try? await StopMicIntent().perform()
-                        try? await Task.sleep(for: .seconds(2))
-                        self.webView.evaluateJavaScript("JSON.stringify(__dao)") { r, e in
-                            self.report("bấm Dừng: \(String(describing: r ?? e)) · live còn bật: \(self.speech.liveOn)\nDAO-XONG")
-                        }
-                    }
+        // File "buoc" do máy chụp ảnh ghi: tên trạng thái, "bung" hoặc "dung". Làm xong thì ghi "ĐÃ <bước>".
+        let t0 = Date(), f = FileManager.default.temporaryDirectory.appendingPathComponent("buoc")
+        Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] timer in
+            guard let self, let b = try? String(contentsOf: f, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !b.isEmpty else { return }
+            try? FileManager.default.removeItem(at: f)
+            let done = { (note: String) in self.report(String(format: "ĐÃ %@ · %.0f giây · ở nền: %@ · ", b, -t0.timeIntervalSinceNow, UIApplication.shared.applicationState == .background ? "có" : "không") + note) }
+            if b == "bung" { self.speech.island.update("speak", "Đây là van xả của bơm, dùng để xả nước khi bảo trì.", alert: true); return done("") }
+            if b == "dung" {
+                timer.invalidate()
+                guard #available(iOS 17.0, *) else { return done("") }
+                Task { @MainActor in   // đúng việc nút Dừng trên đảo làm
+                    _ = try? await StopMicIntent().perform()
+                    try? await Task.sleep(for: .seconds(2))
+                    self.webView.evaluateJavaScript("JSON.stringify(__dao)") { r, e in done("\(String(describing: r ?? e)) · live còn bật: \(self.speech.liveOn)") }
                 }
+                return
             }
+            let line = ["listen": "", "think": "Van này dùng để làm gì?", "speak": "Đây là van xả của bơm.", "none": "Trang này không ghi áp suất của van."][b] ?? ""
+            self.webView.evaluateJavaScript("DocPDFIsland.state('\(b)', '\(line)'); JSON.stringify(__dao)") { r, e in done(String(describing: r ?? e)) }
         }
     }
 
