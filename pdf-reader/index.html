@@ -3266,7 +3266,7 @@ const Gap = (() => {
   const gComa = makeGlow([[0, 'rgba(255,255,255,1)'], [.15, 'rgba(200,245,255,.95)'], [.45, 'rgba(110,210,255,.35)'], [1, 'rgba(80,180,255,0)']]);
   const gGold = makeGlow([[0, 'rgba(255,245,210,1)'], [.3, 'rgba(255,209,102,.7)'], [1, 'rgba(255,209,102,0)']], 32);
   const gCyan = makeGlow([[0, 'rgba(230,255,255,1)'], [.3, 'rgba(107,228,255,.7)'], [1, 'rgba(107,228,255,0)']], 32);
-  const dark = () => document.body.classList.contains('sky') || document.body.classList.contains('welcome');
+  const dark = () => document.body.classList.contains('sky');
   // ngón tay: bụi sao bị đẩy theo hướng kéo
   const finger = { x: -999, y: -999, vx: 0, vy: 0, t: 0 };
   addEventListener('pointermove', e => { const t = performance.now(), d = Math.max(8, t - finger.t); if (t - finger.t < 120) { finger.vx = (e.clientX - finger.x) / d * 16; finger.vy = (e.clientY - finger.y) / d * 16; } else { finger.vx = finger.vy = 0; } finger.x = e.clientX; finger.y = e.clientY; finger.t = t; }, { passive: true });
@@ -3380,12 +3380,13 @@ const Gap = (() => {
   }
   const size = () => { capCache.clear(); dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
   const fill = () => { const e = fx(), n = Math.round(Math.min(e.max, W * H / e.n)); parts = Array.from({ length: n }, () => e.make(false)); };
+  const resting = () => document.body.classList.contains('in-reader') || document.body.classList.contains('welcome');
   // hiệu ứng trôi chậm nên 30 khung hình/giây là đủ: màn 120 Hz của iPhone đỡ tốn pin một nửa trở lên
   const frame = t => {
     raf = requestAnimationFrame(frame);
     if (last && t - last < 30) return;
     const dt = Math.min(.05, (t - (last || t)) / 1000); last = t; T += dt;
-    if (document.body.classList.contains('in-reader')) { stop(); return; }
+    if (resting()) { stop(); return; }
     ctx.clearRect(0, 0, W, H);
     const e = fx();
     for (const f of parts) { if (e.step(f, dt)) Object.assign(f, e.make(true)); e.draw(f); }
@@ -3396,11 +3397,11 @@ const Gap = (() => {
   const stop = () => { cancelAnimationFrame(raf); raf = 0; ctx.clearRect(0, 0, W, H); };
   const apply = () => {
     document.body.classList.toggle('fx', on);
-    if (on && !document.hidden && !document.body.classList.contains('in-reader')) start(); else stop();
+    if (on && !document.hidden && !resting()) start(); else stop();
   };
-  // đang đọc thì dừng hẳn vòng vẽ, về thư viện thì chạy lại
+  // đang đọc hoặc đang ở màn đăng nhập thì dừng hẳn vòng vẽ, về thư viện thì chạy lại
   let wasReading = false;
-  new MutationObserver(() => { const r = document.body.classList.contains('in-reader'); if (r !== wasReading) { wasReading = r; apply(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(() => { const r = resting(); if (r !== wasReading) { wasReading = r; apply(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   size(); fill();
   // xoay máy: đổi cỡ nền và dời các hạt theo khung mới, không xoá rồi thả lại từ đầu. Theo dõi chính khung nền vì trên iPhone
   // sự kiện resize tới trước khi khung đổi xong, tính lúc đó thì nền bị kéo méo cho tới lần xoay sau.
