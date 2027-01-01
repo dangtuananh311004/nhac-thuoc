@@ -872,9 +872,9 @@ body.isle #voice.show:not(.on,.busy) .vback{background:rgba(3,4,14,.25)}
 body.isle .vsheet>*{transition:opacity .2s}
 body.isle #voice:not(.show) .vsheet>*{opacity:0}
 /* hàng của đảo: bên trái quả cầu, bên phải sóng âm, lúc rảnh là nút đóng */
-body.isle :is(.vorb,#vclose,#vwave,.lvorb,.lvbars){position:absolute;top:0;height:36.67px;width:var(--side);margin:0;padding:0;display:grid;place-items:center;background:none;border:0;box-shadow:none;border-radius:0;animation:none!important}
-body.isle :is(.vorb,.lvorb){left:calc(50% - 63px - var(--side) + 3px)}
-body.isle :is(#vclose,#vwave,.lvbars){left:auto;right:calc(50% - 63px - var(--side) + 3px)}
+body.isle :is(.vorb,#vclose,#vwave,#lvisle>span,#chat.live.mini .lvorb,#chat.live.mini .lvbars){position:absolute;top:0;height:36.67px;width:var(--side);margin:0;padding:0;display:grid;place-items:center;background:none;border:0;box-shadow:none;border-radius:0;animation:none!important}
+body.isle :is(.vorb,#lvisle .lvorb,#chat.live.mini .lvorb){left:calc(50% - 63px - var(--side) + 3px)}
+body.isle :is(#vclose,#vwave,#lvisle .lvbars,#chat.live.mini .lvbars){left:auto;right:calc(50% - 63px - var(--side) + 3px)}
 body.isle .vorb::before{content:"";width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#ffd166 55%,#e8a93c)}
 body.isle .vorb svg{display:none}
 body.isle #voice.on .vorb::before{animation:isleP .7s ease-in-out infinite alternate}
@@ -890,7 +890,16 @@ body.isle #vwave .wbars i{flex:none;width:3px;min-height:0}
 body.isle #vsay{min-height:0;max-width:100%;padding:0 18px;font-size:16px;font-weight:600;color:#fff}
 body.isle #voice .cin{border-top:0;padding:4px 14px 0!important}
 body.isle #voice:is(.on,.busy) :is(.voptions,.cin){display:none}
-.lvbars{display:none}
+#chat .lvbars{display:none}
+/* khung Trợ lý đang mở to: chữ vẫn ở khung, trạng thái live chat hiện thêm ở hai bên đảo */
+#lvisle{display:none}
+body.isle #lvisle{position:fixed;z-index:22;display:block;top:calc(var(--it) - 47.67px);left:0;right:0;height:36.67px;background:#000;pointer-events:none;transition:clip-path .45s cubic-bezier(.3,1.2,.4,1)}
+body.isle #lvisle>:is(.lvorb,.lvbars){display:flex!important;align-items:center;justify-content:center}
+body.isle #lvisle .lvorb i{width:18px;height:18px;box-shadow:none;animation:isleP .7s ease-in-out infinite alternate}
+#lvisle[data-live=think] .lvorb i{background:radial-gradient(circle at 35% 30%,#efe9ff,#b9a5ff 55%,#7a63d6)}
+#lvisle[data-live=speak] .lvorb i{background:radial-gradient(circle at 35% 30%,#d8f3ff,#62c6ff 55%,#2f8fe0)}
+#lvisle .lvbars i{animation:lvb .5s ease-in-out infinite alternate}
+#lvisle[data-live=speak] .lvbars i{background:#62c6ff}#lvisle[data-live=think] .lvbars i{background:#b9a5ff;animation-duration:1s}
 body.isle #chat.live.mini .csheet :is(.ccomp,.cbox,#lvbox,.crow){position:static;background:none;box-shadow:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none}
 body.isle #chat.live.mini .csheet .ccomp{padding:0 14px 0 18px!important}
 body.isle #chat.live.mini .cbox{display:flex;align-items:center;gap:10px;padding:0}
@@ -1120,6 +1129,7 @@ const Splash = (() => {
   </section>
 </div>
 <!-- ===== Hỏi Claude ===== -->
+<div id="lvisle" aria-hidden="true"><span class="lvorb"><i></i></span><span class="lvbars"><i></i><i></i><i></i><i></i></span></div>
 <div id="chat" class="hidden">
   <div class="cback"></div>
   <section class="csheet" role="dialog" aria-label="Hỏi Claude">
@@ -3272,7 +3282,7 @@ if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
   const p = document.createElement('div'), root = document.documentElement;
   p.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top)';
   root.append(p);
-  const voice = $('#voice'), chat = $('#chat'), vs = voice.querySelector('.vsheet'), cs = chat.querySelector('.csheet'), say = $('#vsay');
+  const voice = $('#voice'), chat = $('#chat'), vs = voice.querySelector('.vsheet'), cs = chat.querySelector('.csheet'), li = $('#lvisle'), say = $('#vsay');
   const H = 36.67, R = H / 2;
   // App từ 1.7 ẩn được giờ và pin nên hai bên rộng hơn; bản cũ và Safari thì phải nép giữa giờ và cột sóng.
   const bar = window.DocPDFIsland && DocPDFIsland.bar, side = bar ? 42 : 24;
@@ -3295,13 +3305,14 @@ if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
   // câu nhắc lúc vừa bấm thì không cần bung: quả cầu và sóng âm hai bên đảo đã cho biết là đang nghe
   const hint = /^(Nhả tay để chạy lệnh|Đang nghe|Nói xong ngừng|Cứ nói|$)/;
   function draw() {
-    const isle = document.body.classList.contains('isle'), vOn = voice.classList.contains('show'), cOn = chat.matches('.show.live.mini');
+    const isle = document.body.classList.contains('isle'), vOn = voice.classList.contains('show'), cOn = chat.matches('.show.live.mini'), bOn = chat.matches('.show.live:not(.mini)');
     if (!isle) { vs.style.clipPath = cs.style.clipPath = ''; open.delete(vs); open.delete(cs); }
     else {
       put(vs, vOn, !(voice.matches('.on,.busy') && hint.test(say.textContent.trim())));
+      li.dataset.live = chat.dataset.live || ''; put(li, bOn, false);
       if (cOn) put(cs, true, true); else { open.delete(cs); cs.style.clipPath = ''; }
     }
-    const off = isle && (vOn || cOn);
+    const off = isle && (vOn || cOn || bOn);
     if (bar && off !== barOff) { barOff = off; DocPDFIsland.bar(!off); }
   }
   const fit = () => {
@@ -3311,7 +3322,7 @@ if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
     draw();
   };
   const mo = new MutationObserver(draw);
-  mo.observe(voice, { attributes: true, attributeFilter: ['class'] }); mo.observe(chat, { attributes: true, attributeFilter: ['class'] });
+  mo.observe(voice, { attributes: true, attributeFilter: ['class'] }); mo.observe(chat, { attributes: true, attributeFilter: ['class', 'data-live'] });
   mo.observe(say, { childList: true, characterData: true, subtree: true });
   const ro = new ResizeObserver(draw); ro.observe(vs); ro.observe(cs);
   fit(); addEventListener('resize', fit); addEventListener('load', fit); addEventListener('orientationchange', () => setTimeout(fit, 400));
