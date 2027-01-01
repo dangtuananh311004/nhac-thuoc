@@ -871,7 +871,7 @@ body.welcome #home{visibility:hidden;transition:none}
 body.welcome #topShade,body.welcome #ptt,body.in-reader #welcome{display:none!important}
 #welcome{position:fixed;inset:0;z-index:2;color:#fff;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 24px) max(28px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 20px) max(28px,env(safe-area-inset-left))}
 #welcome .wsky{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#welcome .wart{position:relative;flex:1 1 0;min-height:0;width:calc(100% + 56px);max-width:560px;overflow:visible}
+#welcome .wart{position:relative;flex:1 1 0;min-height:0;width:calc(100% + 56px);max-width:560px;touch-action:none}
 #welcome .wact{position:relative;flex:none;width:100%;max-width:400px;display:flex;flex-direction:column;align-items:center;gap:14px}
 #welcome .wbtn{width:100%;min-height:56px;border-radius:18px;display:flex;align-items:center;justify-content:center;gap:11px;font-weight:700;font-size:17px;background:#fff;color:#1f1b16}
 #welcome .wbtn svg{width:21px;height:21px;flex:none}
@@ -879,7 +879,6 @@ body.welcome #topShade,body.welcome #ptt,body.in-reader #welcome{display:none!im
 #welcome a{min-height:44px;display:flex;align-items:center;padding:0 16px;color:#cfd3ee;font-size:14px;text-decoration:none}
 #wErr{margin:0;font-size:14px;text-align:center;color:#ffb9a8}
 @media (orientation:landscape) and (max-height:520px){#welcome{flex-direction:row;gap:24px}#welcome .wart{height:100%}#welcome .wact{flex:0 1 340px}}
-@media (prefers-reduced-motion:reduce){#welcome .wstar{display:none}}
 /* ===== Màn hình chờ lúc mở app: chòm sao của icon tự vẽ ra, rồi tan vào bầu trời thư viện ===== */
 #splash{position:fixed;inset:0;z-index:99999;overflow:hidden;background:radial-gradient(120% 70% at 50% 35%,#161a3d 0,#090b1c 55%,#05060f 100%);color:#fff;font-family:-apple-system,system-ui,sans-serif;text-align:center;--gap:14px;transition:opacity .45s ease,transform .45s ease}
 #splash.app{--gap:46px} /* bản cài iPhone có vòng xoay riêng ngay giữa màn hình: chừa chỗ cho nó */
@@ -960,17 +959,10 @@ const Splash = (() => {
   <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
 </svg>
 
-<!-- ===== Màn đăng nhập, hiện khi mở app lần đầu: tờ giấy bằng sao, một vòng quỹ đạo quay quanh ===== -->
+<!-- ===== Màn đăng nhập, hiện khi mở app lần đầu: trang giấy bằng sao dạng khung 3D, hai quỹ đạo có hành tinh chạy quanh ===== -->
 <section id="welcome" class="hidden" aria-label="Đăng nhập">
   <svg class="wsky" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="235" cy="579" r="1.3" fill="#6fd3f5" opacity="0.45"/><circle cx="98" cy="829" r="1.3" fill="#fff" opacity="0.3"/><circle cx="232" cy="316" r="0.8" fill="#fff" opacity="0.3"/><circle cx="308" cy="411" r="1.3" fill="#fff" opacity="0.3"/><circle cx="274" cy="70" r="0.6" fill="#fff" opacity="0.45"/><circle cx="127" cy="620" r="0.6" fill="#6fd3f5" opacity="0.6"/><circle cx="229" cy="611" r="0.8" fill="#fff" opacity="0.6"/><circle cx="259" cy="10" r="0.6" fill="#6fd3f5" opacity="0.6"/><circle cx="212" cy="570" r="0.6" fill="#ffd166" opacity="0.6"/><circle cx="121" cy="531" r="1" fill="#fff" opacity="0.3"/><circle cx="292" cy="790" r="0.6" fill="#6fd3f5" opacity="0.3"/><circle cx="152" cy="401" r="0.6" fill="#fff" opacity="0.3"/><circle cx="113" cy="220" r="0.6" fill="#6fd3f5" opacity="0.8"/><circle cx="366" cy="412" r="1.3" fill="#fff" opacity="0.45"/><circle cx="349" cy="282" r="1" fill="#fff" opacity="0.6"/><circle cx="174" cy="21" r="1.3" fill="#fff" opacity="0.45"/><circle cx="130" cy="729" r="0.6" fill="#fff" opacity="0.3"/><circle cx="242" cy="822" r="1.3" fill="#fff" opacity="0.45"/><circle cx="233" cy="527" r="0.8" fill="#fff" opacity="0.8"/><circle cx="333" cy="398" r="0.6" fill="#6fd3f5" opacity="0.8"/><circle cx="112" cy="6" r="1" fill="#ffd166" opacity="0.3"/><circle cx="111" cy="197" r="1.3" fill="#fff" opacity="0.3"/><circle cx="78" cy="224" r="1.3" fill="#ffd166" opacity="0.3"/><circle cx="316" cy="342" r="1" fill="#6fd3f5" opacity="0.3"/><circle cx="42" cy="98" r="0.8" fill="#fff" opacity="0.3"/><circle cx="311" cy="383" r="1" fill="#6fd3f5" opacity="0.45"/><circle cx="304" cy="501" r="0.8" fill="#6fd3f5" opacity="0.45"/><circle cx="325" cy="163" r="1" fill="#fff" opacity="0.45"/><circle cx="375" cy="200" r="0.8" fill="#fff" opacity="0.8"/><circle cx="251" cy="624" r="0.6" fill="#6fd3f5" opacity="0.3"/><circle cx="57" cy="117" r="0.6" fill="#ffd166" opacity="0.45"/><circle cx="382" cy="727" r="1.3" fill="#ffd166" opacity="0.8"/><circle cx="309" cy="508" r="1" fill="#fff" opacity="0.3"/><circle cx="68" cy="239" r="1.3" fill="#fff" opacity="0.6"/><circle cx="112" cy="214" r="0.6" fill="#fff" opacity="0.6"/><circle cx="214" cy="462" r="0.8" fill="#fff" opacity="0.3"/><circle cx="94" cy="294" r="1" fill="#fff" opacity="0.3"/><circle cx="189" cy="147" r="1.3" fill="#ffd166" opacity="0.45"/><circle cx="306" cy="41" r="0.6" fill="#6fd3f5" opacity="0.6"/><circle cx="362" cy="325" r="0.6" fill="#fff" opacity="0.3"/><circle cx="250" cy="74" r="1" fill="#ffd166" opacity="0.45"/><circle cx="41" cy="83" r="1.3" fill="#ffd166" opacity="0.3"/><circle cx="381" cy="760" r="0.8" fill="#ffd166" opacity="0.6"/><circle cx="47" cy="707" r="1.3" fill="#fff" opacity="0.8"/><circle cx="19" cy="517" r="0.6" fill="#6fd3f5" opacity="0.8"/><circle cx="302" cy="18" r="0.6" fill="#fff" opacity="0.3"/><circle cx="331" cy="124" r="1" fill="#6fd3f5" opacity="0.6"/><circle cx="202" cy="758" r="1.3" fill="#6fd3f5" opacity="0.8"/><circle cx="281" cy="91" r="0.6" fill="#ffd166" opacity="0.3"/><circle cx="250" cy="28" r="0.8" fill="#fff" opacity="0.8"/><circle cx="318" cy="681" r="1.3" fill="#ffd166" opacity="0.3"/><circle cx="192" cy="314" r="0.8" fill="#fff" opacity="0.45"/><circle cx="179" cy="681" r="1.3" fill="#6fd3f5" opacity="0.45"/><circle cx="171" cy="420" r="1" fill="#fff" opacity="0.8"/><circle cx="106" cy="225" r="1.3" fill="#fff" opacity="0.6"/><circle cx="111" cy="145" r="0.8" fill="#6fd3f5" opacity="0.6"/><circle cx="24" cy="734" r="0.6" fill="#ffd166" opacity="0.45"/><circle cx="61" cy="467" r="1.3" fill="#ffd166" opacity="0.45"/><circle cx="215" cy="397" r="1.3" fill="#ffd166" opacity="0.8"/><circle cx="168" cy="82" r="0.6" fill="#ffd166" opacity="0.3"/><circle cx="351" cy="731" r="1" fill="#ffd166" opacity="0.6"/><circle cx="336" cy="816" r="0.6" fill="#fff" opacity="0.8"/><circle cx="236" cy="200" r="0.6" fill="#ffd166" opacity="0.45"/><circle cx="76" cy="821" r="0.6" fill="#fff" opacity="0.8"/><circle cx="59" cy="651" r="1" fill="#fff" opacity="0.45"/><circle cx="106" cy="492" r="1" fill="#fff" opacity="0.3"/><circle cx="245" cy="553" r="0.6" fill="#fff" opacity="0.45"/><circle cx="143" cy="803" r="1" fill="#fff" opacity="0.8"/><circle cx="362" cy="235" r="0.6" fill="#6fd3f5" opacity="0.8"/><circle cx="70" cy="467" r="1.3" fill="#fff" opacity="0.3"/><circle cx="196" cy="569" r="1" fill="#6fd3f5" opacity="0.6"/><circle cx="337" cy="215" r="0.6" fill="#fff" opacity="0.45"/><circle cx="128" cy="405" r="0.6" fill="#ffd166" opacity="0.6"/><circle cx="138" cy="741" r="0.6" fill="#ffd166" opacity="0.3"/><circle cx="23" cy="457" r="1" fill="#6fd3f5" opacity="0.6"/><circle cx="253" cy="35" r="0.8" fill="#fff" opacity="0.8"/><circle cx="21" cy="183" r="1" fill="#fff" opacity="0.8"/><circle cx="80" cy="534" r="1.3" fill="#6fd3f5" opacity="0.3"/><circle cx="117" cy="455" r="1" fill="#fff" opacity="0.6"/><circle cx="163" cy="693" r="1.3" fill="#fff" opacity="0.6"/><circle cx="76" cy="563" r="1" fill="#6fd3f5" opacity="0.45"/><circle cx="214" cy="554" r="0.6" fill="#fff" opacity="0.8"/><circle cx="18" cy="557" r="0.6" fill="#6fd3f5" opacity="0.3"/><circle cx="255" cy="101" r="0.8" fill="#fff" opacity="0.8"/><circle cx="215" cy="825" r="1.3" fill="#ffd166" opacity="0.45"/><circle cx="246" cy="510" r="0.8" fill="#ffd166" opacity="0.8"/><circle cx="247" cy="543" r="1" fill="#fff" opacity="0.45"/><circle cx="218" cy="638" r="0.6" fill="#ffd166" opacity="0.45"/><circle cx="363" cy="803" r="0.6" fill="#fff" opacity="0.45"/><circle cx="83" cy="238" r="0.6" fill="#ffd166" opacity="0.6"/><circle cx="374" cy="369" r="0.8" fill="#6fd3f5" opacity="0.3"/><circle cx="259" cy="754" r="0.6" fill="#ffd166" opacity="0.45"/><circle cx="363" cy="549" r="1.3" fill="#fff" opacity="0.8"/><circle cx="328" cy="429" r="0.8" fill="#fff" opacity="0.45"/><circle cx="275" cy="227" r="0.8" fill="#fff" opacity="0.6"/></svg>
-  <svg class="wart" viewBox="0 30 390 330" aria-hidden="true">
-    <defs><radialGradient id="wg"><stop offset=".5" stop-color="#10132f"/><stop offset="1" stop-color="#10132f" stop-opacity="0"/></radialGradient>
-      <clipPath id="wback"><rect x="-60" y="60" width="510" height="135"/></clipPath><clipPath id="wfront"><rect x="-60" y="195" width="510" height="135"/></clipPath></defs>
-    <g transform="rotate(-22 195 195)" fill="none" stroke="#ffd166"><ellipse cx="195" cy="195" rx="232" ry="96" stroke-opacity=".28" stroke-width="1.3"/><path d="M23 195A172 62 0 0 1 367 195" stroke-width="2"/><g clip-path="url(#wback)" stroke="none"><g class="wstar"><circle r="15" fill="#ffd166" opacity=".3"/><circle r="6.5" fill="#fff"/><animateMotion dur="14s" begin="-5s" repeatCount="indefinite" path="M23 195A172 62 0 1 0 367 195A172 62 0 1 0 23 195"/></g></g></g>
-    <ellipse cx="195" cy="195" rx="92" ry="104" fill="url(#wg)"/>
-    <g transform="translate(195 195) scale(3.05) translate(-32.5 -32)"><g fill="none" stroke="#ffd166" stroke-width=".8" stroke-opacity=".8" stroke-linejoin="round" stroke-linecap="round"><path d="M17 53V11H37L48 22V53Z"/><path d="M37 11V22H48M25 32H40M25 42H35"/></g><circle cx="17" cy="53" r="3.2" fill="#ffd166" opacity=".25"/><circle cx="17" cy="53" r="1.6" fill="#fff"/><circle cx="17" cy="11" r="2" fill="#ffd166" opacity=".25"/><circle cx="17" cy="11" r="1.1" fill="#fff"/><circle cx="37" cy="11" r="2" fill="#ffd166" opacity=".25"/><circle cx="37" cy="11" r="1.1" fill="#fff"/><circle cx="48" cy="22" r="3.2" fill="#ffd166" opacity=".25"/><circle cx="48" cy="22" r="1.7" fill="#fff"/><circle cx="37" cy="22" r="1.8" fill="#ffd166" opacity=".25"/><circle cx="37" cy="22" r="1" fill="#fff"/><circle cx="48" cy="53" r="2" fill="#ffd166" opacity=".25"/><circle cx="48" cy="53" r="1.1" fill="#fff"/><circle cx="25" cy="32" r="1.8" fill="#ffd166" opacity=".25"/><circle cx="25" cy="32" r="1" fill="#fff"/><circle cx="40" cy="32" r="1.8" fill="#ffd166" opacity=".25"/><circle cx="40" cy="32" r="1" fill="#fff"/><circle cx="25" cy="42" r="1.8" fill="#ffd166" opacity=".25"/><circle cx="25" cy="42" r="1" fill="#fff"/><circle cx="35" cy="42" r="1.8" fill="#ffd166" opacity=".25"/><circle cx="35" cy="42" r="1" fill="#fff"/></g>
-    <g transform="rotate(-22 195 195)" fill="none" stroke="#ffd166"><path d="M23 195A172 62 0 0 0 367 195" stroke-width="2.4"/><g clip-path="url(#wfront)" stroke="none"><g class="wstar"><circle r="15" fill="#ffd166" opacity=".3"/><circle r="6.5" fill="#fff"/><animateMotion dur="14s" begin="-5s" repeatCount="indefinite" path="M23 195A172 62 0 1 0 367 195A172 62 0 1 0 23 195"/></g></g></g>
-  </svg>
+  <canvas class="wart" id="wart" aria-hidden="true"></canvas>
   <div class="wact">
     <p id="wErr" class="hidden" role="alert"></p>
     <button class="wbtn" id="wLogin"><svg aria-hidden="true" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Tiếp tục với Google</button>
@@ -3251,6 +3243,110 @@ const Gap = (() => {
   };
   // chỉ đo khi mở bảng số đo, không đo lại mỗi lần đổi cỡ màn hình
   return { info: () => { fix(); return info(); }, fix };
+})();
+
+// Màn đăng nhập: trang giấy là khung sao rỗng 3D, tự nghiêng qua lại, kéo ngón tay để xoay. Hai quỹ đạo quanh nó,
+// mỗi quỹ đạo có một hành tinh tròn, mỗi hành tinh lại có một mặt trăng tròn. Chỉ vẽ khi màn này đang hiện.
+const Orbit3D = (() => {
+  const cv = $('#wart'), ctx = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion:reduce)');
+  const TAU = Math.PI * 2, CAM = 620, GOLD = '255,209,102';
+  const PW = 64, PH = 87, FOLD = 45.5, TH = 20;   // nửa rộng, nửa cao, góc gấp, nửa độ dày của khung
+  const EDGE = [[-PW, PH], [-PW, -PH], [PW - FOLD, -PH], [PW, FOLD - PH], [PW, PH]];
+  let W = 0, H = 0, K = 1, raf = 0, prev = 0, T = 3.4, dy = 0, dx = 0, drag = null, yaw = 0, pitch = 0;
+  // điểm trong không gian -> màn hình; f: phần góc nghiêng được áp dụng (quỹ đạo chỉ lay nhẹ theo trang giấy)
+  const view = (x, y, z, f = 1) => {
+    const a = yaw * f, b = pitch * f, X = x * Math.cos(a) + z * Math.sin(a), Z = -x * Math.sin(a) + z * Math.cos(a);
+    const Y = y * Math.cos(b) - Z * Math.sin(b), D = y * Math.sin(b) + Z * Math.cos(b), q = CAM / (CAM - D);
+    return [W / 2 + X * q * K, H / 2 + Y * q * K, D, q];
+  };
+  const line = (pts, w, col) => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.strokeStyle = col; ctx.lineWidth = w * K; ctx.stroke(); };
+  const disc = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
+  const glow = (p, r, a) => { const R = r * K * p[3], g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], R); g.addColorStop(0, `rgba(${GOLD},${a})`); g.addColorStop(.45, `rgba(${GOLD},${a * .35})`); g.addColorStop(1, `rgba(${GOLD},0)`); disc(p[0], p[1], R, g); };
+  const star = (p, r, a = 1) => { glow(p, r * 2.4, .75 * a); disc(p[0], p[1], r * K * p[3], `rgba(255,255,255,${a})`); };
+
+  // R: bán kính, inc: độ nghiêng, v: tốc độ và chiều chạy; r: cỡ hành tinh; mr, mR, mv: cỡ, quỹ đạo và tốc độ của mặt trăng
+  const ROT = -.384, ORB = [
+    { R: 124, inc: .36, v: .55, at: 1.1, r: 11, mR: 25, mr: 3.6, mv: 1.9, mi: -1.05, mg: -.95, skin: ['#fff3cf', '#ffc65a', '#a8641c', '#3a1d0c'], pit: '120,66,16' },
+    { R: 161, inc: .43, v: -.36, at: 2.5, r: 13.5, mR: 30, mr: 4.4, mv: -1.5, mi: 1.15, mg: .5, skin: ['#eef4ff', '#9dbcf7', '#4561b8', '#111a48'], pit: '40,60,140' },
+  ];
+  const MOON = ['#ffffff', '#dfe3ee', '#8d93ad', '#262a45'];
+  // vài vết lõm cố định trên mặt cầu: [vĩ độ, kinh độ, cỡ]
+  const PITS = [[.35, .2, .26], [-.3, 1.1, .2], [.1, 2.2, .3], [-.55, 2.9, .22], [.6, 3.7, .18], [-.1, 4.3, .25], [.3, 5.3, .2], [-.45, 5.8, .28]];
+  const posOf = (o, t) => { const x = o.R * Math.cos(t), q = o.R * Math.sin(t), y = q * Math.sin(o.inc), c = Math.cos(ROT), n = Math.sin(ROT); return [x * c - y * n, x * n + y * c, q * Math.cos(o.inc)]; };
+  const at = (o, t) => view(...posOf(o, t), .3);
+  // quả cầu: sáng ở góc trên bên trái, tối dần sang phía kia; vết lõm trôi theo chiều tự quay
+  function ball(p, r, skin, spin, pit) {
+    const R = r * K * p[3], x = p[0], y = p[1], g = ctx.createRadialGradient(x - R * .38, y - R * .42, R * .05, x - R * .1, y - R * .12, R * 1.15);
+    skin.forEach((c, i) => g.addColorStop([0, .35, .78, 1][i], c)); disc(x, y, R, g);
+    if (!pit) return;
+    ctx.save(); ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.clip();
+    for (const [la, lo, k] of PITS) {
+      const X = Math.cos(la) * Math.sin(lo + spin), Z = Math.cos(la) * Math.cos(lo + spin), Y = Math.sin(la); if (Z < .05) continue;
+      const d = Math.hypot(X, Y);
+      ctx.beginPath(); ctx.ellipse(x + X * R, y + Y * R, k * R * Math.max(.12, Z), k * R, Math.atan2(Y, X) * (d > .01 ? 1 : 0), 0, TAU); ctx.fillStyle = `rgba(${pit},${.34 * Z})`; ctx.fill();
+    }
+    ctx.restore();
+  }
+  function planet(o) {
+    const C = posOf(o, o.at + o.v * T), c = view(...C, .3);
+    const ring = t => { const x = o.mR * Math.cos(t), q = o.mR * Math.sin(t), y = q * Math.cos(o.mi), n = Math.sin(o.mg), m = Math.cos(o.mg); return [x * m - y * n, x * n + y * m, q * Math.sin(o.mi)]; };
+    const V = p => view(C[0] + p[0], C[1] + p[1], C[2] + p[2], .3), M = ring(o.mv * T);
+    const half = front => {
+      ctx.lineCap = 'butt';
+      for (let i = 0; i < 48; i++) { const p = ring(i / 48 * TAU), q = ring((i + 1) / 48 * TAU + .004); if ((p[2] + q[2] > 0) === front) line([V(p), V(q)], 1.1, `rgba(200,212,255,${front ? .75 : .36})`); }
+      if (M[2] > 0 === front) ball(V(M), o.mr, MOON);
+    };
+    half(false); glow(c, o.r * 2.3, .5); ball(c, o.r, o.skin, T * .9 * Math.sign(o.v), o.pit); half(true);
+  }
+  function orbits(front) {
+    for (const o of ORB) {
+      const N = 120, head = o.at + o.v * T, dir = Math.sign(o.v); ctx.lineCap = 'butt';
+      for (let i = 0; i < N; i++) {
+        const t = i / N * TAU, p = at(o, t), q = at(o, t + TAU / N + .0012); if ((p[2] + q[2] > 0) !== front) continue;
+        const back = ((head - t) * dir % TAU + TAU) % TAU; if (Math.min(back, TAU - back) < o.r / o.R) continue;   // đoạn nằm trong lòng hành tinh
+        const tail = back < 1.3 ? 1 - back / 1.3 : 0, near = .62 + .38 * Math.max(-1, Math.min(1, p[2] / o.R));
+        line([p, q], 1.8 * p[3] * (1 + tail * 1.1), `rgba(${GOLD},${Math.min(1, .62 * near + tail * .6)})`);
+      }
+      if (at(o, head)[2] > 0 === front) planet(o);
+    }
+  }
+  function paper() {
+    glow(view(0, 0, 0), 150, .16);
+    ctx.lineJoin = ctx.lineCap = 'round';
+    const corner = [PW - FOLD, FOLD - PH];
+    const face = (z, a, w) => {
+      const P = EDGE.map(([x, y]) => view(x, y, z)), f = view(...corner, z), col = `rgba(${GOLD},${a})`;
+      line([...P, P[0]], w, col); line([P[2], f, P[3]], w, col);
+      [[P[0], 5], [P[1], 3.4], [P[2], 3.4], [f, 3.4], [P[3], 5], [P[4], 3.4]].forEach(([p, r]) => star(p, r * (a < 1 ? .8 : 1), a));
+    };
+    const side = () => [...EDGE, corner].forEach(([x, y]) => line([view(x, y, -TH), view(x, y, TH)], 1.5, `rgba(${GOLD},.5)`));
+    const words = () => [[-31, 31, 0], [-31, 11, 41]].forEach(([x0, x1, y]) => { const p = view(x0, y, TH), q = view(x1, y, TH); line([p, q], 2.4, `rgb(${GOLD})`); star(p, 3.3); star(q, 3.3); });
+    face(-TH, .45, 1.5); side(); face(TH, 1, 2.4); words();
+  }
+  function draw() {
+    const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(devicePixelRatio || 1, 3);
+    if (!w || !h) return;
+    if (w !== W || h !== H || cv.width !== Math.round(w * d)) { W = w; H = h; cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    K = Math.min(W / 420, H / 290, 1.5);
+    yaw = Math.max(-1.05, Math.min(1.05, .6 * Math.sin(T * .75 - .9) + dy)); pitch = Math.max(-.7, Math.min(.7, .16 * Math.sin(T * .53 + .4) + dx));
+    ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, W, H);
+    orbits(false); paper(); orbits(true);
+  }
+  const showing = () => document.body.classList.contains('welcome') && !document.hidden;
+  function loop(t) {
+    raf = 0; if (!showing()) return;
+    const dt = Math.min(.05, (t - prev) / 1000); prev = t; T += dt;
+    if (!drag) { const k = Math.exp(-dt * 2.2); dy *= k; dx *= k; }   // thả tay thì từ từ về chỗ cũ
+    draw(); raf = requestAnimationFrame(loop);
+  }
+  function wake() { if (!showing()) return; if (still.matches) return requestAnimationFrame(draw); if (!raf) { prev = performance.now(); raf = requestAnimationFrame(loop); } }
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, dy, dx }; try { cv.setPointerCapture(e.pointerId); } catch {} });
+  cv.addEventListener('pointermove', e => { if (!drag) return; dy = drag.dy + (e.clientX - drag.x) / 130; dx = drag.dx - (e.clientY - drag.y) / 170; if (still.matches) draw(); });
+  ['pointerup', 'pointercancel'].forEach(ev => cv.addEventListener(ev, () => { drag = null; }));
+  document.addEventListener('visibilitychange', wake); addEventListener('resize', wake); still.addEventListener?.('change', wake);
+  new MutationObserver(wake).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  wake();
+  return { at(t) { T = t; cancelAnimationFrame(raf); raf = -1; draw(); }, get running() { return raf > 0; } };   // dùng khi kiểm thử
 })();
 
 // Hiệu ứng nền ở thư viện (hợp bầu trời sao): chạm icon để đổi, chạm hai lần để tắt/bật
