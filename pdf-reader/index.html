@@ -863,7 +863,9 @@ body:has(#reader:not(.hidden)) #navRow .row{padding-right:110px;gap:6px}
 @media (max-width:400px){#reader #navRow .sb{width:27px}#reader #navRow .sb svg{width:18px;height:18px}#reader #navRow .pgbtn b{font-size:15px}#reader #navRow .pgbtn span{font-size:12px}#reader #navRow .zl{min-width:40px;font-size:12.5px}}
 body.sky #cont{right:86px}
 #voice .cin{padding-right:84px!important}
-/* ===== Màn đăng nhập / thư viện trống ===== */
+/* ===== Màn đăng nhập ===== */
+#noDocs{position:fixed;left:32px;right:32px;top:46%;z-index:2;transform:translateY(-50%);text-align:center;color:#cfd3ee;font-size:15px;pointer-events:none}
+#noDocs b{display:block;margin-bottom:4px;color:#fff;font-size:19px}
 html:has(body.welcome){background:#05060f!important}body.welcome{background:#05060f radial-gradient(120% 70% at 50% 35%,#1a1f4a 0,#0b0e24 60%,#05060f 100%)!important;overflow:hidden;overscroll-behavior:none}
 body.welcome #home{visibility:hidden;transition:none}
 body.welcome #topShade,body.welcome #ptt,body.in-reader #welcome{display:none!important}
@@ -871,10 +873,9 @@ body.welcome #topShade,body.welcome #ptt,body.in-reader #welcome{display:none!im
 #welcome .wsky{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #welcome .wart{position:relative;flex:1 1 0;min-height:0;width:calc(100% + 56px);max-width:560px;overflow:visible}
 #welcome .wact{position:relative;flex:none;width:100%;max-width:400px;display:flex;flex-direction:column;align-items:center;gap:14px}
-#welcome .wbtn{width:100%;min-height:56px;border-radius:18px;display:flex;align-items:center;justify-content:center;gap:11px;font-weight:700;font-size:17px;background:var(--acc);color:#fff}
-#welcome .wbtn.g{background:#fff;color:#1f1b16}#welcome .wbtn.g svg{width:21px;height:21px;flex:none}
+#welcome .wbtn{width:100%;min-height:56px;border-radius:18px;display:flex;align-items:center;justify-content:center;gap:11px;font-weight:700;font-size:17px;background:#fff;color:#1f1b16}
+#welcome .wbtn svg{width:21px;height:21px;flex:none}
 #welcome .wbtn:active{filter:brightness(.9)}
-#welcome .sync{min-height:44px;padding:0 16px;border-radius:22px;background:#23274a;color:#fff;font-size:14px}
 #welcome a{min-height:44px;display:flex;align-items:center;padding:0 16px;color:#cfd3ee;font-size:14px;text-decoration:none}
 #wErr{margin:0;font-size:14px;text-align:center;color:#ffb9a8}
 @media (orientation:landscape) and (max-height:520px){#welcome{flex-direction:row;gap:24px}#welcome .wart{height:100%}#welcome .wact{flex:0 1 340px}}
@@ -959,8 +960,8 @@ const Splash = (() => {
   <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
 </svg>
 
-<!-- ===== Màn đăng nhập, cũng là màn khi thư viện còn trống: tờ giấy bằng sao, một vòng quỹ đạo quay quanh ===== -->
-<section id="welcome" class="hidden" aria-label="Thư viện đang trống">
+<!-- ===== Màn đăng nhập, hiện khi mở app lần đầu: tờ giấy bằng sao, một vòng quỹ đạo quay quanh ===== -->
+<section id="welcome" class="hidden" aria-label="Đăng nhập">
   <svg class="wsky" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="235" cy="579" r="1.3" fill="#6fd3f5" opacity="0.45"/><circle cx="98" cy="829" r="1.3" fill="#fff" opacity="0.3"/><circle cx="232" cy="316" r="0.8" fill="#fff" opacity="0.3"/><circle cx="308" cy="411" r="1.3" fill="#fff" opacity="0.3"/><circle cx="274" cy="70" r="0.6" fill="#fff" opacity="0.45"/><circle cx="127" cy="620" r="0.6" fill="#6fd3f5" opacity="0.6"/><circle cx="229" cy="611" r="0.8" fill="#fff" opacity="0.6"/><circle cx="259" cy="10" r="0.6" fill="#6fd3f5" opacity="0.6"/><circle cx="212" cy="570" r="0.6" fill="#ffd166" opacity="0.6"/><circle cx="121" cy="531" r="1" fill="#fff" opacity="0.3"/><circle cx="292" cy="790" r="0.6" fill="#6fd3f5" opacity="0.3"/><circle cx="152" cy="401" r="0.6" fill="#fff" opacity="0.3"/><circle cx="113" cy="220" r="0.6" fill="#6fd3f5" opacity="0.8"/><circle cx="366" cy="412" r="1.3" fill="#fff" opacity="0.45"/><circle cx="349" cy="282" r="1" fill="#fff" opacity="0.6"/><circle cx="174" cy="21" r="1.3" fill="#fff" opacity="0.45"/><circle cx="130" cy="729" r="0.6" fill="#fff" opacity="0.3"/><circle cx="242" cy="822" r="1.3" fill="#fff" opacity="0.45"/><circle cx="233" cy="527" r="0.8" fill="#fff" opacity="0.8"/><circle cx="333" cy="398" r="0.6" fill="#6fd3f5" opacity="0.8"/><circle cx="112" cy="6" r="1" fill="#ffd166" opacity="0.3"/><circle cx="111" cy="197" r="1.3" fill="#fff" opacity="0.3"/><circle cx="78" cy="224" r="1.3" fill="#ffd166" opacity="0.3"/><circle cx="316" cy="342" r="1" fill="#6fd3f5" opacity="0.3"/><circle cx="42" cy="98" r="0.8" fill="#fff" opacity="0.3"/><circle cx="311" cy="383" r="1" fill="#6fd3f5" opacity="0.45"/><circle cx="304" cy="501" r="0.8" fill="#6fd3f5" opacity="0.45"/><circle cx="325" cy="163" r="1" fill="#fff" opacity="0.45"/><circle cx="375" cy="200" r="0.8" fill="#fff" opacity="0.8"/><circle cx="251" cy="624" r="0.6" fill="#6fd3f5" opacity="0.3"/><circle cx="57" cy="117" r="0.6" fill="#ffd166" opacity="0.45"/><circle cx="382" cy="727" r="1.3" fill="#ffd166" opacity="0.8"/><circle cx="309" cy="508" r="1" fill="#fff" opacity="0.3"/><circle cx="68" cy="239" r="1.3" fill="#fff" opacity="0.6"/><circle cx="112" cy="214" r="0.6" fill="#fff" opacity="0.6"/><circle cx="214" cy="462" r="0.8" fill="#fff" opacity="0.3"/><circle cx="94" cy="294" r="1" fill="#fff" opacity="0.3"/><circle cx="189" cy="147" r="1.3" fill="#ffd166" opacity="0.45"/><circle cx="306" cy="41" r="0.6" fill="#6fd3f5" opacity="0.6"/><circle cx="362" cy="325" r="0.6" fill="#fff" opacity="0.3"/><circle cx="250" cy="74" r="1" fill="#ffd166" opacity="0.45"/><circle cx="41" cy="83" r="1.3" fill="#ffd166" opacity="0.3"/><circle cx="381" cy="760" r="0.8" fill="#ffd166" opacity="0.6"/><circle cx="47" cy="707" r="1.3" fill="#fff" opacity="0.8"/><circle cx="19" cy="517" r="0.6" fill="#6fd3f5" opacity="0.8"/><circle cx="302" cy="18" r="0.6" fill="#fff" opacity="0.3"/><circle cx="331" cy="124" r="1" fill="#6fd3f5" opacity="0.6"/><circle cx="202" cy="758" r="1.3" fill="#6fd3f5" opacity="0.8"/><circle cx="281" cy="91" r="0.6" fill="#ffd166" opacity="0.3"/><circle cx="250" cy="28" r="0.8" fill="#fff" opacity="0.8"/><circle cx="318" cy="681" r="1.3" fill="#ffd166" opacity="0.3"/><circle cx="192" cy="314" r="0.8" fill="#fff" opacity="0.45"/><circle cx="179" cy="681" r="1.3" fill="#6fd3f5" opacity="0.45"/><circle cx="171" cy="420" r="1" fill="#fff" opacity="0.8"/><circle cx="106" cy="225" r="1.3" fill="#fff" opacity="0.6"/><circle cx="111" cy="145" r="0.8" fill="#6fd3f5" opacity="0.6"/><circle cx="24" cy="734" r="0.6" fill="#ffd166" opacity="0.45"/><circle cx="61" cy="467" r="1.3" fill="#ffd166" opacity="0.45"/><circle cx="215" cy="397" r="1.3" fill="#ffd166" opacity="0.8"/><circle cx="168" cy="82" r="0.6" fill="#ffd166" opacity="0.3"/><circle cx="351" cy="731" r="1" fill="#ffd166" opacity="0.6"/><circle cx="336" cy="816" r="0.6" fill="#fff" opacity="0.8"/><circle cx="236" cy="200" r="0.6" fill="#ffd166" opacity="0.45"/><circle cx="76" cy="821" r="0.6" fill="#fff" opacity="0.8"/><circle cx="59" cy="651" r="1" fill="#fff" opacity="0.45"/><circle cx="106" cy="492" r="1" fill="#fff" opacity="0.3"/><circle cx="245" cy="553" r="0.6" fill="#fff" opacity="0.45"/><circle cx="143" cy="803" r="1" fill="#fff" opacity="0.8"/><circle cx="362" cy="235" r="0.6" fill="#6fd3f5" opacity="0.8"/><circle cx="70" cy="467" r="1.3" fill="#fff" opacity="0.3"/><circle cx="196" cy="569" r="1" fill="#6fd3f5" opacity="0.6"/><circle cx="337" cy="215" r="0.6" fill="#fff" opacity="0.45"/><circle cx="128" cy="405" r="0.6" fill="#ffd166" opacity="0.6"/><circle cx="138" cy="741" r="0.6" fill="#ffd166" opacity="0.3"/><circle cx="23" cy="457" r="1" fill="#6fd3f5" opacity="0.6"/><circle cx="253" cy="35" r="0.8" fill="#fff" opacity="0.8"/><circle cx="21" cy="183" r="1" fill="#fff" opacity="0.8"/><circle cx="80" cy="534" r="1.3" fill="#6fd3f5" opacity="0.3"/><circle cx="117" cy="455" r="1" fill="#fff" opacity="0.6"/><circle cx="163" cy="693" r="1.3" fill="#fff" opacity="0.6"/><circle cx="76" cy="563" r="1" fill="#6fd3f5" opacity="0.45"/><circle cx="214" cy="554" r="0.6" fill="#fff" opacity="0.8"/><circle cx="18" cy="557" r="0.6" fill="#6fd3f5" opacity="0.3"/><circle cx="255" cy="101" r="0.8" fill="#fff" opacity="0.8"/><circle cx="215" cy="825" r="1.3" fill="#ffd166" opacity="0.45"/><circle cx="246" cy="510" r="0.8" fill="#ffd166" opacity="0.8"/><circle cx="247" cy="543" r="1" fill="#fff" opacity="0.45"/><circle cx="218" cy="638" r="0.6" fill="#ffd166" opacity="0.45"/><circle cx="363" cy="803" r="0.6" fill="#fff" opacity="0.45"/><circle cx="83" cy="238" r="0.6" fill="#ffd166" opacity="0.6"/><circle cx="374" cy="369" r="0.8" fill="#6fd3f5" opacity="0.3"/><circle cx="259" cy="754" r="0.6" fill="#ffd166" opacity="0.45"/><circle cx="363" cy="549" r="1.3" fill="#fff" opacity="0.8"/><circle cx="328" cy="429" r="0.8" fill="#fff" opacity="0.45"/><circle cx="275" cy="227" r="0.8" fill="#fff" opacity="0.6"/></svg>
   <svg class="wart" viewBox="0 30 390 330" aria-hidden="true">
     <defs><radialGradient id="wg"><stop offset=".5" stop-color="#10132f"/><stop offset="1" stop-color="#10132f" stop-opacity="0"/></radialGradient>
@@ -972,9 +973,7 @@ const Splash = (() => {
   </svg>
   <div class="wact">
     <p id="wErr" class="hidden" role="alert"></p>
-    <button class="wbtn g" id="wLogin"><svg aria-hidden="true" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Tiếp tục với Google</button>
-    <button class="wbtn hidden" id="emptyAdd"><svg class="i"><use href="#i-plus"/></svg>Thêm file PDF</button>
-    <button id="emptyAcc" class="sync hidden"></button>
+    <button class="wbtn" id="wLogin"><svg aria-hidden="true" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Tiếp tục với Google</button>
     <a id="wPriv" href="privacy.html" target="_blank" rel="noopener">Quyền riêng tư</a>
   </div>
 </section>
@@ -983,6 +982,7 @@ const Splash = (() => {
 <div id="topShade"></div>
 <section id="home">
   <canvas id="sky" aria-label="Bầu trời sao: mỗi thư mục là một chòm sao"></canvas><div id="skyTgt"></div>
+  <div id="noDocs" class="hidden" role="status"><b></b><span></span></div>
   <header class="hero">
     <div class="hwrap">
       <div class="topline">
@@ -1667,7 +1667,7 @@ function renderLibrary() {
   $('#secTitle').textContent = fcur ? Folders.label(fcur.id) : fsel === LOOSE ? 'Chưa xếp thư mục' : 'Tất cả tài liệu';
   const grid = $('#grid');
   grid.innerHTML = '';
-  $('#welcome').classList.toggle('hidden', library.length > 0); document.body.classList.toggle('welcome', library.length === 0);
+  Sync.gate();
   $('.lhd2').classList.toggle('hidden', library.length === 0 && !Folders.list.length);
   $('#selBtn').classList.toggle('hidden', library.length === 0);
   if (library.length === 0 && Select.on) Select.setOn(false); else Select.paint();
@@ -1741,7 +1741,7 @@ const Sky = (() => {
     return COLORS[i % COLORS.length]; // các thư mục con dùng chung màu và kiểu của thư mục gốc
   }
   const color = id => colorMap.get(id) || colorOf(id);
-  const active = () => on && library.length > 0;
+  const active = () => on && !Sync.atLogin();
   const sx = x => (x - cam.x) * cam.s + W / 2, sy = y => (y - cam.y) * cam.s + vc;
   const wx = X => (X - W / 2) / cam.s + cam.x, wy = Y => (Y - vc) / cam.s + cam.y;
 
@@ -2364,7 +2364,7 @@ async function importFiles(files) {
   else if (added.length > 1) toast(`Đã thêm ${added.length} file` + (errors.length ? '. ' + errors.join(' ') : ''), 5000);
   else if (added.length === 1) setTimeout(() => openReader(added[0]), 2500);
 }
-$('#addBtn').onclick = $('#emptyAdd').onclick = () => $('#file').click();
+$('#addBtn').onclick = () => $('#file').click();
 $('#file').onchange = async e => { const fs = Array.from(e.target.files || []); if (fs.length) await importFiles(fs); e.target.value = ''; };
 function alertLib() { toast('Không tải được bộ đọc PDF. Hãy kiểm tra mạng rồi mở lại app.', 4000); }
 
@@ -4077,6 +4077,17 @@ const Sync = (() => {
   let seen = {}; try { seen = JSON.parse(ls('pdfr:gseen') || '{}'); } catch {}
   const chains = new Map(), timers = new Map();
   const hasToken = () => tok && tok.exp > Date.now() + 60000;
+  /* Mở app lần đầu thì gặp màn đăng nhập, bấm "Tiếp tục với Google" xong mới vào thư viện. Các lần sau vào thẳng thư viện,
+     đăng xuất thì quay lại màn này. Ba khoá "docpdf:" là chung của máy: want = đã bấm nút, đang chờ Google trả về; in = đã đăng nhập xong từ màn này; out = đã đăng xuất. */
+  const atLogin = () => ls('docpdf:out') === '1' || (!library.length && !(connected() && ls('docpdf:in') === '1'));
+  function gate() {
+    const at = atLogin(), nd = $('#noDocs'), we = $('#wErr');
+    $('#welcome').classList.toggle('hidden', !at); document.body.classList.toggle('welcome', at);
+    we.classList.toggle('hidden', !err || !!busy); we.textContent = err ? 'Chưa đăng nhập được: ' + err : '';
+    nd.classList.toggle('hidden', at || library.length > 0);
+    nd.firstChild.textContent = busy ? 'Đang lấy tài liệu từ Google Drive…' : 'Chưa có tài liệu nào';
+    nd.lastChild.textContent = busy ? (P.total ? pct() + '%' : '') : 'Chạm dấu + để thêm file PDF';
+  }
   const redirectUri = () => location.origin + location.pathname;
 
   // pick: cho chọn tài khoản khác; bình thường thì đăng nhập lại đúng tài khoản của kho đang mở
@@ -4105,8 +4116,9 @@ const Sync = (() => {
       if (ls('pdfr:gtok')) ls('pdfr:gtok0', ls('pdfr:gtok'));
       tok = { t: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000, full, fresh: true };
       ls('pdfr:gtok', JSON.stringify(tok)); ls('pdfr:gdrive', '1'); needLogin = false;
+      if (ls('docpdf:want')) { ls('docpdf:want', null); ls('docpdf:in', '1'); ls('docpdf:out', null); }
       if (wantFull && !full) err = 'chưa có quyền xem file của người khác: khi đăng nhập Google, hãy tick ô "Xem, chỉnh sửa, tạo và xoá tất cả tệp trên Google Drive"';
-    } else if (q.get('error')) { needLogin = true; if (q.get('error') === 'access_denied') err = 'bạn chưa cho phép truy cập Drive'; }
+    } else if (q.get('error')) { needLogin = true; ls('docpdf:want', null); if (q.get('error') === 'access_denied') err = 'bạn chưa cho phép truy cập Drive'; }
   }
   /* Vừa đăng nhập xong: xem token thuộc Gmail nào. Khác Gmail của kho đang mở thì chuyển sang kho riêng của Gmail đó,
      để tài liệu của hai người không bao giờ trộn vào nhau. Trả về true khi trang sắp tải lại. */
@@ -4225,14 +4237,8 @@ const Sync = (() => {
     el.querySelector('span').textContent = text;
     if (act) el.querySelector('b').textContent = '· ' + act;
     el.onclick = menu;
-    // màn đăng nhập / thư viện trống
-    const on = connected() && !needLogin, email = Accounts.current.email, ea = $('#emptyAcc'), we = $('#wErr');
-    $('#wLogin').classList.toggle('hidden', on); $('#emptyAdd').classList.toggle('hidden', !on); $('#wPriv').classList.toggle('hidden', on);
-    ea.classList.toggle('hidden', !on && !email && Accounts.list.length < 2);
-    ea.classList.toggle('busy', on && !!busy); ea.style.setProperty('--p', (busy ? pct() : 0) + '%');
-    ea.textContent = on && busy ? 'Đang đồng bộ… ' + pct() + '%' : email || (on ? 'Google Drive' : 'Chọn tài khoản khác');
-    ea.onclick = menu;
-    we.classList.toggle('hidden', !err || !!busy); we.textContent = err ? 'Chưa đồng bộ được: ' + err : '';
+    const was = document.body.classList.contains('welcome');
+    gate(); if (was !== atLogin()) renderLibrary();
   }
   // nút đồng bộ: chưa kết nối thì kết nối, lỗi thì báo lý do rồi thử lại, bình thường thì đồng bộ ngay; giữ lâu để mở menu
   function tap() {
@@ -4242,7 +4248,7 @@ const Sync = (() => {
     if (err && !busy) { toast('Lỗi đồng bộ: ' + err + '. Đang thử lại…', 4000); err = ''; return syncNow(); }
     syncNow();
   }
-  $('#wLogin').onclick = () => clientId() ? login(false, !connected()) : setupHelp();
+  $('#wLogin').onclick = () => { if (!clientId()) return setupHelp(); ls('docpdf:want', '1'); login(false, true); };
   function menu() {
     if (!clientId()) return setupHelp();
     const email = Accounts.current.email, on = connected() && !needLogin;
@@ -4253,7 +4259,7 @@ const Sync = (() => {
       { label: 'Đổi tài khoản Google', sub: Accounts.list.length > 1 ? 'Đang có ' + Accounts.list.length + ' thư viện riêng trên máy' : 'Mỗi tài khoản có thư viện và thư mục Drive riêng', icon: 'reset', fn: () => setTimeout(accountMenu, 320) },
       ...(shared() ? [{ label: 'Rời thư mục dùng chung', sub: 'Quay về thư mục "Đọc PDF" của riêng bạn', icon: 'reset', danger: true, fn: () => setTimeout(leave, 320) }]
         : !on ? [] : [{ label: 'Chia sẻ cho người khác', sub: 'Người khác đăng nhập Google của họ để xem và sửa cùng', icon: 'share', fn: () => setTimeout(shareMenu, 320) }]),
-      ...(connected() ? [{ label: 'Ngắt kết nối trên máy này', sub: 'File vẫn còn trên máy và trong Drive', icon: 'trash', danger: true, fn: disconnect }] : []),
+      ...(connected() ? [{ label: 'Đăng xuất', sub: 'Về màn đăng nhập. Tài liệu và ghi chú vẫn giữ nguyên', icon: 'back', danger: true, fn: logout }] : []),
     ], { subs: true, sub: shared() ? 'Thư mục dùng chung "' + (share.name || '') + '"' + (share.owner ? ' của ' + share.owner : '') : 'Thư mục "Đọc PDF" trong Drive của bạn' });
   }
   /* ----- nhiều tài khoản trên một máy ----- */
@@ -4392,12 +4398,11 @@ const Sync = (() => {
     if (res && res.value && /apps\.googleusercontent\.com\s*$/.test(res.value.trim())) { ls('pdfr:gcid', res.value.trim()); status(); }
     else if (res) toast('Client ID phải kết thúc bằng .apps.googleusercontent.com', 4000);
   }
-  function disconnect() {
-    if (tok) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(tok.t), { method: 'POST' }).catch(() => {});
-    tok = null; ['pdfr:gtok', 'pdfr:gdrive', 'pdfr:gfolder', 'pdfr:gseen', 'pdfr:glib', 'pdfr:gfsnap', 'pdfr:gtok0'].forEach(k => ls(k, null)); libId = null; fsnap = {};
-    folder = null; seen = {}; ready = false;
-    library.forEach(r => { r.synced = false; delete r.gPdf; delete r.gMeta; delete r.gName; persist(r).catch(() => {}); });
-    status(); toast('Đã ngắt kết nối. File vẫn còn trên máy này và trong Drive.', 3500);
+  // Đăng xuất: chỉ bỏ phiên Google rồi về màn đăng nhập. Tài liệu, ghi chú và thư mục Drive đang nối giữ nguyên trong kho của tài khoản này.
+  function logout() {
+    ['pdfr:gtok', 'pdfr:gtok0'].forEach(k => ls(k, null)); tok = null; ready = false;
+    ls('docpdf:in', null); ls('docpdf:out', '1');
+    location.reload();
   }
 
   function body(rec) {
@@ -4658,7 +4663,7 @@ const Sync = (() => {
     if (!clientId() || !connected()) return;
     if (!hasToken()) {
       // phiên Google hết hạn (sau khoảng 1 giờ): tự đăng nhập lại một lần, không hỏi gì nếu đã cho phép
-      if (!sessionStorage.getItem('pdfr:gtried')) return login(true);
+      if (!atLogin() && !sessionStorage.getItem('pdfr:gtried')) return login(true);
       needLogin = true; status(); return;
     }
     sessionStorage.removeItem('pdfr:gtried');
@@ -4690,7 +4695,7 @@ const Sync = (() => {
       toast(err ? 'Chưa đồng bộ được: ' + err : needLogin ? 'Cần đăng nhập lại Google' : 'Đã đồng bộ xong', 2500);
     } finally { btn.classList.remove('spin'); }
   }
-  return { init, push, remove, blob, pull, syncNow, tap, menu, pushFolders, hasLib: () => !!libId, shared: () => shared() && share };
+  return { gate, atLogin, init, push, remove, blob, pull, syncNow, tap, menu, pushFolders, hasLib: () => !!libId, shared: () => shared() && share };
 })();
 
 
