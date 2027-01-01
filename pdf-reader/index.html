@@ -634,7 +634,7 @@ body.sky #home{overflow:hidden!important}
 @keyframes lvsp{from{transform:scale(.95)}to{transform:scale(1.3)}}
 .lvstop{display:none;flex:none;align-items:center;gap:7px;height:44px;padding:0 16px;border-radius:22px;background:#fff;color:#14183a;font-size:15px;font-weight:700}
 .lvstop::before{content:'';width:12px;height:12px;border-radius:3px;background:#e5384a}
-#chat[data-live=speak] .lvstop,#chat[data-live=think] .lvstop{display:inline-flex}
+#chat:is([data-live=speak],[data-live=think],[data-live=none]) .lvstop{display:inline-flex}
 .lvt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .lvt b{font-size:15px}
 .lvt small{font-size:13px;line-height:1.4;color:rgba(233,236,255,.72);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
@@ -863,62 +863,53 @@ body:has(#reader:not(.hidden)) #navRow .row{padding-right:110px;gap:6px}
 @media (max-width:400px){#reader #navRow .sb{width:27px}#reader #navRow .sb svg{width:18px;height:18px}#reader #navRow .pgbtn b{font-size:15px}#reader #navRow .pgbtn span{font-size:12px}#reader #navRow .zl{min-width:40px;font-size:12.5px}}
 body.sky #cont{right:86px}
 #voice .cin{padding-right:84px!important}
-/* ===== Micro liền khối với Dynamic Island =====
-   Đảo rộng 126, cao 36,67, mép trên cách đỉnh --it trừ 47,67 (đo trên ảnh chụp iPhone thật). Khung là một khối đen do Isle cắt hình:
-   hai bên đảo là quả cầu và sóng âm, cùng hàng với camera; có chữ thì khối chảy xuống dưới, chừa giờ và pin. */
-body.isle :is(.vsheet,#chat.live.mini .csheet){top:calc(var(--it) - 47.67px);bottom:auto;left:0;right:0;width:100%;height:auto;max-height:calc(100dvh - var(--it));padding:55px calc(50% - min(50% - 12px,178px)) 14px;gap:8px;background:#000;border:0;border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;transform:none;transition:clip-path .45s cubic-bezier(.3,1.2,.4,1)}
+/* ===== Micro và live chat: hệ mặt trời dưới Dynamic Island =====
+   Đảo rộng 126, cao 36,67, mép trên cách đỉnh --it trừ 47,67 (đo trên ảnh chụp iPhone thật). #sol vẽ trời sao và hệ mặt trời, chữ nằm ngay dưới. */
+#sol{display:none;position:fixed;left:0;right:0;top:0;z-index:17;height:var(--sh,250px);pointer-events:none;background:linear-gradient(180deg,rgba(4,6,20,.99),rgba(10,13,46,.98) 48%,rgba(17,22,72,.93) 74%,rgba(34,42,112,.5) 89%,rgba(60,72,160,0));transition:height .3s cubic-bezier(.3,1,.4,1)}
+#sol canvas{display:block;width:100%;height:260px}
+body.isle :is(.vsheet,#chat.live.mini .csheet){top:0;bottom:auto;left:0;right:0;width:100%;height:auto;max-height:calc(100dvh - var(--it));padding:calc(var(--it) + 113px) 22px 12px;gap:8px;background:none;border:0;border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;transform:none;pointer-events:none!important}
+body.isle :is(.vsheet,#chat.live.mini .csheet)>*{pointer-events:auto;transition:opacity .2s}
 body.isle #voice .vback{background:none}
-body.isle #voice.show:not(.on,.busy) .vback{background:rgba(3,4,14,.25)}
-body.isle .vsheet>*{transition:opacity .2s}
 body.isle #voice:not(.show) .vsheet>*{opacity:0}
-/* hàng của đảo: bên trái quả cầu, bên phải sóng âm, lúc rảnh là nút đóng */
-body.isle :is(.vorb,#vclose,#vwave,#lvisle>span,#chat.live.mini .lvorb,#chat.live.mini .lvbars){position:absolute;top:0;height:36.67px;width:var(--side);margin:0;padding:0;display:grid;place-items:center;background:none;border:0;box-shadow:none;border-radius:0;animation:none!important}
-body.isle :is(.vorb,#lvisle .lvorb,#chat.live.mini .lvorb){left:calc(50% - 63px - var(--side) + 3px)}
-body.isle :is(#vclose,#vwave,#lvisle .lvbars,#chat.live.mini .lvbars){left:auto;right:calc(50% - 63px - var(--side) + 3px)}
-body.isle .vorb::before{content:"";width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#ffd166 55%,#e8a93c)}
-body.isle .vorb svg{display:none}
-body.isle #voice.on .vorb::before{animation:isleP .7s ease-in-out infinite alternate}
-body.isle #voice.busy .vorb::before{animation:lvth .6s ease-in-out infinite alternate}
-@keyframes isleP{from{transform:scale(.86)}to{transform:scale(1.08)}}
-body.isle :is(.vorb,#vclose)::after{content:"";position:absolute;inset:-8px}
-body.isle #vclose svg{width:16px;height:16px}
-body.isle #voice:is(.on,.busy) #vclose,body.isle #vwave:not(.on){display:none}
-body.isle #vwave .wtime,body.isle #vwave .wbars i:nth-last-child(n+5){display:none}
-body.isle :is(#vwave .wbars,.lvbars){gap:2px;justify-content:center}
-body.isle #vwave .wbars{flex:none;height:18px;overflow:visible}
-body.isle #vwave .wbars i{flex:none;width:3px;min-height:0}
-body.isle #vsay{min-height:0;max-width:100%;padding:0 18px;font-size:16px;font-weight:600;color:#fff}
+/* chạm mặt trời để nói */
+body.isle .vorb{position:absolute;left:50%;top:calc(var(--it) + 46.7px);width:64px;height:64px;margin:-32px 0 0 -32px;opacity:0!important;animation:none!important}
+body.isle #vclose{left:auto;right:18px;top:calc(var(--it) + 6px)}
+body.isle #voice:is(.on,.busy) #vclose,body.isle #vwave{display:none!important}
+body.isle #vsay{min-height:0;max-width:100%;font-size:18px;line-height:1.35;font-weight:650;color:#fff;text-shadow:0 1px 10px rgba(5,7,24,.9)}
 body.isle #voice .cin{border-top:0;padding:4px 14px 0!important}
 body.isle #voice:is(.on,.busy) :is(.voptions,.cin){display:none}
 #chat .lvbars{display:none}
 /* khung Trợ lý đang mở to: chữ vẫn ở khung, trạng thái live chat hiện thêm ở hai bên đảo */
 #lvisle{display:none}
+body.isle #lvisle>span{position:absolute;top:0;height:36.67px;width:var(--side);margin:0;padding:0}
+body.isle #lvisle .lvorb{left:calc(50% - 63px - var(--side) + 3px)}
+body.isle #lvisle .lvbars{right:calc(50% - 63px - var(--side) + 3px);gap:2px}
 body.isle #lvisle{position:fixed;z-index:22;display:block;top:calc(var(--it) - 47.67px);left:0;right:0;height:36.67px;background:#000;pointer-events:none;transition:clip-path .45s cubic-bezier(.3,1.2,.4,1)}
 body.isle #lvisle>:is(.lvorb,.lvbars){display:flex!important;align-items:center;justify-content:center}
 body.isle #lvisle .lvorb i{width:18px;height:18px;box-shadow:none;animation:isleP .7s ease-in-out infinite alternate}
 #lvisle[data-live=think] .lvorb i{background:radial-gradient(circle at 35% 30%,#efe9ff,#b9a5ff 55%,#7a63d6)}
 #lvisle[data-live=speak] .lvorb i{background:radial-gradient(circle at 35% 30%,#d8f3ff,#62c6ff 55%,#2f8fe0)}
 #lvisle .lvbars i{animation:lvb .5s ease-in-out infinite alternate}
+#lvisle[data-live=none] .lvorb i,#chat[data-live=none] .lvorb i{background:radial-gradient(circle at 35% 30%,#ffd9cf,#d65846 55%,#7c2a20);animation:none}
+#lvisle[data-live=none] .lvbars i{background:#d65846;animation-duration:1.4s}
 #lvisle[data-live=speak] .lvbars i{background:#62c6ff}#lvisle[data-live=think] .lvbars i{background:#b9a5ff;animation-duration:1s}
 body.isle #chat.live.mini .csheet :is(.ccomp,.cbox,#lvbox,.crow){position:static;background:none;box-shadow:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none}
-body.isle #chat.live.mini .csheet .ccomp{padding:0 14px 0 18px!important}
-body.isle #chat.live.mini .cbox{display:flex;align-items:center;gap:10px;padding:0}
-body.isle #chat.live.mini .crow{flex:none;padding:0;margin:0;width:auto}
-body.isle #chat.live.mini :is(.cbar,#cmchip,.lvstop){display:none!important}
-body.isle #chat.live.mini #lvbox{flex:1;min-width:0;padding:0}
+body.isle #chat.live.mini .csheet .ccomp{padding:0!important}
+body.isle #chat.live.mini .cbox{display:block;padding:0}
+body.isle #chat.live.mini .crow{display:flex;justify-content:center;padding:6px 0 0;margin:0;width:auto}
+body.isle #chat.live.mini :is(.cbar,#cmchip,.lvstop,.lvorb,.lvbars){display:none!important}
+body.isle #chat.live.mini #lvbox{padding:0;text-align:center}
+body.isle #chat.live.mini .lvt b{font-size:18px}body.isle #chat.live.mini .lvt small{font-size:15px;color:rgba(233,236,255,.86)}
+body.isle #chat.live.mini .lvt{text-shadow:0 1px 10px rgba(5,7,24,.9)}
 body.isle #chat.live.mini #clive{width:42px;height:42px}
-body.isle #chat.live.mini :is(.lvorb,.lvbars){display:flex;align-items:center;justify-content:center}
-body.isle #chat.live.mini .lvorb i{width:18px;height:18px;box-shadow:none}
-body.isle #chat.live.mini[data-live=listen] .lvorb i{transform:scale(calc(.9 + var(--lv,0)*.25))}
-body.isle #chat.live.mini[data-live=speak] .lvorb i{animation-name:isleP}
-body.isle #chat.live.mini:is([data-live=speak],[data-live=think]) .lvt b::after{content:" · chạm để ngắt";font-weight:500;opacity:.6}
+body.isle #chat.live.mini:is([data-live=speak],[data-live=think],[data-live=none]) .lvt b::after{content:" · chạm để ngắt";font-weight:500;opacity:.6}
 .lvbars i{width:3px;height:18px;border-radius:3px;background:#ffd166;transform:scaleY(calc(.2 + var(--lv,0)*var(--k)));transition:transform .09s linear}
 .lvbars i:nth-child(1){--k:.45}.lvbars i:nth-child(2){--k:.8}.lvbars i:nth-child(3){--k:.6}.lvbars i:nth-child(4){--k:.35}
 #chat[data-live=think] .lvbars i{animation:lvb 1s ease-in-out infinite alternate}
 #chat[data-live=speak] .lvbars i{background:#62c6ff;animation:lvb .36s ease-in-out infinite alternate}
 .lvbars i:nth-child(2){animation-delay:-.5s!important}.lvbars i:nth-child(3){animation-delay:-.2s!important}.lvbars i:nth-child(4){animation-delay:-.8s!important}
 @keyframes lvb{from{transform:scaleY(.2)}to{transform:scaleY(.85)}}
-@media (prefers-reduced-motion:reduce){body.isle :is(.vsheet,#chat.live.mini .csheet){transition-duration:.01s}}
+@keyframes isleP{from{transform:scale(.86)}to{transform:scale(1.08)}}
 /* ===== Màn đăng nhập ===== */
 #noDocs{position:fixed;left:32px;right:32px;top:46%;z-index:2;transform:translateY(-50%);text-align:center;color:#cfd3ee;font-size:15px;pointer-events:none}
 #noDocs b{display:block;margin-bottom:4px;color:#fff;font-size:19px}
@@ -1129,6 +1120,7 @@ const Splash = (() => {
   </section>
 </div>
 <!-- ===== Hỏi Claude ===== -->
+<div id="sol" aria-hidden="true"><canvas></canvas></div>
 <div id="lvisle" aria-hidden="true"><span class="lvorb"><i></i></span><span class="lvbars"><i></i><i></i><i></i><i></i></span></div>
 <div id="chat" class="hidden">
   <div class="cback"></div>
@@ -3277,7 +3269,122 @@ function toggleNight(enabled) {
 }
 if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
 
-// iPhone có Dynamic Island, màn hình dọc: khung micro liền khối với đảo. Máy tai thỏ có khoảng trống trên cùng tối đa 50, máy có đảo từ 59.
+/* Hệ mặt trời dưới Dynamic Island (mẫu 28): mặt trời ở giữa, bốn hành tinh xoay quanh, mỗi trạng thái nhảy một kiểu.
+   listen: nhún theo giọng người dùng · think: tím, xoay nhanh, có đuôi · speak: loé sáng rồi toả sóng · none: lắc đầu, mờ đi, các hành tinh chùng xuống.
+   Vận tốc bốn hành tinh theo tỉ lệ 4:3:2:1 từ cùng một vạch, nên các quỹ đạo kề nhau chỉ gặp nhau ở cạnh bên, chỗ cách xa nhất: không bao giờ đè lên nhau. */
+const Sol = (() => {
+  const box = $('#sol'), cv = box.querySelector('canvas'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)');
+  const TAU = Math.PI * 2, MOOD = ['listen', 'think', 'speak', 'none'], CENTER = 76, TILT = -0.07, FLAT = 0.38;
+  const COL = { listen: [255, 196, 74], think: [172, 140, 255], speak: [84, 186, 255], none: [214, 88, 70] };
+  const PLANET = [[54, 3, [214, 190, 160]], [80, 4.6, [92, 160, 255]], [107, 4.2, [255, 140, 88]], [134, 5.6, [240, 205, 140]]];   // bán kính quỹ đạo, cỡ, màu
+  const mix = (a, b, k) => a + (b - a) * k, cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), rgb = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`, lit = (c, k) => c.map(v => mix(v, 255, k));
+  let want = false, mood = 'listen', held = '', heldTo = 0, level = () => 0, raf = 0, last = 0, k = 0, kv = 0, t = 0, phi = 0.9, lv = 0, since = 0, shown = '', W = 0;
+  const w = { listen: 1, think: 0, speak: 0, none: 0 };
+  // bề mặt mặt trời: hai lớp nhiễu trôi ngược nhau
+  const N = 72, T = 64, noise = new Float32Array(T * T), sun = document.createElement('canvas'), sg = sun.getContext('2d'), im = sg.createImageData(N, N); sun.width = sun.height = N;
+  { const r = Array.from({ length: 256 }, (_, i) => { const x = Math.sin(i * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); }), s = v => v * v * (3 - 2 * v);
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { let v = 0, a = 0.6; for (const c of [8, 16]) { const X = x / T * c, Y = y / T * c, i = X | 0, j = Y | 0, p = (q, z) => r[((q % c) * 7 + (z % c) * 31 + c) & 255], f = s(X - i), h = s(Y - j); v += a * mix(mix(p(i, j), p(i + 1, j), f), mix(p(i, j + 1), p(i + 1, j + 1), f), h); a *= 0.66; } noise[y * T + x] = v; } }
+  function paintSun(c, dim) {
+    const d = im.data, a = t * 7, hot = lit(c, 0.72), deep = c.map(v => v * 0.62);
+    for (let y = 0, p = 0; y < N; y++) for (let x = 0; x < N; x++, p += 4) {
+      const X = (x + 0.5) / N * 2 - 1, Y = (y + 0.5) / N * 2 - 1, q = X * X + Y * Y; if (q > 1) { d[p + 3] = 0; continue; }
+      const z = Math.sqrt(1 - q), u = X / (0.55 + z * 0.6), v = Y / (0.55 + z * 0.6);
+      const n = noise[(((v * 22 + 99 | 0) & 63) << 6) + ((u * 22 + a + 4096) & 63)] + noise[(((v * 15 + 50 + a * 0.4) & 63) << 6) + ((u * 15 - a * 0.7 + 4096) & 63)];
+      const b = cl(0.25 + z * 0.62 + (n - 1.0) * 0.75) * dim;
+      for (let e = 0; e < 3; e++) d[p + e] = b < 0.5 ? mix(deep[e] * 0.7, c[e], b * 2) : mix(c[e], hot[e], b * 2 - 1);
+      d[p + 3] = 255 * cl((1 - Math.sqrt(q)) * N / 2.4);
+    }
+    sg.putImageData(im, 0, 0);
+  }
+  function glow(x, y, r, c, a) { if (a <= 0.004 || r <= 0) return; const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, rgb(c, a)); q.addColorStop(0.35, rgb(c, a * 0.42)); q.addColorStop(1, rgb(c, 0)); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  const env = x => cl(0.25 + 0.75 * Math.abs(Math.sin(x * 5.1) * Math.sin(x * 2.3 + 0.6)) ** 0.6);
+  const dance = [0, 0, 0, 0];   // độ nhún của từng hành tinh, dùng khi kiểm tra
+  function paint() {
+    const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--it')) || 59) - 47.67 + 18.33, cx = W / 2, o = cl(k, 0, 1.12), a = cl(k * 1.6);
+    const age = t - since, sp = w.speak, no = w.none, th = w.think, li = w.listen, c = [0, 1, 2].map(i => MOOD.reduce((s, m) => s + COL[m][i] * w[m], 0));
+    const voice = lv * li + env(t) * sp;
+    const shake = mood === 'none' ? Math.sin(age * 17) * 7 * Math.exp(-age * 2.6) : 0;   // lắc đầu
+    const boom = mood === 'speak' ? Math.exp(-age * 2.4) : 0;                             // loé khi có câu trả lời
+    const x0 = cx + shake, y0 = top + CENTER * cl(o, 0, 1.06) + 2 * no;
+    const R = 14.5 * cl(o) * (1 + 0.08 * voice + 0.05 * th * Math.sin(t * 6) + 0.1 * boom - 0.1 * no);
+    g.clearRect(0, 0, W, 260);
+    for (let i = 0; i < 34; i++) { const s = Math.sin(i * 91.7) * 9999, x = (s - Math.floor(s)) * W, s2 = Math.sin(i * 47.3) * 9999, y = (s2 - Math.floor(s2)) * 210; g.fillStyle = `rgba(255,255,255,${(a * (0.16 + 0.3 * (0.5 + 0.5 * Math.sin(t * (1 + i % 3) + i)))).toFixed(3)})`; g.beginPath(); g.arc(x, y, 0.5 + (i % 4) * 0.22, 0, TAU); g.fill(); }
+    glow(x0, y0, 64 + 42 * voice + 70 * boom, c, a * (0.42 + 0.3 * voice + 0.4 * boom - 0.24 * no));
+    const ct = Math.cos(TILT), st = Math.sin(TILT), at = (ang, rx, lift = 0) => { const X = Math.cos(ang) * rx, Y = Math.sin(ang) * rx * FLAT; return [cx + X * ct - Y * st, y0 + X * st + Y * ct - lift]; };
+    // sóng toả ra khi trả lời
+    const ring = [];
+    if (sp > 0.03) for (let i = 0; i < 3; i++) { const u = (age * 0.62 + i / 3) % 1; if (age * 0.62 + i / 3 < 1 && i) continue; ring.push(u * 168); const rr = 16 + u * 152; g.strokeStyle = rgb(lit(c, 0.35), a * sp * (1 - u) ** 1.4 * 0.75); g.lineWidth = 1.8 - u; g.beginPath(); g.ellipse(x0, y0, rr, rr * FLAT, TILT, 0, TAU); g.stroke(); }
+    const P = PLANET.map(([r0, size, pc], i) => {
+      const ang = phi * (4 - i), hop = li * lv * (i ? 7 : 2.5) * Math.abs(Math.sin(t * 7.5 - i * 0.9)) - no * (3 + i) * cl(age * 1.6);
+      const hit = ring.reduce((s, r) => Math.max(s, Math.exp(-(((r + 16 - r0) / 13) ** 2))), 0) * sp;
+      const rx = r0 * o * (1 - 0.05 * th * (0.5 + 0.5 * Math.sin(t * 3.2)) + 0.03 * hit); dance[i] = hop;
+      return { i, ang, rx, hop, hit, pc, r: size * cl(o) * (1 + 0.32 * hit + 0.14 * Math.sin(ang)), front: Math.sin(ang) > 0 };
+    });
+    const half = front => {
+      for (const p of P) {
+        g.strokeStyle = rgb(mixc([120, 152, 255], c, 0.22), a * (front ? 0.5 : 0.24) * (1 - 0.45 * no) * (1 + 0.9 * p.hit)); g.lineWidth = 1.1;
+        g.beginPath(); g.ellipse(cx, y0, p.rx, p.rx * FLAT, TILT, front ? 0 : Math.PI, front ? Math.PI : TAU); g.stroke();
+      }
+      for (const p of P) {
+        if (p.front !== front) continue;
+        const len = 0.16 + 0.95 * th, n = Math.round(14 + 34 * th);   // đuôi, dài ra khi đang nghĩ
+        for (let j = n; j > 0; j--) { const q = at(p.ang - j / n * len, p.rx, p.hop); g.fillStyle = rgb(mixc(p.pc, c, 0.35), a * (1 - j / n) * (0.12 + 0.12 * th)); g.beginPath(); g.arc(q[0], q[1], p.r * (1 - 0.6 * j / n), 0, TAU); g.fill(); }
+        const [x, y] = at(p.ang, p.rx, p.hop), r = p.r; p.x = x; p.y = y;
+        glow(x, y, r * 2.6, mixc(p.pc, c, 0.3), a * (0.3 + 0.5 * p.hit) * (1 - 0.7 * no));
+        // mặt sáng luôn quay về phía mặt trời
+        const dx = x0 - x, dy = y0 - y, dd = Math.hypot(dx, dy) || 1, q = g.createRadialGradient(x + dx / dd * r * 0.55, y + dy / dd * r * 0.55, 0, x, y, r * 1.35), f = 1 - 0.45 * no;
+        q.addColorStop(0, rgb(lit(p.pc, 0.65).map(v => v * f), 1)); q.addColorStop(0.5, rgb(p.pc.map(v => v * f), 1)); q.addColorStop(1, rgb(p.pc.map(v => v * 0.22), 1));
+        g.globalAlpha = a; g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+        if (p.i === 3) { g.strokeStyle = rgb(lit(p.pc, 0.5).map(v => v * f), 0.9); g.lineWidth = 1.3; g.beginPath(); g.ellipse(x, y, r * 1.75, r * 0.5, -0.35, -0.15, Math.PI + 0.15); g.stroke(); }
+        if (p.i === 1) { const m = t * 2.4; g.fillStyle = '#e8ebff'; g.beginPath(); g.arc(x + Math.cos(m) * r * 1.75, y + Math.sin(m) * r * 0.8, 1.1, 0, TAU); g.fill(); }
+        g.globalAlpha = 1;
+      }
+    };
+    half(false);
+    // tia lửa quanh mặt trời
+    g.lineCap = 'round';
+    for (let i = 0; i < 30; i++) { const an = i / 30 * TAU + t * (0.12 + 0.5 * th), l = R * (0.16 + (0.18 + 0.75 * voice + 0.5 * boom + 0.22 * th) * Math.abs(Math.sin(i * 2.3 + t * (2.4 + 3 * voice)))) * (1 - 0.75 * no); g.strokeStyle = rgb(lit(c, 0.3), a * 0.55); g.lineWidth = 1.7; g.beginPath(); g.moveTo(x0 + Math.cos(an) * R * 0.97, y0 + Math.sin(an) * R * 0.97); g.lineTo(x0 + Math.cos(an) * (R + l), y0 + Math.sin(an) * (R + l)); g.stroke(); }
+    paintSun(c, 1 - 0.42 * no); g.globalAlpha = a; g.drawImage(sun, x0 - R, y0 - R, R * 2, R * 2); g.globalAlpha = 1;
+    half(true);
+    api.P = P; api.sun = [x0, y0, R];
+  }
+  const mixc = (a, b, q) => [mix(a[0], b[0], q), mix(a[1], b[1], q), mix(a[2], b[2], q)];
+  const now = () => heldTo > performance.now() ? held : '';
+  function step(dt) {
+    t += dt;
+    const h = now(), on = want || !!h, m = h || mood; api.mood = m;
+    if (m !== shown) { shown = m; since = t; }
+    const e = 1 - Math.exp(-dt * 7); for (const q of MOOD) w[q] += ((q === m ? 1 : 0) - w[q]) * e;
+    // lò xo mở ra; đóng thì thu nhanh về đảo
+    if (on) { kv += ((1 - k) * 90 - kv * 12.5) * dt; k += kv * dt; } else { kv = 0; k += (0 - k) * (1 - Math.exp(-dt * 11)); }
+    lv += (cl(+level() || 0) - lv) * (1 - Math.exp(-dt * 16));
+    if (!calm.matches) phi += dt * (0.2 * w.listen + 0.1 * lv * w.listen + 0.72 * w.think + 0.3 * w.speak + 0.03 * w.none);
+    return on;
+  }
+  function loop(n) {
+    raf = 0; const dt = Math.min(0.04, (n - last) / 1000 || 0.016); last = n;
+    const on = step(dt); box.style.opacity = cl(k * 1.5).toFixed(3);
+    if (!on && k < 0.02) { k = 0; box.style.display = 'none'; return; }
+    paint(); raf = requestAnimationFrame(loop);
+  }
+  function wake() {
+    if (!document.body.classList.contains('isle')) { box.style.display = 'none'; return; }
+    if (raf) return;
+    W = innerWidth; const s = Math.min(3, devicePixelRatio || 1); if (cv.width !== Math.round(W * s)) { cv.width = Math.round(W * s); cv.height = 260 * s; }
+    g.setTransform(s, 0, 0, s, 0, 0); if (k === 0) { shown = ''; for (const q of MOOD) w[q] = q === (now() || mood) ? 1 : 0; }
+    box.style.display = 'block'; last = performance.now(); raf = requestAnimationFrame(loop);
+  }
+  const api = {
+    CENTER, mood: '', dance,
+    show(m, fn, bottom) { want = true; mood = m; level = fn || (() => 0); box.style.setProperty('--sh', Math.round(bottom) + 'px'); if (m !== 'listen' && held === 'none' && m !== 'none') heldTo = 0; wake(); },
+    hide() { want = false; if (raf || now()) wake(); },
+    /* giữ một trạng thái thêm một lúc, kể cả khi khung đã đóng: báo có hoặc không có câu trả lời */
+    hold(m, ms) { held = m; heldTo = performance.now() + ms; wake(); },
+    test(dt) { step(dt); box.style.opacity = cl(k * 1.5).toFixed(3); paint(); return api; }
+  };
+  return api;
+})();
+// iPhone có Dynamic Island, màn hình dọc: micro và live chat hiện thành hệ mặt trời dưới đảo. Máy tai thỏ có khoảng trống trên cùng tối đa 50, máy có đảo từ 59.
 (() => {
   const p = document.createElement('div'), root = document.documentElement;
   p.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top)';
@@ -3302,17 +3409,20 @@ if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
     if (!open.has(el)) { open.set(el, 1); el.style.transition = 'none'; el.style.clipPath = shut; el.getBoundingClientRect(); el.style.transition = ''; }
     el.style.clipPath = shape(c, 63 + side, w, body ? el.offsetHeight : H);
   }
-  // câu nhắc lúc vừa bấm thì không cần bung: quả cầu và sóng âm hai bên đảo đã cho biết là đang nghe
-  const hint = /^(Nhả tay để chạy lệnh|Đang nghe|Nói xong ngừng|Cứ nói|$)/;
+  const lvBox = $('#lvbox'), wave = $('#vwave'), BAD = /^⚠️|chưa (nghe|hiểu|rõ)|không (nghe|hiểu|tìm|mở|được)/i;
+  const liveLv = () => lvBox.style.getPropertyValue('--lv'), voiceLv = () => wave.lv || 0;
   function draw() {
     const isle = document.body.classList.contains('isle'), vOn = voice.classList.contains('show'), cOn = chat.matches('.show.live.mini'), bOn = chat.matches('.show.live:not(.mini)');
-    if (!isle) { vs.style.clipPath = cs.style.clipPath = ''; open.delete(vs); open.delete(cs); }
-    else {
-      put(vs, vOn, !(voice.matches('.on,.busy') && hint.test(say.textContent.trim())));
-      li.dataset.live = chat.dataset.live || ''; put(li, bOn, false);
-      if (cOn) put(cs, true, true); else { open.delete(cs); cs.style.clipPath = ''; }
-    }
-    const off = isle && (vOn || cOn || bOn);
+    const live = chat.dataset.live || 'listen', it = parseFloat(root.style.getPropertyValue('--it')) || 59;
+    // khung Trợ lý mở to: hệ mặt trời nằm ở khoảng trống phía trên khung; khung cao quá thì chỉ còn hai bên đảo
+    const room = bOn && innerHeight - cs.offsetHeight > it + 118;
+    if (!isle) { Sol.hide(); return; }
+    if (vOn) Sol.show(voice.classList.contains('on') ? 'listen' : voice.classList.contains('busy') ? 'think' : BAD.test(say.textContent) ? 'none' : /AI [\d,]+ s\)$/.test(say.textContent) ? 'speak' : 'listen', voiceLv, vs.offsetHeight + 56);
+    else if (cOn) Sol.show(live, liveLv, cs.offsetHeight + 56);
+    else if (room) Sol.show(live, liveLv, Math.min(innerHeight - cs.offsetHeight + 24, it + 200));
+    else Sol.hide();
+    li.dataset.live = live; put(li, bOn && !room, false);
+    const off = bOn && !room;
     if (bar && off !== barOff) { barOff = off; DocPDFIsland.bar(!off); }
   }
   const fit = () => {
@@ -5066,6 +5176,7 @@ function waveUI(host, n = 32) {
     if (mode === 'rec') {
       let lv = 0;
       if (an) { an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128); lv = Math.min(1, Math.sqrt(sum / buf.length) / 28); }
+      host.lv = lv;
       if (now - last > 70) { last = now; hs.shift(); hs.push(Math.max(0.06, lv)); els.forEach((e, i) => e.style.transform = `scaleY(${hs[i].toFixed(3)})`); }
       const sec = Math.floor((now - t0) / 1000); time.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
     } else if (mode === 'busy') {   // đang chép chữ: sóng chạy nhẹ
@@ -6773,10 +6884,12 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
   })();
   let lid = 0, liveCut = null;   // lid đổi là mọi việc của phiên cũ tự dừng; liveCut: việc cần làm khi chạm vào ô
   const lvBox = $('#lvbox'), lvB = lvBox.querySelector('b'), lvS = lvBox.querySelector('small');
-  const LV = { listen: 'Đang nghe, bạn nói đi', hear: 'Đang chép lời bạn…', think: 'Đang nghĩ…', speak: 'Đang trả lời', over: 'Đang nghe bạn…' };
+  const LV = { listen: 'Đang nghe, bạn nói đi', hear: 'Đang chép lời bạn…', think: 'Đang nghĩ…', speak: 'Đang trả lời', none: 'Không có câu trả lời', over: 'Đang nghe bạn…' };
   // app iPhone từ 1.7: live chat đồng bộ với Dynamic Island và chạy tiếp khi rời app; Dừng trên đảo là tắt live chat
   const isle = window.DocPDFIsland; if (isle) isle.onstop = msg => liveStop(msg);
   const liveUI = (st, sub) => { root.dataset.live = st === 'hear' ? 'think' : st === 'over' ? 'listen' : st; lvB.textContent = LV[st]; if (sub != null) lvS.textContent = sub; if (st !== 'listen' && st !== 'over') lvBox.style.setProperty('--lv', 0); if (isle) isle.state(root.dataset.live, root.dataset.live === 'listen' ? '' : sub); };
+  // AI nói là không có thông tin: vẫn đọc câu trả lời, nhưng hệ mặt trời lắc đầu và mờ đi
+  const NOANS = /(không|chưa) (tìm )?(thấy|có) (thông tin|dữ liệu|nội dung|trong (tài liệu|trang|bản vẽ|hình))|không tìm (thấy|được)|không (thể )?(trả lời|xác định|đọc) được|không rõ|(tài liệu|trang|bản vẽ)( này)? không (có|nêu|ghi|đề cập|nói)/i;
   const pause = ms => new Promise(a => setTimeout(a, ms));
   function liveStop(msg) {
     if (!liveOn) return;
@@ -6784,6 +6897,7 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
     const cut = liveCut; liveCut = null; if (cut) cut(true);
     Speak.stop(); if (stream) stream.abort();
     root.classList.remove('live'); delete root.dataset.live; if (isle) isle.end();
+    if (/^⚠️|không nghe thấy/.test(msg || '')) Sol.hold('none', 1500);
     updateIn(); if (msg) toast(msg, 4000);
   }
   /* Nghe một lượt, trả về câu nói; null là không nghe thấy gì. Tự chốt khi ngừng nói khoảng 1,3 giây. */
@@ -6883,7 +6997,7 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
   }
   // hỏi AI và đọc to từng câu ngay khi câu đó viết xong, không đợi cả đoạn. Trả về câu người dùng nói chen vào, nếu có.
   async function liveReply(my, q) {
-    let used = 0, full = '', fin = false, cut = false, wake = () => {}, said = '', state = 'think';
+    let used = 0, full = '', fin = false, cut = false, wake = () => {}, said = '', state = 'think', answered = false, bad = false;
     const over = talkOver(my, {
       start() { liveUI('over', ''); Speak.stop(); wake(); },
       end(t) { if (t) { said = t; cut = true; if (stream) stream.abort(); } else if (my === lid) liveUI(state, state === 'think' ? q : ''); wake(); }
@@ -6908,7 +7022,8 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
         const t = next();
         if (t.trim()) {
           for (;;) {
-            state = 'speak'; liveUI('speak', Speak.plain(t)); if (over) over.spoken = (over.spoken + ' ' + Speak.plain(t)).slice(-600);
+            if (state !== 'speak' && !answered) { answered = true; bad = NOANS.test(t); }
+            state = bad ? 'none' : 'speak'; liveUI(state, Speak.plain(t)); if (over) over.spoken = (over.spoken + ' ' + Speak.plain(t)).slice(-600);
             await Speak.say(t);
             if (!(over && over.busy) || cut || my !== lid) break;
             await held(); if (cut || my !== lid) break;   // ngắt nhầm vì tiếng ồn: đọc lại câu đang dở
@@ -6936,6 +7051,7 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
     let empty = 0, pre = '', halted = false;
     try {
       while (my === lid) {
+        if (!pre && empty) Sol.hold('none', 1300);
         if (!pre) liveUI('listen', empty ? 'Mình chưa nghe rõ, bạn nói lại nhé.' : halted ? 'Mình dừng rồi, bạn hỏi tiếp nhé.' : 'Hỏi về ' + (scope === 'doc' ? 'cả tài liệu' : scope === 'view' ? 'phần đang hiện trên màn hình' : 'trang ' + curPage) + '. Ngừng nói là mình trả lời.');
         const q = pre || String(await liveHear(my) || '').trim(); pre = ''; halted = false;
         if (my !== lid) return;
@@ -7252,7 +7368,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
     log('lệnh:', JSON.stringify(q), fast ? '→ app tự làm: ' + fast.map(a => a.op).join(',') : '→ gửi AI');
     if (fast) {
       if ((tHear || hl) && fast[0].op !== 'ask_screen') setTimeout(() => toast((hl || 'Nghe ' + secs(tHear)) + ' · app làm ngay, không cần AI', 2400), 50);
-      stop(); say.textContent = '“' + q + '”'; inp.value = ''; sync(); close();
+      stop(); say.textContent = '“' + q + '”'; inp.value = ''; sync(); Sol.hold('speak', 900); close();
       for (const a of fast) {
         const cat = { fmap: new Map(a.f ? [['f', a.f]] : []), dmap: new Map(a.d ? [['d', a.d]] : []) };
         if ((await act({ page: 0, text: '', ...a, file: a.f ? 'f' : '', folder: a.d ? 'd' : '' }, cat)) === false) break;
@@ -7314,7 +7430,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
       timing = (hl ? hl + ' · ' : tHear ? 'Nghe ' + secs(tHear) + ' · ' : '') + 'AI ' + secs((performance.now() - tRun) / 1000);
       const acts = (plan.actions || []).filter(a => a.op && a.op !== 'none');
       if (!acts.length) { say.textContent = (plan.reply || 'Mình chưa hiểu, bạn nói lại nhé.') + ' (' + timing + ')'; return; }
-      close();
+      Sol.hold('speak', 900); close();
       toast((plan.reply ? plan.reply + ' · ' : '') + timing, 2600);
       for (const a of acts) { if ((await act(a, cat)) === false) break; }
     } catch (e) {
