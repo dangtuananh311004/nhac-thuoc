@@ -152,9 +152,11 @@ jobs:
           xcrun simctl launch "$SIM" com.docpdf.reader -skipPermissions YES -thuDao YES
           doi() { for i in $(seq 120); do grep -q "$1" "$D" 2>/dev/null && return; sleep 1; done; }
           chup() { xcrun simctl io "$SIM" screenshot --type=jpeg a.jpg; sips -Z 1400 a.jpg --out b.jpg >/dev/null; sips -s formatOptions 70 b.jpg --out c.jpg >/dev/null; base64 -i c.jpg | fold -w 200 | awk -v v=$1 '{print "ANH-" v ":" $0}'; }
-          doi DAO-SAN; sleep 5; chup 200
+          doi DAO-SAN; sleep 5
           xcrun simctl launch "$SIM" com.apple.Preferences
-          sleep 4; chup 201; sleep 9; chup 202; sleep 9; chup 203
-          doi DAO-BUNG; sleep 2; chup 204
-          doi DAO-XONG; sleep 1; chup 205
-          sed 's/^/LOG: /' "$D"; grep -q DAO-XONG "$D"
+          for k in $(seq 200 211); do sleep 5; date +"GIO $k %H:%M:%S"; chup $k; done
+          doi DAO-XONG; sleep 1; chup 212
+          sed 's/^/LOG: /' "$D"
+          ls -t ~/Library/Logs/DiagnosticReports | head -20 | sed 's/^/LOI: /'
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/DocPDF* 2>/dev/null | head -3); do head -c 6000 "$f" | sed 's/^/LOI: /'; done
+          xcrun simctl spawn "$SIM" log show --last 6m --style compact --info --predicate '(process == "liveactivitiesd" OR process == "chronod" OR process == "SpringBoard" OR process == "DocPDFIsland" OR process == "DocPDF") AND (eventMessage CONTAINS[c] "docpdf" OR subsystem CONTAINS[c] "activitykit") AND NOT eventMessage CONTAINS "tutest"' | cut -c1-420 > he.txt; wc -l he.txt; grep -iE 'error|fail|crash|end|dismiss|stale|budget|terminat|suspend|remov|hidden|prominent' he.txt | head -500 | sed 's/^/HE: /'

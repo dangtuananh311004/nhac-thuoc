@@ -1,3 +1,4 @@
+import ActivityKit
 import AuthenticationServices
 import UIKit
 import WebKit
@@ -281,6 +282,12 @@ extension WebViewController: WKNavigationDelegate {
             """)
         report("DAO-SAN")
         let t0 = Date()
+        if #available(iOS 17.0, *) {
+            Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in
+                let ds = Activity<MicAttributes>.activities.map { "\($0.activityState) \($0.content.state.phase) cu=\(String(describing: $0.content.staleDate))" }
+                self?.report(String(format: "%.0fs nen=%d live=%@ dao=%@", -t0.timeIntervalSinceNow, UIApplication.shared.applicationState.rawValue, String(self?.speech.liveOn ?? false), ds.joined(separator: "|")))
+            }
+        }
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 48) {   // bung đảo ra để chụp
                 self.report("DAO-BUNG")
