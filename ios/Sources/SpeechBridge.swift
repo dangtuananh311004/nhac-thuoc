@@ -132,6 +132,10 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             if body["on"] as? Bool == true { liveOn = true; island.start(doc: body["doc"] as? String ?? "") }
             return
         }
+        if cmd == "bar" {            // khung micro nở ra hai bên đảo thì giờ và pin nhường chỗ
+            (presenter as? WebViewController)?.hidesBar = !(body["on"] as? Bool ?? true)
+            return
+        }
         if cmd == "state" {          // nghe, nghĩ, trả lời
             if liveOn { island.update(body["phase"] as? String ?? "listen", body["line"] as? String ?? "") }
             return

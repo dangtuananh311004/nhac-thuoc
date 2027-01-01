@@ -191,9 +191,11 @@
       get on() { return on; },
       start(doc) { on = true; last = ''; post('live', { on: true, doc: String(doc || '') }); },
       state(phase, line) { const k = phase + '|' + (line || ''); if (!on || k === last) return; last = k; post('state', { phase, line: String(line || '') }); },
+      bar(show) { post('bar', { on: !!show }); },   // ẩn giờ và pin lúc khung micro nở hai bên đảo
       end() { if (!on) return; on = false; giveBack(); post('live', { on: false }); }
     };
     window.__islandStop = msg => { if (!on) return; on = false; giveBack(); if (isle.onstop) isle.onstop(msg); };
+    post('bar', { on: true });
     post('live', { on: false });   // trang vừa tải lại: tắt micro và đảo của lần trước
   }
 

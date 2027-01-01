@@ -20,6 +20,11 @@ final class WebViewController: UIViewController {
     private var watchdog: Timer?
     private var crashes: [Date] = []
 
+    var hidesBar = false {
+        didSet { if hidesBar != oldValue { UIView.animate(withDuration: 0.25) { self.setNeedsStatusBarAppearanceUpdate() } } }
+    }
+    override var prefersStatusBarHidden: Bool { hidesBar }
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     override func viewDidLoad() {
