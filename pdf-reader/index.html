@@ -417,6 +417,9 @@ body.hidebars #bottom{transform:translateY(calc(100% + 30px));opacity:0}
 .flyer{position:fixed;z-index:60;overflow:hidden;background:#fff;pointer-events:none;will-change:transform;transform-origin:0 0;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);backface-visibility:hidden}
 .flyer img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
 .flyer .fi1{opacity:0;will-change:opacity}
+.hole{position:fixed;inset:0;z-index:60;overflow:hidden;touch-action:none}
+.hole canvas{position:absolute;pointer-events:none}.hole .hole-pg{inset:0;width:100%;height:100%}
+#home.sinking *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 
 /* ===== Hiệu năng: giảm tải cho Safari iPhone ===== */
 #top,#bottom{-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%)}
@@ -2515,6 +2518,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem('pdfr:cfg')) || {}); } 
 const saveCfg = () => localStorage.setItem('pdfr:cfg', JSON.stringify(cfg));
 
 async function openReader(rec, src) {
+  if (Trans.closing) await Trans.closing; // đang thoát tài liệu trước thì chờ xong rồi mới mở
   if (typeof Find !== 'undefined') Find.close();
   if (typeof Sel !== 'undefined') Sel.clear();
   try { await loadPdfEngine(); } catch { return alertLib(); }
@@ -2569,6 +2573,7 @@ async function openReader(rec, src) {
   goTo(start, false);
   if (start > 1) toast('Đọc tiếp từ trang ' + start);
   if (!rec.thumb) makeThumb(pdf, rec).then(t => { rec.thumb = t; persist(rec); }).catch(() => {});
+  setTimeout(Hole.warm, 900);
 }
 
 function cancelRenders() {
@@ -3259,7 +3264,7 @@ async function deleteOpen() {
   if (!(await confirmBox('Xoá file này?', `"${rec.name}" và các chỉnh sửa của nó sẽ bị xoá khỏi app${rec.gPdf ? ', bản trên Google Drive được chuyển vào Thùng rác' : ''}. File gốc trong ứng dụng Tệp không bị ảnh hưởng.`, 'Xoá'))) return;
   rec._dirty = false;
   $('#backBtn').click();
-  setTimeout(async () => { await removeRec(rec); renderLibrary(); toast('Đã xoá'); }, 900);
+  setTimeout(async () => { await removeRec(rec); renderLibrary(); toast('Đã xoá'); }, 1700);
 }
 async function resetEdits() {
   if (!(await confirmBox('Bỏ mọi chỉnh sửa?', 'Nét vẽ, chữ, trang đã xoay hay đã xoá đều trở về như file gốc. Có thể bấm Hoàn tác ngay sau đó.', 'Bỏ chỉnh sửa', { icon: 'reset' }))) return;
@@ -5067,13 +5072,149 @@ function setChrome(reading) {
   $('#themeColor').setAttribute('content', c);
 }
 setChrome(false);
+/* ===== Hố đen: thoát màn đọc thì ngôi sao của tài liệu mở thành hố đen, hút trang đang đọc vào rồi khép lại thành sao =====
+   Trang là một lưới giấy vẽ bằng WebGL; hố đen vẽ trên một canvas nhỏ quanh ngôi sao. Máy không có WebGL thì Trans dùng cách bay về như cũ. */
+const Hole = (() => {
+  const DUR = 1050, TAIL = 380, TAU = Math.PI * 2, NX = 30, NY = 40, BOX = 320;
+  const cl = x => x < 0 ? 0 : x > 1 ? 1 : x, mix = (a, b, t) => a + (b - a) * t;
+  const ss = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+  const s5 = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * x * (x * (x * 6 - 15) + 10); };
+  const out = (a, b, x) => 1 - Math.pow(1 - cl((x - a) / (b - a)), 3);
+  const VS = `#version 300 es
+  in vec3 p;in vec2 u;in vec3 n;out vec2 v;out vec3 N;uniform vec3 R;
+  void main(){v=u;N=n;float w=R.z-p.z;gl_Position=vec4((p.x-R.x)/R.x*R.z,-(p.y-R.y)/R.y*R.z,-p.z/3000.*w,w);}`;
+  const FS = `#version 300 es
+  precision highp float;in vec2 v;in vec3 N;out vec4 o;uniform sampler2D T,A;uniform vec2 K;
+  void main(){vec3 m=normalize(N),c=texture(T,v).rgb;vec4 a=texture(A,v);
+   if(K.y>0.){c=.92-.84*c;c=clamp(vec3(dot(c,vec3(-.574,1.43,.144)),dot(c,vec3(.426,.43,.144)),dot(c,vec3(.426,1.43,-.856))),0.,1.);c=a.rgb+c*(1.-a.a);}
+   else c*=a.rgb+1.-a.a;
+   if(!gl_FrontFacing){m=-m;c=mix(K.y>0.?vec3(.13):vec3(.93,.945,.98),c,.1);}if(m.z<0.)m=-m;
+   c*=clamp(.42+.58*pow(m.z,.8)+.22*(-m.x*.6-m.y*.8),.3,1.06);o=vec4(mix(c,vec3(1.,.78,.42),K.x),1.);}`;
+  let gc = null, gl = null, loc = null, bad = false, tex = [];
+  const pos = new Float32Array((NX + 1) * (NY + 1) * 3), vtx = new Float32Array((NX + 1) * (NY + 1) * 8);
+  // dựng sẵn WebGL lúc đang đọc để bấm quay lại là chạy ngay
+  function warm() {
+    if (gl || bad) return !!gl;
+    try {
+      gc = document.createElement('canvas'); gc.width = gc.height = 2; gc.className = 'hole-pg';
+      const g = gc.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
+      if (!g) throw new Error('không có WebGL2');
+      const sh = (t, src) => { const x = g.createShader(t); g.shaderSource(x, src); g.compileShader(x); return x; };
+      const pr = g.createProgram(); g.attachShader(pr, sh(g.VERTEX_SHADER, VS)); g.attachShader(pr, sh(g.FRAGMENT_SHADER, FS)); g.linkProgram(pr);
+      if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(pr) || 'shader');
+      g.useProgram(pr);
+      const ix = new Uint16Array(NX * NY * 6); let w = 0;
+      for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + NX + 1; ix.set([a, b, a + 1, a + 1, b, b + 1], w); w += 6; }
+      g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ELEMENT_ARRAY_BUFFER, ix, g.STATIC_DRAW);
+      g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, vtx.byteLength, g.DYNAMIC_DRAW);
+      [['p', 3, 0], ['u', 2, 12], ['n', 3, 20]].forEach(([k, n, o]) => { const l = g.getAttribLocation(pr, k); g.enableVertexAttribArray(l); g.vertexAttribPointer(l, n, g.FLOAT, false, 32, o); });
+      loc = { R: g.getUniformLocation(pr, 'R'), K: g.getUniformLocation(pr, 'K') };
+      ['T', 'A'].forEach((k, i) => g.uniform1i(g.getUniformLocation(pr, k), i));
+      g.enable(g.DEPTH_TEST); g.clearColor(0, 0, 0, 0);
+      // iPhone có thể thu hồi WebGL khi app nằm nền: lần sau dựng lại
+      gc.addEventListener('webglcontextlost', () => { gl = null; tex = []; });
+      gl = g;
+    } catch (e) { console.warn('hole', e); bad = true; gl = null; }
+    return !!gl;
+  }
+  function upload(i, src) {
+    gl.activeTexture(gl.TEXTURE0 + i); if (tex[i]) gl.deleteTexture(tex[i]);
+    gl.bindTexture(gl.TEXTURE_2D, tex[i] = gl.createTexture()); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    if (src) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+  }
+  // chụp phần đang thấy của trang: ảnh trang, ảnh nét khi phóng to, và lớp bút vẽ
+  function shoot(d) {
+    const r = d.getBoundingClientRect(), W = innerWidth, H = innerHeight, mx = W * .08, my = H * .08;
+    const x0 = Math.max(r.left, -mx), y0 = Math.max(r.top, -my), x1 = Math.min(r.right, W + mx), y1 = Math.min(r.bottom, H + my);
+    const w = x1 - x0, h = y1 - y0; if (w < 40 || h < 40) return null;
+    const k = Math.min(Math.min(devicePixelRatio || 1, 3), 1800 / Math.max(w, h));
+    const layer = (list, white) => {
+      const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext('2d');
+      if (white) { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
+      for (const q of list) { const b = q.getBoundingClientRect(); if (q.width && b.width) try { g.drawImage(q, (b.left - x0) * k, (b.top - y0) * k, b.width * k, b.height * k); } catch {} }
+      return c;
+    };
+    const ann = [...d.querySelectorAll('canvas.ann')].filter(c => c.width);
+    return { d, x: x0, y: y0, w, h, base: layer(d.querySelectorAll('canvas.pdf,canvas.hi'), true), ann: ann.length ? layer(ann) : null, night: document.body.classList.contains('night') };
+  }
+  function mesh(s, S, p) {
+    const e0 = p / .8, far = Math.max(...[0, 1].flatMap(i => [0, 1].map(j => Math.hypot(s.x + i * s.w - S.x, s.y + j * s.h - S.y))));
+    for (let j = 0, k = 0; j <= NY; j++) for (let i = 0; i <= NX; i++, k += 3) {
+      const x = s.x + i / NX * s.w - S.x, y = s.y + j / NY * s.h - S.y, m = Math.hypot(x, y), q = cl(e0 * 1.75 - .75 * m / far), e = q * q * (1.6 - .6 * q), r = m * (1 - e), a = Math.atan2(y, x) + 1.25 * e * e;
+      pos[k] = S.x + Math.cos(a) * r; pos[k + 1] = S.y + Math.sin(a) * r * mix(1, .82, e); pos[k + 2] = -150 * e;
+    }
+    const at = (i, j) => (j * (NX + 1) + i) * 3;
+    for (let j = 0, w = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
+      const k = at(i, j), a = at(Math.max(i - 1, 0), j), b = at(Math.min(i + 1, NX), j), c = at(i, Math.max(j - 1, 0)), d = at(i, Math.min(j + 1, NY));
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[d] - pos[c], vy = pos[d + 1] - pos[c + 1], vz = pos[d + 2] - pos[c + 2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, m = Math.hypot(x, y, z) || 1;
+      vtx[w++] = pos[k]; vtx[w++] = pos[k + 1]; vtx[w++] = pos[k + 2]; vtx[w++] = i / NX; vtx[w++] = j / NY; vtx[w++] = x / m; vtx[w++] = y / m; vtx[w++] = z / m || 1e-4;
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, vtx); gl.uniform2f(loc.K, .5 * ss(.35, .8, p), s.night ? 1 : 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.drawElements(gl.TRIANGLES, NX * NY * 6, gl.UNSIGNED_SHORT, 0);
+  }
+  const wipe = () => gl && gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const spr = {};
+  function glow(c, r, col, a) {
+    if (a <= .003 || r <= .2) return;
+    let s = spr[col];
+    if (!s) { s = spr[col] = document.createElement('canvas'); s.width = s.height = 128; const g = s.getContext('2d'), q = g.createRadialGradient(64, 64, 0, 64, 64, 64); for (let i = 0; i <= 10; i++) q.addColorStop(i / 10, `rgba(${col},${Math.pow(1 - i / 10, 2.3)})`); g.fillStyle = q; g.fillRect(0, 0, 128, 128); }
+    c.globalCompositeOperation = 'lighter'; c.globalAlpha = cl(a); c.drawImage(s, -r, -r, r * 2, r * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
+  // hố đen và vành sáng, tâm canvas là ngôi sao; t tính bằng mili giây
+  function disc(c, t) {
+    const p = t / DUR; c.clearRect(-BOX / 2, -BOX / 2, BOX, BOX);
+    const a = ss(.05, .25, p) * (1 - ss(.8, .9, p)), r = 34 * out(.02, .35, p) * (1 - s5(.78, .9, p)) + .01;
+    if (a > 0) {
+      const ring = front => { c.globalCompositeOperation = 'lighter'; c.lineWidth = 2.6; for (let i = 0; i < 9; i++) { const k = 1.15 + i * .13; c.globalAlpha = a * (.8 - i * .075); c.strokeStyle = i < 3 ? '#fff0c8' : i < 6 ? '#ffc061' : '#8a7cf0'; c.beginPath(); c.ellipse(0, 0, r * k, r * k * .3, -.32, front ? 0 : Math.PI, front ? Math.PI : TAU); c.stroke(); } c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; };
+      ring(false); glow(c, r * 3.6, '255,178,90', .5 * a);
+      c.globalAlpha = a; c.fillStyle = '#02030a'; c.strokeStyle = '#ffe2ad'; c.lineWidth = 1.8; c.beginPath(); c.arc(0, 0, r * 1.02, 0, TAU); c.fill(); c.stroke(); c.globalAlpha = 1;
+      ring(true);
+    }
+    const q = (t - .86 * DUR) / 480; if (q <= 0 || q >= 1) return;
+    const f = Math.pow(1 - q, 1.6); glow(c, 37 + 51 * out(0, 1, q), '124,196,255', .75 * f); glow(c, 33, '255,242,207', f);
+    c.globalAlpha = .75 * f; c.strokeStyle = '#cfe6ff'; c.lineWidth = 1.6 * (1 - q) + .3; c.beginPath(); c.arc(0, 0, 9 + 48 * out(0, 1, q), 0, TAU); c.stroke(); c.globalAlpha = 1;
+  }
+  // s: ảnh từ shoot(), S: tâm hố đen trên màn hình. hide() khi lưới giấy đã hiện, done() khi trang đã bị hút hết
+  function run(s, S, hide, done) {
+    if (!warm()) return false;
+    const W = innerWidth, H = innerHeight, k = Math.min(devicePixelRatio || 1, 2);
+    try {
+      gc.width = Math.round(W * k); gc.height = Math.round(H * k); gl.viewport(0, 0, gc.width, gc.height); gl.uniform3f(loc.R, W / 2, H / 2, H * 1.3);
+      upload(0, s.base); upload(1, s.ann); s.base.width = 0; if (s.ann) s.ann.width = 0;
+      mesh(s, S, 0); if (gl.isContextLost()) throw new Error('mất WebGL');
+    } catch (e) { console.warn('hole', e); return false; }
+    const box = document.createElement('div'); box.className = 'hole';
+    const hc = document.createElement('canvas'), dp = Math.min(devicePixelRatio || 1, 3), c = hc.getContext('2d'); hc.width = hc.height = BOX * dp;
+    Object.assign(hc.style, { width: BOX + 'px', height: BOX + 'px', left: S.x - BOX / 2 + 'px', top: S.y - BOX / 2 + 'px' });
+    c.scale(dp, dp); c.translate(BOX / 2, BOX / 2); box.append(gc, hc); document.body.appendChild(box);
+    let t = 0, last = 0, n = 0, stage = 0;
+    const mid = () => { if (stage) return; stage = 1; box.style.pointerEvents = 'none'; done(); };
+    const end = () => { if (stage === 2) return; if (!n) hide(); mid(); stage = 2; clearTimeout(guard); document.removeEventListener('visibilitychange', away); box.remove(); wipe(); gc.width = gc.height = 2; if (gl) { upload(0, null); upload(1, null); } };
+    const away = () => { if (document.hidden) end(); };
+    const guard = setTimeout(end, DUR + TAIL + 2500); document.addEventListener('visibilitychange', away);
+    const tick = now => {
+      if (stage === 2) return;
+      // khung hình nào bị trễ thì hiệu ứng chậm lại một chút chứ không nhảy cóc
+      t += last ? Math.min(now - last, 34) : 0; last = now; if (n++ === 1) hide();
+      const p = t / DUR; if (gl) { if (p < .8) mesh(s, S, p); else if (!tick.off) { tick.off = 1; wipe(); } }
+      disc(c, t); if (t >= DUR) mid();
+      if (t >= DUR + TAIL) end(); else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick); return true;
+  }
+  return { warm, shoot, run, DUR };
+})();
 /* ===== Chuyển cảnh mở / đóng tài liệu: bìa sách bay ra thành trang và bay về chỗ cũ =====
    Chỉ dùng transform + opacity (GPU), không đổi kích thước phần tử khi đang chạy. */
 const Trans = (() => {
   const home = $('#home'), reader = $('#reader'), scrim = $('#scrim');
   const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const EASE = 'cubic-bezier(.22,.88,.26,1)', DUR = 520;
-  let busy = false;
+  let busy = false, closing = null;
   // phần tử bay có sẵn kích thước đích; vị trí đầu được tạo bằng translate + scale
   function flyer(rect, imgs) {
     const f = document.createElement('div');
@@ -5129,15 +5270,34 @@ const Trans = (() => {
     let url = null;
     if (c && c.width) { try { const t = document.createElement('canvas'); t.width = 240; t.height = Math.round(240 * c.height / c.width); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); url = t.toDataURL('image/jpeg', .7); } catch {} }
     const top = Math.max(r.top, 0), bot = Math.min(r.bottom, innerHeight);
-    return { r: bot - top > 40 && r.width < innerWidth * 1.2 ? r : { left: 8, top: 80, width: innerWidth - 16, height: (innerWidth - 16) * 1.3 }, url };
+    return { r: bot - top > 40 && r.width < innerWidth * 1.2 ? r : { left: 8, top: 80, width: innerWidth - 16, height: (innerWidth - 16) * 1.3 }, url, pg: Sky.on && !reduce() && Hole.warm() ? Hole.shoot(d) : null };
+  }
+  // hố đen ở chỗ ngôi sao của tài liệu; sao nằm ngoài khung nhìn thì mở hố đen giữa trời
+  function sink(rec, pg, finish) {
+    const b = Sky.target(rec)?.getBoundingClientRect(), S = b ? { x: b.left + 28, y: b.top + 20 } : { x: innerWidth / 2, y: innerHeight * .45 };
+    const sky = $('#sky'), hero = $('#home .hero'), d = Hole.DUR, ends = () => { clearTimeout(off); home.classList.remove('sinking'); finish(); };
+    let off = 0;
+    home.classList.add('sinking');
+    if (!Hole.run(pg, S, () => { pg.d.style.visibility = 'hidden'; reader.classList.add('leaving'); }, ends)) { home.classList.remove('sinking'); return false; }
+    sky.style.transformOrigin = `${S.x}px ${S.y}px`;
+    sky.animate([{ opacity: 0 }, { opacity: 0, offset: .05 }, { opacity: 1, offset: .5 }, { opacity: 1 }], { duration: d });
+    sky.animate([{ transform: 'scale(1.1)' }, { transform: 'none' }], { duration: d, easing: 'cubic-bezier(.45,0,.2,1)' });
+    for (const e of [hero, $('#fbar')]) e.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: d });
+    // nút mic đổi cỡ và chỗ giữa hai màn: đổi lúc nó đang ẩn
+    $('#ptt').animate([{ opacity: 1 }, { opacity: 0, offset: .16 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: d });
+    $('#askBtn').animate([{ opacity: 1 }, { opacity: 0, offset: .16 }, { opacity: 0 }], { duration: d });
+    off = setTimeout(() => reader.classList.add('hidden'), d * .45);
+    return true;
   }
   function close(rec, shot, done) {
     setChrome(false);
-    const finish = () => { reader.classList.add('hidden'); reader.classList.remove('leaving'); settle(); done(); busy = false; };
+    let free; closing = new Promise(r => free = r);
+    const finish = () => { reader.classList.add('hidden'); reader.classList.remove('leaving'); settle(); done(); busy = false; closing = null; free(); };
     home.classList.remove('hidden');
     Sky.layout();
     if (reduce() || !shot) { finish(); return; }
     busy = true;
+    if (shot.pg && Sky.on && sink(rec, shot.pg, finish)) return;
     // tìm bìa của tài liệu ở thư viện
     let tgt = null;
     const cv = $('#cont .cv'), lastR = library.find(x => progressOf(x).page);
@@ -5162,7 +5322,7 @@ const Trans = (() => {
       f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).onfinish = () => f.remove();
     }, DUR + 20);
   }
-  return { open, close, snapshot, get busy() { return busy; } };
+  return { open, close, snapshot, get busy() { return busy; }, get closing() { return closing; } };
 })();
 /* ================= Hỏi Claude =================
    Gọi thẳng Claude API từ trình duyệt bằng API key của chính người dùng.
@@ -7451,7 +7611,7 @@ Chọn file theo tên gần đúng nhất, so cả mã như "KM-MD-ELE", "Lô 22
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const inReader = () => !$('#reader').classList.contains('hidden');
-  async function toLibrary() { if (inReader()) { $('#backBtn').click(); await sleep(380); } }
+  async function toLibrary() { if (inReader()) { $('#backBtn').click(); for (let i = 0; i < 50 && (inReader() || Trans.busy); i++) await sleep(60); } }
   async function act(a, cat) {
     const file = a.file ? cat.fmap.get(a.file) : (inReader() ? cur : null);
     const folder = a.folder ? cat.dmap.get(a.folder) : null;
