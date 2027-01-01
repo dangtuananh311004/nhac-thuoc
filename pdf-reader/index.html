@@ -863,6 +863,29 @@ body:has(#reader:not(.hidden)) #navRow .row{padding-right:110px;gap:6px}
 @media (max-width:400px){#reader #navRow .sb{width:27px}#reader #navRow .sb svg{width:18px;height:18px}#reader #navRow .pgbtn b{font-size:15px}#reader #navRow .pgbtn span{font-size:12px}#reader #navRow .zl{min-width:40px;font-size:12.5px}}
 body.sky #cont{right:86px}
 #voice .cin{padding-right:84px!important}
+/* ===== Micro bung ra từ Dynamic Island =====
+   --it: khoảng trống trên cùng của màn hình. Đảo rộng 126, cao 37, mép trên cách đỉnh --it trừ 48. */
+body.isle{--iy:calc(var(--it) - 48px)}
+body.isle .vsheet,body.isle #chat.live.mini .csheet{top:var(--iy);bottom:auto;width:min(calc(100% - 22px),420px);background:#000;border:0;border-radius:44px;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+body.isle .vsheet{gap:10px;padding:46px 0 14px;max-height:calc(100dvh - var(--it));transform:none;clip-path:inset(0 calc(50% - 63px) calc(100% - 37px) calc(50% - 63px) round 19px);transition:clip-path .42s cubic-bezier(.3,1.15,.4,1)}
+body.isle .vsheet>*{opacity:0;transform:translateY(-10px) scale(.96);transition:opacity .18s,transform .35s cubic-bezier(.2,.9,.25,1)}
+body.isle #voice.show .vsheet{clip-path:inset(0 0 0 0 round 44px)}
+body.isle #voice.show .vsheet>*{opacity:1;transform:none;transition-delay:.1s}
+body.isle .vsheet::after,body.isle #chat.live.mini .csheet::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(255,209,102,.28)}
+body.isle #vclose{top:50px;right:14px}
+body.isle .vorb{width:58px;height:58px}
+body.isle .vorb svg{width:26px;height:26px}
+body.isle #vsay{min-height:0}
+body.isle #voice .cin{border-top:0;padding-right:14px!important}
+/* đang nghe hoặc đang làm: gọn như đảo, phần chọn bộ nghe và ô gõ chỉ hiện khi rảnh */
+body.isle #voice:is(.on,.busy) :is(.voptions,.cin){display:none}
+body.isle #chat.live.mini .csheet{padding:40px 0 4px;transition:none;animation:isleIn .42s cubic-bezier(.3,1.15,.4,1)}
+body.isle #chat.live.mini .cbox{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.isle #chat.live.mini .cbar::before{display:none}
+body.isle #chat.live.mini[data-live=think] .csheet::after{box-shadow:inset 0 0 0 1px rgba(185,165,255,.4)}
+body.isle #chat.live.mini[data-live=speak] .csheet::after{box-shadow:inset 0 0 0 1px rgba(98,198,255,.4)}
+@keyframes isleIn{from{clip-path:inset(0 calc(50% - 63px) calc(100% - 37px) calc(50% - 63px) round 19px)}to{clip-path:inset(0 0 0 0 round 44px)}}
+@media (prefers-reduced-motion:reduce){body.isle .vsheet,body.isle .vsheet>*{transition-duration:.01s}body.isle #chat.live.mini .csheet{animation:none}}
 /* ===== Màn đăng nhập ===== */
 #noDocs{position:fixed;left:32px;right:32px;top:46%;z-index:2;transform:translateY(-50%);text-align:center;color:#cfd3ee;font-size:15px;pointer-events:none}
 #noDocs b{display:block;margin-bottom:4px;color:#fff;font-size:19px}
@@ -3220,6 +3243,18 @@ function toggleNight(enabled) {
 }
 if (localStorage.getItem('pdfr:night')) document.body.classList.add('night');
 
+// iPhone có Dynamic Island, màn hình dọc: khung micro bung ra từ đảo. Máy tai thỏ có khoảng trống trên cùng tối đa 50, máy có đảo từ 59.
+(() => {
+  const p = document.createElement('div');
+  p.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top)';
+  document.documentElement.append(p);
+  const fit = () => {
+    const t = parseFloat(getComputedStyle(p).paddingTop) || 0;
+    document.documentElement.style.setProperty('--it', t + 'px');
+    document.body.classList.toggle('isle', /iPhone/.test(navigator.userAgent) && t >= 55 && t <= 72 && innerHeight > innerWidth);
+  };
+  fit(); addEventListener('resize', fit); addEventListener('load', fit); addEventListener('orientationchange', () => setTimeout(fit, 400));
+})();
 // Đo phần màn hình bị hụt ở đáy khi chạy như app trên màn hình chính (lỗi của iOS)
 const Gap = (() => {
   const standalone = !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches);
@@ -6667,14 +6702,16 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
   let lid = 0, liveCut = null;   // lid đổi là mọi việc của phiên cũ tự dừng; liveCut: việc cần làm khi chạm vào ô
   const lvBox = $('#lvbox'), lvB = lvBox.querySelector('b'), lvS = lvBox.querySelector('small');
   const LV = { listen: 'Đang nghe, bạn nói đi', hear: 'Đang chép lời bạn…', think: 'Đang nghĩ…', speak: 'Đang trả lời', over: 'Đang nghe bạn…' };
-  const liveUI = (st, sub) => { root.dataset.live = st === 'hear' ? 'think' : st === 'over' ? 'listen' : st; lvB.textContent = LV[st]; if (sub != null) lvS.textContent = sub; if (st !== 'listen' && st !== 'over') lvBox.style.setProperty('--lv', 0); };
+  // app iPhone từ 1.7: live chat đồng bộ với Dynamic Island và chạy tiếp khi rời app; Dừng trên đảo là tắt live chat
+  const isle = window.DocPDFIsland; if (isle) isle.onstop = msg => liveStop(msg);
+  const liveUI = (st, sub) => { root.dataset.live = st === 'hear' ? 'think' : st === 'over' ? 'listen' : st; lvB.textContent = LV[st]; if (sub != null) lvS.textContent = sub; if (st !== 'listen' && st !== 'over') lvBox.style.setProperty('--lv', 0); if (isle) isle.state(root.dataset.live, root.dataset.live === 'listen' ? '' : sub); };
   const pause = ms => new Promise(a => setTimeout(a, ms));
   function liveStop(msg) {
     if (!liveOn) return;
     lid++; liveOn = false; liveText = null;
     const cut = liveCut; liveCut = null; if (cut) cut(true);
     Speak.stop(); if (stream) stream.abort();
-    root.classList.remove('live'); delete root.dataset.live;
+    root.classList.remove('live'); delete root.dataset.live; if (isle) isle.end();
     updateIn(); if (msg) toast(msg, 4000);
   }
   /* Nghe một lượt, trả về câu nói; null là không nghe thấy gì. Tự chốt khi ngừng nói khoảng 1,3 giây. */
@@ -6822,7 +6859,7 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
     if (liveOn) return liveStop();
     if (stream || !cur || !apiKey()) return;
     dropVoice(); input.blur(); Speak.unlock();
-    const my = ++lid; liveOn = true; root.classList.add('live'); updateIn();
+    const my = ++lid; liveOn = true; root.classList.add('live'); updateIn(); if (isle) isle.start(cur.name);
     if (!Speak.ok()) toast('Máy này không đọc to được, câu trả lời sẽ hiện bằng chữ.', 4000);
     let empty = 0, pre = '', halted = false;
     try {
@@ -6842,7 +6879,7 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
   }
   $('#clive').onclick = liveStart;
   lvBox.onclick = () => { if (liveCut) liveCut(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) liveStop(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && !(isle && isle.on)) liveStop(); });
   $('#cup').onclick = expand;
   /* Kéo thanh lên thành cửa sổ, kéo tiếp để cao thấp tuỳ ý; kéo xuống thấp quá thì về lại thanh. Độ cao được nhớ cho lần sau. */
   {
@@ -6851,7 +6888,8 @@ Câu hỏi do máy nghe chép lại nên có thể sai chữ, nhất là từ ti
     const kept = () => { const f = parseFloat(localStorage.getItem(HK)); return f > 0.2 && f <= 1 ? f : 0.62; };
     setH(kept());
     let g = null, dragged = 0;
-    const start = e => { if (g || !e.isPrimary || !apiKey()) return; g = { id: e.pointerId, y0: e.clientY, h0: sheet.offsetHeight, y: e.clientY, t: e.timeStamp, v: 0, on: false, mini: root.classList.contains('mini')}; };
+    const start = e => { if (g || !e.isPrimary || !apiKey() || (document.body.classList.contains('isle') && root.matches('.live.mini'))) return;   // khung đang nằm ở đảo thì không kéo
+      g = { id: e.pointerId, y0: e.clientY, h0: sheet.offsetHeight, y: e.clientY, t: e.timeStamp, v: 0, on: false, mini: root.classList.contains('mini')}; };
     for (const el of [root.querySelector('.cgrab'), root.querySelector('.chead'), root.querySelector('.cbar')]) el.addEventListener('pointerdown', start);
     addEventListener('pointermove', e => {
       if (!g || e.pointerId !== g.id) return;
