@@ -786,6 +786,12 @@ body.sky .pform .ptest{color:rgba(255,255,255,.86)}body.sky .pform .ptest.ok{col
 body.finding #viewer{padding-top:calc(116px + env(safe-area-inset-top))}
 body.finding #pill{top:calc(env(safe-area-inset-top) + 118px)}
 body.finding #zhud{top:calc(env(safe-area-inset-top) + 176px)}
+/* ẩn hàng nút trên thì thanh tìm trượt lên đúng chỗ hàng nút đó (64px - 6px), số trang và mức zoom đi theo */
+body.finding #findbar{transition:opacity .2s,transform .6s var(--spring)}
+body.finding #pill{transition:opacity .4s,translate .6s var(--spring)}
+body.hidebars #findbar{transform:translateY(-66px)}
+body.finding.hidebars #findbar.show{transform:translateY(-58px)}
+body.finding.hidebars #pill,body.finding.hidebars #zhud{translate:0 -58px}
 #findBtn.on{background:#ffd166!important;color:#11142e!important;border-color:#ffd166!important}
 .fhl{position:absolute;inset:0;z-index:3;pointer-events:none}
 .fhl i{position:absolute;background:rgba(255,209,102,.38);border-radius:2px;mix-blend-mode:multiply}
